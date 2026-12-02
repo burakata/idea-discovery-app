@@ -1,8 +1,8 @@
 # Idea Discovery Rooms
 ## Phase 1 Product Requirements Document & Future Roadmap
 
-**Version:** 0.8 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, and scene sketches in the discussion  
-**Prepared:** 19 November 2026; updated 27 November 2026  
+**Version:** 0.9 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, scene sketches in the discussion, and a Lead pilot with the first customer (Milestone 2a)  
+**Prepared:** 19 November 2026; updated 2 December 2026  
 **Status:** Planning document; not a development contract or an approved technical architecture  
 **Product owner / initial consultant:** Private-tool owner  
 **First pilot:** A pallet-transport business-idea discussion (project-specific content, not part of the generic app)
@@ -74,9 +74,9 @@ The app is **not** the clients' business software, a marketplace, a general proj
 
 ### 2.3 Still to decide before production deployment
 
-- How often backups run and where they are kept. (Hosting decided on 20 November 2026: a small paid Hetzner cloud server in Germany running Docker, at a subdomain of the consultant's own domain, and the Claude API behind a swappable server-side provider adapter. See `docs/decisions.md`.)
+- How often backups run and where they are kept. (Decided on 2 December 2026: Hetzner Backups, one copy a day, seven kept; database copies made before each update are kept on the server for 30 days. Hosting decided on 20 November 2026: a small paid Hetzner cloud server in Germany running Docker, at a subdomain of the consultant's own domain, and the Claude API behind a swappable server-side provider adapter. See `docs/decisions.md`.)
 - Invitation expiry, account recovery and whether strong sign-in is mandatory for every return visit. (Decided on 20 November 2026: sign-in by the app's own one-time, expiring email links, sent through Resend's free tier behind a configurable adapter.)
-- Export policy, owner privacy notice wording and any required data-processing terms. (Retention decided on 20 November 2026: kept until the consultant deletes the project or an owner asks for deletion; backups roll off after 30 days.)
+- Export policy, owner privacy notice wording and any required data-processing terms. (Retention decided on 20 November 2026: kept until the consultant deletes the project or an owner asks for deletion; backups roll off after 7 days, changed from 30 on 2 December 2026 because Hetzner keeps seven daily backups. Sign-in device and IP addresses, and the IP addresses in the audit log, are blanked 30 days after they are recorded.)
 - Whether paper feedback enters the room as attributed consultant transcription or stays as a linked reference document.
 - Exact notification channels and opt-out/digest settings; initial email approach is agreed, delivery rules remain to specify.
 - What triggers a specialist automatically and whether the Lead needs explicit consultant approval before invoking a costlier specialist.
@@ -147,7 +147,7 @@ Each project room has three sections for owners: **The idea**, **Discussion** an
   | Print version | Generated from the idea page and the shared summary, in the reader's language, so it is always current. The link is hidden until then (R22) | M3 |
 
   Until its content exists, each section shows a plain "nothing here yet" state.
-- **Discussion:** the project's active conversation (§4.2). Each message shows the writer's name and role (Business owner, Software consultant, AI assistant). The assistant asks one question at a time. After an owner sends a message, a quiet line tells them a reply will follow. On the consultant's request, a scene sketch may appear in the discussion, labelled as needing confirmation, and owners react Right / Not right (R28). Sketches never appear on the idea page or in the shared summary.
+- **Discussion:** the project's active conversation (§4.2). Each message shows the writer's name and role (Business owner, Software consultant, AI assistant). The assistant asks one question at a time. After an owner sends a message, a quiet line tells them it was received and that a reply may follow. On the consultant's request, a scene sketch may appear in the discussion, labelled as needing confirmation, and owners react Right / Not right (R28). Sketches never appear on the idea page or in the shared summary.
 - **Shared summary:** three groups: Confirmed, Early interpretations, Open questions (§4.3). On each early interpretation an owner can tap "Right" or "Not right" and add a correction. Everyone sees who reacted and how.
 
 ## 5. Phase 1 functional requirements
@@ -371,35 +371,45 @@ Security, authentication and data-protection obligations are release blockers fo
 - Conversation finish/read-only/history/new conversation.
 - **Exit:** consultant and one invited participant exchange messages on different devices; access controls and conversation lifecycle pass A01–A04 and A15–A16.
 
-### Milestone 2 — Lead AI, approvals and control
+### Milestone 2a — Lead pilot with the first customer
 
-- Integrate real server-side Lead using **Playbook v1.1** with versioned prompts.
-- Conversation-level Off / Review / Automatic; default Review.
-- `@Lead` mentions, selective response logic and `NO_PUBLIC_REPLY` handling.
-- Consultant queue: edit/approve/reject; stale-draft warnings, audited publication.
-- **Exit:** A05–A08 and A12 work across browsers; AI never leaks an unapproved draft to owners.
+- One server-side Lead written from **Playbook v1.1**, its prompt loaded from `prompts/` and its version recorded with each draft. Review is the only mode; no mode setting is stored.
+- The Lead drafts after each owner message and when the consultant asks, and may return `NO_PUBLIC_REPLY`. It writes in the language of the owner message it answers. At most one open draft per conversation; a draft older than the latest message shows the stale-draft warning (§5.1).
+- Drafts and requests are stored and survive restarts. A failed or timed-out AI call shows as failed with a retry and never affects people's messages. Drafts are rate-limited.
+- Consultant queue: approve, edit or reject. Only approved text reaches owners, enforced on the server; approving twice publishes once; each published AI message keeps its approval record (R09).
+- The AI receives only the current project's title and introduction and the current conversation's messages (§10). Separate project instructions (R11) come in Milestone 3.
+- Translations beneath messages (R10), for people's messages and published AI messages.
+- Brought forward from Milestone 4 for real owners: the privacy notice in English and Turkish (naming Hetzner in Germany, Resend and Anthropic), retention periods applied, backups enabled and one restore tested.
+- **Exit:** A05 and A12 pass, with their tests written first; A10 passes a hand check of its example on the deployed environment; and the §10 release blockers pass on the deployed environment, so one customer's owners can be invited to work with the Lead in Review mode.
+
+### Milestone 2b — Rest of Lead AI, approvals and control
+
+- Conversation-level Off / Review / Automatic; default Review; mode changes authorised and audited (R06).
+- `@Lead` mentions and selective response logic in Automatic mode.
+- **Exit:** A06–A08 work across browsers; AI never leaks an unapproved draft to owners.
 
 ### Milestone 3 — Understanding, specialist oversight and outputs
 
 - Owner reactions, claim provenance, consultant confirmation, approved project summary.
 - Clarity Reviewer and Domain Specialist first; Summary Editor and Visual Mapper after that. The Visual Mapper draws the job flow first, then the illustration and scene sketches (R28).
 - Private agent task/activity log; consultant facilitator controls; the consultant's private assistant chat (§5.3).
+- Project instructions for the AI, entered by the consultant in both languages (R11); core safety and confirmation rules stay in force.
 - The idea page's job flow, understanding, similar businesses, an AI-drawn illustration on request, and the generated print version (§4.4).
 - Draft and approve idea snapshots, diagrams, comparison tables and next-session guide; persistence, simple progress indicators and readable exports.
 - Short MCQ component with Other / Not decided.
-- **Exit:** A09–A14 and A17; one full conversation can produce an approved, attributable output for the next round.
+- **Exit:** A09, A11–A14 and A17; one full conversation can produce an approved, attributable output for the next round.
 
 ### Milestone 4 — Real pilot hardening and optional prototype output
 
 - Polish bilingual translations, notification preferences/actionable emails, mobile access and error flows.
-- Permissions, retention/deletion, operational logs, backups and accessibility QA.
-- Pilot with an actual project and owners; evaluate **whether AI added understanding**, not message count.
+- Permissions, deletion inside the app, operational logs and accessibility QA; re-check the retention, backups and privacy notice delivered in Milestone 2a.
+- Continue the pilot begun in Milestone 2a with the full Phase 1 features; evaluate **whether AI added understanding**, not message count.
 - Add consultant-triggered exploratory clickable concept prototype generator if time and output reliability allow; otherwise retain it as explicitly planned Phase 1-late scope, not a hidden omission. It is best requested once the shared summary is largely confirmed.
 - **Exit:** real participants can complete and finish one discovery conversation safely; issues from pilot are tracked.
 
 ### Sequencing principle
 
-**Build the first secure human-to-human room before agent orchestration.** Then integrate the Lead and approval flow, and only afterwards broaden the specialist and output capabilities. Do not delay invitation/security work to build visually impressive simulated AI features.
+**Build the first secure human-to-human room before agent orchestration.** Then integrate the Lead and approval flow, and only afterwards broaden the specialist and output capabilities. Do not delay invitation/security work to build visually impressive simulated AI features. Milestone 2a is the first step of the Lead and approval flow, not an exception: it starts after the Milestone 1 exit and adds no specialist or output work.
 
 ## 12. Future feature register — deliberately retained
 
@@ -466,6 +476,8 @@ The private pilot is ready when **all** are true:
 - [ ] Privacy, access, backup and error-handling checks pass on the deployed environment.
 - [ ] Pilot review identifies whether AI surfaced a useful ambiguity or prevented a mistaken assumption.
 
+An early pilot with one customer may run from Milestone 2a, before this list is complete, once A05, A10, A12 and the §10 release blockers pass on the deployed environment. It is not the first real pilot, and this list is unchanged.
+
 **Not required for this first pilot:** subscriptions, native apps, complex PRDs, elaborate prototypes, full live-video collaboration or advanced multi-agent autonomy.
 
 ## 15. Source materials and change management
@@ -485,3 +497,4 @@ When an item changes, record: decision date, who confirmed it, the old and new s
 | 0.6 | 20 November 2026 | Burak | §4.4: the home page (neutral when signed out; owners always see their project list) and where each part of the idea page comes from, by milestone. R02: the consultant can remove a member; earlier messages stay, marked. §5.3: the consultant's private assistant chat per project (M3), and the Visual Mapper can draw a project illustration on request (M3). §11: M1 and M3 list these. | How the real app looks on first use and how a new project's idea page is filled were not written down; the prototype's hand-written pallet page hid the question. | None changed. A15 also covers the signed-out home page; removing a member gets its own API tests in M1. | Uploaded project images (part of R01, P0) are scheduled in M1. The private assistant and the AI-drawn illustration are added as P1 in M3. |
 | 0.7 | 20 November 2026 | Burak | §12, F16: a note on how sign-in would work if the tool becomes a product: Google or Microsoft sign-in for consultants, with an emailed link as the fallback; one-time links for owners; no passwords; a workspace per consultant or firm. | Burak asked how other consultants would sign up if this became a product. Writing the direction down now keeps it from being decided by accident in Phase 1. | None changed. | None: F16 stays at Product stage, and Phase 1 keeps one consultant and links only. |
 | 0.8 | 27 November 2026 | Burak | R28 and §5.3: on the consultant's request, the Visual Mapper drafts scene sketches for the discussion (up to three line drawings from the owners' words, unknown or disputed parts as question marks, no screens or apps, captions in both languages, owners react, never confirmed, approved before posting in every mode). §5.1: an approved sketch may be posted while AI is Off. §2.1, §4.4, §5.5, §6, §9, §10, §11 and §13 updated to match. R23 and M4: the concept prototype is best requested once the summary is largely confirmed (guidance only). | Owners react to a picture faster than to text, so misunderstandings show sooner. Sketches show the business, not software, which keeps discovery away from features; the prototype stays late for that reason. | A17 added (M3 exit). | R28 added as P1 in M3. R23 unchanged. F03 (multiple journeys) and F10 (notes on parts of a drawing) stay in the future register. |
+| 0.9 | 2 December 2026 | Burak | §11: Milestone 2a, a Lead pilot with the first customer, added before the rest of Milestone 2 (now 2b): one server-side Lead in Review mode only, drafting after each owner message and on the consultant's request, writing in the language of the message it answers, with the approval queue, and translations beneath messages. The privacy notice, retention periods and tested backups move from M4 into M2a. Off and Automatic modes, `@Lead`, specialists, project instructions beyond the title and introduction, notification emails and generated outputs stay in M2b, M3 and M4. §14: an early pilot may run from M2a; §14's list is unchanged. §2.3: backups decided (Hetzner, daily, seven kept), so backups roll off after 7 days instead of 30; sign-in and audit IP addresses are blanked 30 days after they are recorded. §4.4: the line after sending no longer promises a reply. §11, Milestone 3: project instructions for the AI (R11) named. | A first customer is ready before Phase 1 is complete. The Lead in Review mode is the smallest part that tests the pilot's second proof while the consultant controls everything owners see. Translation is needed for this customer, so it comes too. Real owners need the §10 release blockers first. In Review mode the Lead may rightly stay silent, so nothing should promise a reply. | A05 and A12 move to the M2a exit, tests written first. A10 moves to the M2a exit, closed by a hand check of its example on the deployed environment. A06–A08 stay in the M2b exit. No test wording changes. | None: R06, R08, R10 and R11 stay P0, R21 stays P1; nothing moves to or from the register. |

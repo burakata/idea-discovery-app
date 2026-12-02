@@ -15,7 +15,7 @@ the real API, people sign in with email links, the consultant creates
 projects and invites people, people can ask to join, and the room has its
 idea page (with an optional project image), a shared discussion and the
 shared summary's empty state. Still to come in M1: deployment. There is no AI yet; it
-comes in M2. See the
+comes in M2a. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works
@@ -46,9 +46,10 @@ The idea page in the clickable prototype, on desktop and on a phone. The
 ## Roadmap
 
 - [M1 · Real collaborative foundation](https://github.com/burakata/idea-discovery-app/milestone/2): sign-in, projects and a shared discussion, without AI.
-- [M2 · Lead AI, approvals and control](https://github.com/burakata/idea-discovery-app/milestone/3): the AI Lead, AI modes per conversation and the approval queue.
+- [M2a · Lead pilot](https://github.com/burakata/idea-discovery-app/milestone/6): the AI Lead in Review mode with Burak's approval queue, translations beneath messages, and the privacy notice, retention and tested backups, so a first customer's owners can take part.
+- [M2b · Rest of Lead AI, approvals and control](https://github.com/burakata/idea-discovery-app/milestone/3): AI modes per conversation (Off, Review, Automatic) and `@Lead` mentions.
 - [M3 · Understanding, specialist oversight and outputs](https://github.com/burakata/idea-discovery-app/milestone/4): reactions and confirmation, private specialists, summaries and diagrams.
-- [M4 · Pilot hardening](https://github.com/burakata/idea-discovery-app/milestone/5): polish, privacy, backups and a pilot with real owners.
+- [M4 · Pilot hardening](https://github.com/burakata/idea-discovery-app/milestone/5): polish, deletion in the app, notification emails and the full pilot with real owners.
 
 ## Running it
 
@@ -119,8 +120,8 @@ builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
     for the API, sign-in, AI calls and configuration.
 - **A branch and pull request for each task.** Only the project owner merges
   into `main`, and only once the required CI checks pass.
-- **Milestones and acceptance tests on GitHub.** The PRD's milestones M0 to M4
-  are GitHub milestones, and its acceptance tests A01 to A16 are issues
+- **Milestones and acceptance tests on GitHub.** The PRD's milestones (M0, M1, M2a,
+  M2b, M3, M4) are GitHub milestones, and its acceptance tests A01 to A16 are issues
   labelled `acceptance-test`, each in the milestone whose exit criteria name
   it.
 
