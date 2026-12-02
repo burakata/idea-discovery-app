@@ -97,7 +97,7 @@ Read before planning: the Phase 1 PRD,
 - API: ASP.NET Core on .NET 10 in `src/api`, with EF Core and SQLite
   (migrations applied on startup). It alone calls the Claude API, through a
   provider adapter.
-- Hosting: a small Hetzner cloud server in Germany running Docker. Email
+- Hosting: a small Hetzner cloud server in Helsinki, Finland (EU), running Docker. Email
   through Resend's free tier, behind a configurable adapter.
 
 ## Working style

@@ -11,14 +11,15 @@ request.
 
 | Name | What it is for | Sees owners' data? | Status |
 |---|---|---|---|
-| [Hetzner](#hetzner) | The server the real app runs on (Germany) | Yes, stores the database and images | Planned, M1 PR 9 |
-| [Docker](#docker) | Packs the app so it runs the same everywhere | No (runs on our server) | Planned, M1 PR 9 |
-| [Caddy](#caddy) | The front door: HTTPS and what visitors can reach | Passes it through | Decided; planned, M1 PR 9 |
-| [Let's Encrypt](#lets-encrypt) | Free HTTPS certificates, fetched by Caddy | No, only the address | Planned, M1 PR 9 |
-| [Resend](#resend) | Sends the sign-in and invitation emails | Yes: names, email addresses, links. Stored by Resend, possibly in the US | Planned, M1 PR 9 |
+| [Hetzner](#hetzner) | The server the real app runs on (Helsinki, Finland) | Yes, stores the database and images | In use since 2026-12-02 |
+| [Docker](#docker) | Packs the app so it runs the same everywhere | No (runs on our server) | In use since 2026-12-02 |
+| [Caddy](#caddy) | The front door: HTTPS and what visitors can reach | Passes it through | In use since 2026-12-02 |
+| [Let's Encrypt](#lets-encrypt) | Free HTTPS certificates, fetched by Caddy | No, only the address | In use since 2026-12-02 |
+| [Resend](#resend) | Sends the sign-in and invitation emails | Yes: names, email addresses, links. Stored by Resend in the US | In use since 2026-12-02 |
 | [SkiaSharp](#skiasharp) | Cleans and resizes uploaded project images | No (runs on our server) | In use, M1 PR 8c |
 | [Claude API](#claude-api) | The AI assistant | Yes: conversation content | Planned, M2 |
-| [GitHub](#github) | Code, checks on every change, the public demo, the app's published images | No (demo data only; the images hold no data) | In use; images from M1 PR 9 |
+| [GitHub](#github) | Code, checks on every change, the public demo, the app's published images | No (demo data only; the images hold no data) | In use |
+| [DNS host](#dns-host) | Holds the domain's address and email records | No | In use since 2026-12-02 |
 
 "Runs on our server" means the code is part of the app itself: nothing
 leaves the server because of it.
@@ -27,7 +28,7 @@ leaves the server because of it.
 
 A visitor's browser reaches **Caddy** over HTTPS (certificate from
 **Let's Encrypt**). Caddy passes the request to the app, which runs in a
-**Docker** box on a **Hetzner** server in Germany. The images come from GitHub's registry. When Burak uploads a
+**Docker** box on a **Hetzner** server in Finland. The images come from GitHub's registry. When Burak uploads a
 picture, **SkiaSharp** cleans it before it is stored. When someone needs a
 sign-in link, the app asks **Resend** to email it. From M2, the app sends
 conversation text to the **Claude API** and gets the AI's drafts back.
@@ -36,15 +37,19 @@ conversation text to the **Claude API** and gets the AI's drafts back.
 
 **The computer the app runs on.** The app has to live on a machine that is
 always on and reachable from the internet. Hetzner rents small servers by the
-month for a few euros. Its data centres are in Germany, so what the app
-stores itself (the database and images) stays in Europe. Email is different:
+month for a few euros. Ours is in its Helsinki data centre in Finland, so what
+the app stores itself (the database and images) stays in the EU. Email is different:
 see Resend, which keeps email content and delivery data outside the server.
 
 - **Data:** everything the app stores: the SQLite database (people,
   projects, messages, sign-in records) and uploaded images, on the server's
   own disk.
 - **Privacy notice:** yes, as where the data is stored.
-- **Decided:** 2026-11-20 (hosting rows in decisions.md).
+- **Server:** CPX12 (1 AMD vCPU, 2 GB memory, 40 GB disk), Ubuntu 26.04 LTS,
+  in Helsinki; €9.49 a month plus €0.50 for the IPv4 address, before VAT
+  (December 2026).
+- **Decided:** 2026-11-20 (hosting rows in decisions.md); Helsinki chosen
+  2026-12-02.
 
 ## Docker
 
@@ -92,13 +97,31 @@ everything about the owners stays in Europe because of this.
   including the sign-in link.
 - **Sends from:** `rooms.<Burak's domain>`, checked by SPF and DKIM records.
   The domain is set on the server only, never in the code.
-- **Free plan:** 100 emails a day, 3,000 a month (checked 2026-11-27; check
-  again when the account is created).
-- **Privacy notice:** yes. Where Resend stores data is checked and recorded
-  when the account is created (M1 PR 9).
+- **Free plan:** 100 emails a day, 3,000 a month, 3 domains, data kept for 30
+  days (resend.com/pricing, checked 2026-12-02).
+- **Where the data is:** our domain sends from the Ireland region
+  (eu-west-1), but the region only decides where emails are sent from. Resend's
+  regions page says all account data, including email metadata, logs and API
+  records, is stored in the US whatever the region. Its data-processing terms
+  (§6.1) say its main processing is in the US, with transfers covered by the
+  EU standard contractual clauses and the EU-US Data Privacy Framework. Its
+  subprocessors (list dated 2026-11-05) are all US companies, among them AWS,
+  Supabase, PlanetScale, Vercel and Google. The pages do not say how long the
+  email text itself is kept after sending. Checked 2026-12-02.
+- **Privacy notice:** yes, with the above.
 - **Replaceable:** the app sends through an adapter, so another email
   service can be configured later.
 - **Decided:** 2026-11-20 (email rows).
+
+## DNS host
+
+**Where the domain's records live.** Burak's domain is registered with
+GoDaddy, whose DNS holds the app's address record and the email records
+Resend needs (DKIM, the sending records, DMARC). The domain itself is never
+written in the repository.
+
+- **Data:** none of the owners'; only the records above.
+- **In use:** since 2026-12-02.
 
 ## SkiaSharp
 

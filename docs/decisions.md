@@ -153,6 +153,9 @@ PRD disagree, the PRD wins.
 | 2026-12-02 | The Lead and translations use Claude Opus 5.5 (`claude-opus-5-5`), named only in the server's settings (`Ai:Model`), so it can change without a code change. The cost per draft and per translation is measured on the first drafts | Burak's choice | Decided |
 | 2026-12-02 | The API calls Claude through Anthropic's official C# library (a NuGet dependency added in the Lead's pull request), not plain HTTP | Burak's choice: typed errors, built-in retries and refusal handling, maintained by the provider | Decided |
 | 2026-12-02 | After an owner sends a message, the quiet line (PRD §4.4) says the message was received and that a reply may come later, without promising one (PRD 0.9 §4.4). Wording through the ui-copy skill in PR 3 | Burak's choice: in Review mode the Lead may rightly stay silent, so the line must not promise a reply | Decided |
+| 2026-12-02 | The first server (M1 PR 9c): Hetzner Cloud CPX12 (Regular Performance, 1 AMD vCPU, 2 GB memory, 40 GB disk) in **Helsinki, Finland**, Ubuntu 26.04 LTS, €9.49 a month plus €0.50 for the IPv4 address, before VAT. Amends the 2026-11-20 hosting row (Germany) and, for the privacy notice, the 2026-12-02 release-gate row: it names Hetzner in Finland. Burak also asked whether his existing InterServer server could be used instead: no, it is in the US (a transfer of owners' data) and already runs another agent | Burak's choice. The lead recommended Germany (as recorded, and slightly closer to Turkey); Helsinki is €2 a month cheaper, in the EU, with the same provider and terms. Docker's install page lists Ubuntu 26.04 LTS, which is supported about two years longer than 24.04 | Decided |
+| 2026-12-02 | The app runs at the `rooms` subdomain of Burak's existing company domain, registered with GoDaddy, whose DNS holds the records; the company's own mail (Microsoft 365) is untouched. Resend sends from that subdomain in the Ireland region (eu-west-1), with DKIM and two sending CNAMEs added by hand. DMARC ended up as `v=DMARC1; p=none;` on the main domain, which blocks nothing and is kept. Resend's free plan: 100 emails a day, 3,000 a month, 3 domains, 30 days of data; its account data, email metadata and logs are stored in the US whatever the region (integrations.md) | The first deployment; Resend's pages read 2026-12-02 | Decided |
+| 2026-12-02 | M1 deployment checks passed on the deployed app (build `82bd3b3`), recorded in M1 PR 9c: HTTPS with a Let's Encrypt certificate and the security headers; `/api/health` answers, root API paths get the web page, the API port is closed from outside; a sign-in email lands in the inbox with SPF, DKIM and DMARC passing; A01 with Burak on a computer and a test owner on a phone, messages both ways within seconds; signed out, every member and consultant route answers 401 with an empty body; as an owner, Burak's routes answer 403 and another project's routes 404, with no emails or ask-to-join link in what the owner receives, and the session cookie is HttpOnly; chunked uploads over 64 KB (message) and 5 MB (image) are refused with 413; an image upload is re-encoded and served with no caching and a sandboxing policy; a spoofed `X-Forwarded-For` neither escapes the rate limit nor reaches the audit log, which records the real client address; a removed member gets 401 for the project, messages and the image, including with the image's old ETag; an update and a rollback were rehearsed with `update.sh` and `rollback.sh`, after which an old cookie was signed out and an unused link made before the update was refused | The PR 9 plan's hand checks | Decided |
 
 ## Open questions
 
@@ -176,8 +179,8 @@ Move each to the table once decided.
    the AI asks neutrally, and Burak confirms or leaves the statement open.
    How he follows up stays his call.
 6. **Hosting provider, domain and budget.** Decided 2026-11-20: Hetzner in
-   Germany, a small monthly cost, a subdomain of Burak's own domain (see the
-   table).
+   Germany, a small monthly cost, a subdomain of Burak's own domain; the
+   location became Helsinki, Finland, on 2026-12-02 (see the table).
 7. **How long are rooms kept?** Decided 2026-11-20 (see the table).
 8. **Editing a statement owners already reacted to.** In the prototype the
    reactions stay attached when Burak rewrites a statement. Should they be
@@ -193,3 +196,16 @@ Move each to the table once decided.
     tool installed.
 11. **Email service.** Decided 2026-11-20: Resend's free tier behind a
     configurable adapter (see the table).
+12. **Oversized requests through the proxy.** A message over 64 KB or an
+    image over 5 MB sent with its size stated up front is refused by the API
+    at once, before the body is read, and Caddy then reports 502 instead of
+    the API's 413. Nothing is stored, and the app's own screens stop both
+    cases first (4,000 characters, 5 MB), so only a hand-made request sees it.
+    Fix it (for example by reading and discarding the body before answering),
+    or accept it? Found in the M1 deployment checks.
+13. **Sign-in, as Burak experienced it.** Two things to discuss later: a
+    browser tab keeps showing the previous person after someone else signs in
+    in another tab of the same browser (the server always acts as the person
+    actually signed in), and a fourth link request within an hour is dropped
+    without a sign, by design, so the page never reveals who has an account.
+    Found in the M1 deployment checks.

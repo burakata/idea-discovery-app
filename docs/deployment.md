@@ -4,14 +4,14 @@ A step-by-step guide for Burak. You do every server, DNS and account step
 yourself; nothing here goes into the repository. Wherever you see
 `example.com`, use your own domain: it lives only in the server's settings.
 
-What you end up with: one small server in Germany running two Docker
+What you end up with: one small server in Finland (Hetzner, Helsinki) running two Docker
 containers. **Caddy** answers on `https://rooms.<your domain>`, fetches the
 HTTPS certificate by itself and passes `/api` to the **API**. The database is
 a file on the server's disk. The images are built and published by CI (see
 [integrations.md](integrations.md)).
 
-**Until M4 this server holds test participants and invented data only.** See
-step 9.
+**Until Milestone 2a's release gate is met, this server holds test participants
+and invented data only.** See step 9.
 
 ## 1. Hetzner: the server
 
@@ -21,19 +21,22 @@ step 9.
    `.pub` file, never the private one.
 3. Create a **firewall** (Firewalls) with inbound rules for only: TCP 22
    (SSH), TCP 80, TCP 443 and ICMP. Nothing else. Apply it to the server.
-4. Create the server: location **Falkenstein** or **Nuremberg**, image
-   **Ubuntu 24.04**, type: the smallest **shared x86** plan with at least
-   2 GB of memory (redrawing a very large photo briefly needs about 160 MB).
-   Check availability and the price when you buy. Choose the SSH key. Give it
-   a **public IPv4** address. IPv6 may stay on, but we do not use it (see
-   [IPv6](#ipv6)).
+4. Create the server: location **Helsinki** (Finland, EU; what we use. The
+   German locations cost a little more), image **Ubuntu 26.04 LTS** (24.04
+   also works), type: the smallest **shared x86** plan with at least 2 GB of
+   memory (redrawing a very large photo briefly needs about 160 MB); in
+   December 2026 that was **CPX12** (Regular Performance, 1 AMD vCPU, 2 GB).
+   Check availability and the price when you buy. Choose the SSH key and the
+   firewall. Give it a **public IPv4** address. IPv6 may stay on, but we do
+   not use it (see [IPv6](#ipv6)).
 5. Note the server's IPv4 address.
 
 ## 2. The server: basic safety
 
 Connect: `ssh root@<server IPv4>` (this is the last time you use root).
 
-1. Update and turn on automatic security updates:
+1. Update and turn on automatic security updates (answer **Yes** if asked
+   about automatic updates; if a reboot is needed, `reboot` and connect again):
    ```
    apt update && apt upgrade -y
    apt install -y unattended-upgrades
@@ -58,8 +61,8 @@ Connect: `ssh root@<server IPv4>` (this is the last time you use root).
    Check from a third window that a new `ssh burak@...` still works before
    closing the others.
 5. Install **Docker Engine and the Compose plugin** by following Docker's
-   official steps for Ubuntu (use the "apt repository" method):
-   <https://docs.docker.com/engine/install/ubuntu/>. Then let your user run
+   official steps for Ubuntu (use the "apt repository" method; 26.04 is
+   supported): <https://docs.docker.com/engine/install/ubuntu/>. Then let your user run
    Docker, and log out and in again:
    ```
    sudo usermod -aG docker burak
@@ -75,33 +78,46 @@ At the place that hosts your domain's DNS, add one record:
 |---|---|---|
 | A | `rooms` | the server's IPv4 address |
 
-Do **not** add an AAAA record (see [IPv6](#ipv6)). Check later with
+Do **not** add an AAAA record (see [IPv6](#ipv6)). Most DNS hosts want only
+`rooms` in the name field and add the domain themselves. If your DNS host
+offers a proxy (Cloudflare's orange cloud), set the record to **DNS only**:
+otherwise Caddy cannot get its certificate and the app sees the proxy's
+address instead of the visitor's. Check later with
 `nslookup rooms.<your domain>`.
 
 ## 4. Resend: sending sign-in emails
 
 1. Create an account at <https://resend.com>.
-2. **Domains, Add domain**: enter `rooms.<your domain>`. Pick the region
-   closest to Europe if asked.
-3. Resend shows the DNS records to add. Add **exactly** what it shows, at your
-   DNS host: a **DKIM** TXT record at `resend._domainkey.rooms`, and an
-   **SPF** TXT record and an **MX** record at `send.rooms`. Wait until Resend
-   says the domain is **Verified**.
+2. **Domains, Add domain**: enter `rooms.<your domain>` and choose the region
+   **Ireland (eu-west-1)**. The region only decides where emails are sent from;
+   see step 6.
+3. Resend shows the DNS records to add. Add **exactly** what it shows, by hand
+   at your DNS host, copying each value with Resend's copy button (the screen
+   shortens them). In December 2026 that was a **DKIM** TXT record at
+   `resend._domainkey.rooms` and, for sending, two **CNAME** records at
+   `rsend.rooms` and `send.rooms` (older guides show an MX and an SPF TXT record
+   instead). Leave "Enable receiving" off. Prefer this to Resend's "Auto
+   configure", which asks for permission to change your domain's DNS. Never
+   change the main domain's own mail records. Wait until Resend says the domain
+   is **Verified**.
 4. Add a **DMARC** record: TXT, name `_dmarc.rooms`, value
    `v=DMARC1; p=none; rua=mailto:<an address you read>;`. `p=none` blocks
    nothing; `rua` asks mail providers to send you daily summary reports about
    who sends mail as this domain, so you can see problems before tightening the
    policy later (`p=quarantine`). The reports are XML files and arrive in that
-   inbox; use an address you actually read.
+   inbox; use an address you actually read. Resend suggests `_dmarc` on the main
+   domain instead; that applies to all of the domain's mail, so prefer
+   `_dmarc.rooms` unless you mean to set a policy for the whole domain. (Our
+   first deployment ended up with `v=DMARC1; p=none;` on the main domain, which
+   blocks nothing and covers `rooms` too.)
 5. **API Keys, Create**: permission **Sending access**, domain
    `rooms.<your domain>`. Copy the key once; you paste it in step 6. Do not
    store it anywhere else.
-6. Note for the privacy notice (M4): the free plan allows 100 emails a day
-   and 3,000 a month (checked 2026-11-27; check again now). Resend stores
-   email content and delivery data, and its servers may be outside Europe,
-   including in the US. Write down where Resend says it stores data and what
-   it keeps, with today's date, in [integrations.md](integrations.md) (M1
-   PR 9c).
+6. For the privacy notice: the free plan allows 100 emails a day, 3,000 a
+   month and 3 domains, and keeps data for 30 days (checked 2026-12-02). The
+   region only decides where emails are sent from: Resend stores all account
+   data, including email metadata and logs, in the US. Details and sources in
+   [integrations.md](integrations.md#resend).
 
 ## 5. GitHub: make the images public, once
 
@@ -164,6 +180,11 @@ a minute. Then:
    the image library works.)
 2. Open `https://rooms.<your domain>`, sign in with your `Consultant__Email`
    and request a link. The email arrives from Resend; the link signs you in.
+   Each link works once. Afterwards, open the address itself (a bookmark
+   helps): a browser stays signed in for 30 days. One address gets at most
+   three links an hour; past that, requests are dropped without a sign (so the
+   page never reveals who has an account). Copy a link on the People screen
+   instead.
 
 If something is wrong, see the logs (step 8). If the certificate does not
 arrive, check that the DNS record points at the server and that ports 80 and
@@ -267,7 +288,7 @@ This deployment holds **test participants and invented data only**. It has
 no backups (only the pre-update and rolled-back copies, which are not backups
 and hold participants' data: delete them when they are not needed, and they
 fall under the retention rules below). Before
-real business owners join (M4), these must exist:
+real business owners join (now Milestone 2a, see the 2026-12-02 release-gate row), these must exist:
 
 - the privacy notice, naming Resend and, from M2, the AI provider;
 - tested backups, and a tested restore, rolling off after 30 days;

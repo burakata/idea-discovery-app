@@ -14,7 +14,8 @@ Turkish.
 the real API, people sign in with email links, the consultant creates
 projects and invites people, people can ask to join, and the room has its
 idea page (with an optional project image), a shared discussion and the
-shared summary's empty state. Still to come in M1: deployment. There is no AI yet; it
+shared summary's empty state. The app is deployed, for test participants
+only until M2a's release gate. There is no AI yet; it
 comes in M2a. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
@@ -85,7 +86,8 @@ private notes are demo-only until the API has them.
 
 The app runs on one small server behind Caddy, from two Docker images that CI
 builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
-(server, DNS, email, first start, updates and rollback).
+(server, DNS, email, first start, updates and rollback). It was first deployed
+on 2 December 2026 and holds test participants only until M2a's release gate.
 
 ## What is where
 
@@ -126,7 +128,7 @@ builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
   it.
 
 The real build is an ASP.NET Core API on .NET 10 with SQLite and a React
-client, hosted on Hetzner in Germany, with email through Resend and the
+client, hosted on Hetzner in Helsinki, Finland, with email through Resend and the
 Claude API called from the server only. See
 [docs/integrations.md](docs/integrations.md) for what each service is for,
 and [docs/decisions.md](docs/decisions.md).
