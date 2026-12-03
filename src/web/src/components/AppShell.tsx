@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { Room } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
 import { useStore } from '../state/store'
@@ -152,6 +152,10 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
           </div>
         )}
 
+        <Link to="/privacy" className={styles.sideLink}>
+          {t.privacy.link}
+        </Link>
+
         {__DEMO__ && <DemoNote />}
       </aside>
 
@@ -194,7 +198,12 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
           </div>
         </header>
 
-        {signedInAs && <p className={styles.whoPhone}>{signedInAs}</p>}
+        {signedInAs && (
+          <p className={styles.whoPhone}>
+            <span>{signedInAs}</span>
+            <Link to="/privacy">{t.privacy.link}</Link>
+          </p>
+        )}
         {isConsultant && room && <NavList items={consultantItems} className={styles.strip} compact />}
 
         {actionError && (

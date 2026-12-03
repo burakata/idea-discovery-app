@@ -204,6 +204,80 @@ const tr: Strings = {
     empty: 'Henüz bir şey yok.',
     nothingShared: 'Henüz paylaşılan bir şey yok.',
   },
+  privacy: {
+    link: 'Gizlilik bildirimi',
+    back: 'Geri',
+    title: 'Gizlilik bildirimi',
+    updated: 'Son güncelleme: 2 Aralık 2026',
+    intro:
+      'Bir yazılım danışmanı, bu uygulamayı bir iş fikrini davet edilen kişilerle birlikte anlamak için kullanır. Bu sayfa, kişisel verilerinize ne olduğunu anlatır.',
+    responsibleTitle: 'Sorumlu kişi',
+    responsible: 'Kişisel verilerinizden sorumlu kişi {name}.',
+    contact: 'İletişim',
+    contactError: 'İletişim bilgileri yüklenemedi. Biraz sonra yeniden deneyin.',
+    sections: [
+      {
+        title: 'Neleri saklıyoruz',
+        paragraphs: [],
+        points: [
+          'Adınız ve e-posta adresiniz: davetinizden ya da katılma isteğinde yazdıklarınızdan.',
+          'Dil seçiminiz.',
+          'Sohbette yazdığınız mesajlar ve çevirileri.',
+          'Yapay zekâ yardımcısının önerdiği mesajlar. Danışman, bunların her birini başkası görmeden önce kontrol eder.',
+          'Projenin başlığı, tanıtımı ve görseli.',
+          'Giriş kayıtları: saat, tarayıcınız ya da cihazınız ve IP adresiniz.',
+          'İşlem kaydı: kimin ne zaman ne yaptığı, IP adresiyle birlikte.',
+        ],
+      },
+      {
+        title: 'Neden saklıyoruz',
+        paragraphs: [
+          'Davet edildiğiniz sohbeti yürütmek için. Giriş kayıtları ve işlem kaydı, hesapların güvenli kalmasına yardımcı olur.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Nerede saklanıyor',
+        paragraphs: [
+          'Hetzner’in işlettiği, Finlandiya’nın Helsinki kentindeki (AB içinde) bir sunucuda. Hetzner’in günlük yedekleri de aynı yerde kalır.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Verilere başka kimler erişiyor',
+        paragraphs: ['İki dış hizmet, verilerinizin bir kısmını işler.'],
+        points: [
+          'Resend, giriş ve davet e-postalarını gönderir. Adınızı, e-posta adresinizi ve e-postanın metnini alır. Resend bunları Amerika Birleşik Devletleri’nde saklar. Aktarım, AB standart sözleşme maddeleri ve AB-ABD Veri Gizliliği Çerçevesi kapsamındadır.',
+          'Anthropic, yapay zekâ yardımcısını (Claude) sağlar. Soru önermek ve mesajları çevirmek için ona o anki sohbetin metnini, projenin başlığını ve tanıtımını göndeririz. Sözleşmemiz Anthropic Ireland ile yapılmıştır. Veriler AB dışında, Amerika Birleşik Devletleri dahil, AB standart sözleşme maddeleri uyarınca işlenebilir. Anthropic verileri 30 gün içinde siler; güvenlik sistemlerinin işaretlediği içerik bunun dışındadır ve en fazla 2 yıl saklanır. Anthropic bu verileri modellerini eğitmek için kullanmaz.',
+        ],
+      },
+      {
+        title: 'Ne kadar süre saklıyoruz',
+        paragraphs: [],
+        points: [
+          'Proje verileri, danışman projeyi silene kadar ya da silinmesini isteyene kadar durur.',
+          'Giriş kayıtlarındaki tarayıcı ya da cihaz bilgileri ve IP adresleri ile işlem kaydındaki IP adresleri 30 gün sonra kaldırılır.',
+          'Yedekler en fazla 7 gün saklanır.',
+          'Bir güncellemeden önce alınan veritabanı kopyaları en fazla 30 gün saklanır.',
+          'Resend ve Anthropic verileri yukarıda anlatıldığı gibi saklar.',
+        ],
+      },
+      {
+        title: 'Çerezler',
+        paragraphs: [
+          'Yalnızca giriş yapmanız, katılma isteğini izlemek ve isteklerin güvenliğini sağlamak için gereken çerezleri kullanırız. Takip ve analiz yoktur. Dil seçiminiz tarayıcınızda hatırlanır.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Haklarınız',
+        paragraphs: [
+          'Yukarıdaki iletişim adresinden verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Yaşadığınız yerdeki veri koruma otoritesine de şikâyette bulunabilirsiniz.',
+        ],
+        points: [],
+      },
+    ],
+  },
 }
 
 export default tr

@@ -270,6 +270,26 @@
     background: var(--color-navy-raised);
   }
 
+  /* The privacy notice, quietly at the foot of the sidebar. */
+  .sideLink {
+    display: flex;
+    align-items: center;
+    min-height: var(--size-touch);
+    margin-top: auto;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-navy-text);
+    border-radius: var(--radius-md);
+  }
+
+  .sideLink:hover {
+    color: var(--color-paper);
+  }
+
+  .sideLink + .sideNote {
+    margin-top: 0;
+  }
+
   .sideNote {
     padding: var(--space-4) var(--space-3) 0;
     margin-top: auto;
@@ -333,13 +353,25 @@
 }
 
 .whoPhone {
+  display: flex;
   flex: none;
-  padding: var(--space-2) var(--space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+  padding: 0 var(--space-4);
   line-height: 1.4;
   font-size: var(--text-sm);
   color: var(--color-muted-strong);
   background: var(--color-paper);
   border-bottom: 1px solid var(--color-line);
+}
+
+.whoPhone a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  color: var(--color-muted-strong);
 }
 
 .alert {

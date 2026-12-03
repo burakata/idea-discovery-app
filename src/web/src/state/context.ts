@@ -163,6 +163,13 @@ export interface JoinRequest {
 // is unavailable does the link come back, once, to be shown in the open dialog.
 export type CopyResult = { copied: true } | { copied: false; link: string }
 
+// Who the privacy notice names as responsible and how to reach them. Empty text means
+// the server did not say.
+export interface PrivacyContact {
+  name: string
+  email: string
+}
+
 // What every screen sees. Two implementations sit behind it: the demo (seed data,
 // local storage, simulated sign-in) and the API. Screens never know which.
 export interface Store {
@@ -237,6 +244,10 @@ export interface Store {
   // Returns the name the person was given.
   approveJoinRequest: (requestId: string, displayName?: string) => Promise<string>
   rejectJoinRequest: (requestId: string) => Promise<void>
+
+  // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
+  // when it cannot be read. The demo answers with an invented sample.
+  privacyContact: () => Promise<PrivacyContact>
 
   // Demo only: signs in as the sample consultant.
   demoSignIn?: () => void

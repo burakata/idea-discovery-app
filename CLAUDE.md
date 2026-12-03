@@ -147,7 +147,9 @@ and the project image (`GET /projects/{id}/image` for members, Burak's
 - Outside Development the API refuses to start without
   `ConnectionStrings:Default`, `Auth:TokenKey` (a secret of at least 32
   characters) and `App:PublicBaseUrl` (the https address links are built
-  from). It also needs `Consultant:Email`, `Email:Provider` (`Resend`, with
+  from). It also needs `Consultant:Email`, `Privacy:ControllerName` and
+  `Privacy:ContactEmail` (who the privacy notice names, from settings only,
+  never from the repository), `Email:Provider` (`Resend`, with
   `Email:From` and `Email:Resend:ApiKey`), `Proxy:KnownProxy` (the one
   proxy's IP address) and `DataProtection:KeysPath` (a folder for the keys).
   It lists every missing setting at once. Set them as environment

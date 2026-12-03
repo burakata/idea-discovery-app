@@ -1,4 +1,12 @@
 // Owner-facing text. English is the source; every key must also exist in tr.ts.
+
+// One block of the privacy notice: a title, then paragraphs and bullet points (either may be empty).
+export interface PrivacySection {
+  title: string
+  paragraphs: string[]
+  points: string[]
+}
+
 const en = {
   app: {
     loading: 'Loading…',
@@ -203,6 +211,82 @@ const en = {
     cancel: 'Cancel',
     empty: 'Nothing here yet.',
     nothingShared: 'Nothing has been shared yet.',
+  },
+  // The privacy notice page (docs/decisions.md, 2026-12-02 release gate). The name and
+  // contact come from the server's settings; the rest is fixed text.
+  privacy: {
+    link: 'Privacy notice',
+    back: 'Back',
+    title: 'Privacy notice',
+    updated: 'Last updated: 2 December 2026',
+    intro:
+      'A software consultant uses this app to understand a business idea together with the people invited to it. This page says what happens to your personal data.',
+    responsibleTitle: 'Who is responsible',
+    responsible: 'The person responsible for your personal data is {name}.',
+    contact: 'Contact',
+    contactError: 'We could not load the contact details. Try again in a little while.',
+    sections: [
+      {
+        title: 'What we keep',
+        paragraphs: [],
+        points: [
+          'Your name and email address, from your invitation or from what you write when you ask to join.',
+          'Your language choice.',
+          'The messages you write in the discussion, and their translations.',
+          'Messages suggested by the AI assistant. The consultant checks each one before anyone else sees it.',
+          'The project’s title, introduction and image.',
+          'Sign-in records: the time, your browser or device, and your IP address.',
+          'A log of actions: who did what and when, with the IP address.',
+        ],
+      },
+      {
+        title: 'Why we keep it',
+        paragraphs: [
+          'To run the discussion you were invited to. The sign-in records and the log of actions keep accounts secure.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Where it is kept',
+        paragraphs: [
+          'On a server run by Hetzner in Helsinki, Finland, in the EU. Hetzner’s daily backups stay in the same place.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Who else handles it',
+        paragraphs: ['Two outside services handle some of your data.'],
+        points: [
+          'Resend sends the sign-in and invitation emails. It receives your name, your email address and the text of the email. Resend stores this in the United States. The transfer is covered by the EU standard contractual clauses and the EU-US Data Privacy Framework.',
+          'Anthropic provides the AI assistant, Claude. To suggest questions and to translate messages, we send it the text of the current conversation and the project’s title and introduction. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content flagged by its safety systems, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
+        ],
+      },
+      {
+        title: 'How long we keep it',
+        paragraphs: [],
+        points: [
+          'Project data stays until the consultant deletes the project, or until you ask for it to be deleted.',
+          'Browser or device details and IP addresses in the sign-in records, and IP addresses in the log of actions, are removed after 30 days.',
+          'Backups are kept for up to 7 days.',
+          'Copies of the database made before an update are kept for up to 30 days.',
+          'Resend and Anthropic keep data as described above.',
+        ],
+      },
+      {
+        title: 'Cookies',
+        paragraphs: [
+          'We use only the cookies needed to sign you in, to follow a request to join, and to keep requests safe. There is no tracking and no analytics. Your language choice is remembered in your browser.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Your rights',
+        paragraphs: [
+          'You can ask the contact above for a copy of your data, to correct it, or to delete it. You can also complain to the data protection authority where you live.',
+        ],
+        points: [],
+      },
+    ] as PrivacySection[],
   },
 }
 

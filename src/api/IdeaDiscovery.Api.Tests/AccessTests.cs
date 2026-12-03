@@ -51,8 +51,9 @@ public class AccessTests : IClassFixture<WebApplicationFactory<Program>>
     // add its route here on purpose.
     // /auth/csrf, /auth/request-link and /auth/redeem: a signed-out person needs all three to sign in.
     // /join/{code}, /join/request and /join/claim: a person asking to join has no session; each is limited by the project code or the browser's own secret.
+    // /privacy/contact: the privacy notice is read before signing in; it returns only the two configured values.
     private static readonly string[] AllowedAnonymousRoutes =
-        ["/health", "/auth/csrf", "/auth/request-link", "/auth/redeem", "/join/{code}", "/join/request", "/join/claim"];
+        ["/health", "/auth/csrf", "/auth/request-link", "/auth/redeem", "/join/{code}", "/join/request", "/join/claim", "/privacy/contact"];
 
     [Fact]
     public void Only_listed_endpoints_are_open_to_anonymous_requests()

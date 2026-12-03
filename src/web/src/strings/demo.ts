@@ -30,6 +30,9 @@ const en = {
     joinNote:
       'This is the demo: your request stays in this browser. To answer it, switch to the sample consultant under View as, or sign in as the consultant on the home page.',
   },
+  privacy: {
+    note: 'The name and email address below are invented. The demo keeps everything in your browser and stores nothing on a server.',
+  },
 }
 
 export type DemoStrings = typeof en
@@ -59,6 +62,9 @@ const tr: DemoStrings = {
     linkExplain: 'Gerçek uygulamada bu sayfa e-postadaki bağlantıdan açılır. Burada yalnızca bir örnektir.',
     joinNote:
       'Burası demo: isteğiniz bu tarayıcıda kalır. Yanıtlamak için Kimin gözünden bölümünden örnek danışmana geçin ya da ana sayfadan danışman olarak girin.',
+  },
+  privacy: {
+    note: 'Aşağıdaki ad ve e-posta adresi uydurmadır. Demo her şeyi tarayıcınızda tutar, hiçbir şeyi bir sunucuda saklamaz.',
   },
 }
 
