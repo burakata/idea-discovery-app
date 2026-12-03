@@ -170,6 +170,8 @@ const en = {
     replyWillFollow: 'Sent. A reply will come here, though it may take a while.',
     translated: 'Translated',
     left: 'no longer in this project',
+    // Shown as the writer's name when their account was deleted and their messages stayed.
+    formerParticipant: 'Former participant',
     retrying: 'Connection lost. New messages will appear when it is back.',
     finishedNote: 'This conversation is finished. You can read it; to write, choose the current conversation above.',
     finishedWaiting: 'This conversation is finished. You can still read it. If there is more to talk about, your consultant will start a new one.',
@@ -218,11 +220,11 @@ const en = {
     link: 'Privacy notice',
     back: 'Back',
     title: 'Privacy notice',
-    updated: 'Last updated: 2 December 2026',
+    updated: 'Last updated: 3 December 2026',
     intro:
-      'A software consultant uses this app to understand a business idea together with the people invited to it. This page says what happens to your personal data.',
+      'A software consultant uses this app to clarify a business idea together with the people they invite. This page says what is done with your personal data.',
     responsibleTitle: 'Who is responsible',
-    responsible: 'The person responsible for your personal data is {name}.',
+    responsible: '{name} is responsible for your personal data. “We” on this page means {name}.',
     contact: 'Contact',
     contactError: 'We could not load the contact details. Try again in a little while.',
     sections: [
@@ -235,21 +237,30 @@ const en = {
           'The messages you write in the discussion, and their translations.',
           'Messages suggested by the AI assistant. The consultant checks each one before anyone else sees it.',
           'The project’s title, introduction and image.',
-          'Sign-in records: the time, your browser or device, and your IP address.',
+          'Sign-in records: the time, your browser or device, and your IP address (the number that identifies your internet connection).',
+          'If you ask to join through a shared link: the time, your browser or device, and your IP address.',
           'A log of actions: who did what and when, with the IP address.',
         ],
       },
       {
         title: 'Why we keep it',
         paragraphs: [
-          'To run the discussion you were invited to. The sign-in records and the log of actions keep accounts secure.',
+          'We use your name, email address, messages and the project’s content because they are needed to do the work you asked the consultant to do (GDPR, Article 6(1)(b)).',
+          'We keep sign-in records and the log of actions, including browser or device details and IP addresses, because we have a legitimate interest in keeping accounts secure (GDPR, Article 6(1)(f)).',
+        ],
+        points: [],
+      },
+      {
+        title: 'Who sees it',
+        paragraphs: [
+          'Your messages are seen by the consultant and the other people in this project, and by nobody else in the app.',
         ],
         points: [],
       },
       {
         title: 'Where it is kept',
         paragraphs: [
-          'On a server run by Hetzner in Helsinki, Finland, in the EU. Hetzner’s daily backups stay in the same place.',
+          'On a server rented from Hetzner, a German company, in Helsinki, Finland, in the EU. Hetzner’s daily backups stay in the same place.',
         ],
         points: [],
       },
@@ -257,32 +268,34 @@ const en = {
         title: 'Who else handles it',
         paragraphs: ['Two outside services handle some of your data.'],
         points: [
-          'Resend sends the sign-in and invitation emails. It receives your name, your email address and the text of the email. Resend stores this in the United States. The transfer is covered by the EU standard contractual clauses and the EU-US Data Privacy Framework.',
-          'Anthropic provides the AI assistant, Claude. To suggest questions and to translate messages, we send it the text of the current conversation and the project’s title and introduction. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content flagged by its safety systems, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
+          'Resend sends the sign-in and invitation emails. It receives your name, your email address and the text of the email. Resend stores this in the United States. The transfer is covered by the EU standard contractual clauses (legal safeguards the EU approves for sending data outside it) and the EU-US Data Privacy Framework.',
+          'Anthropic provides the AI assistant, Claude. To suggest questions and to translate messages, we send it the messages in the current conversation, with the names of the people who wrote them (never email addresses), and the project’s title and introduction. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content its safety systems flag as possible misuse, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
         ],
       },
       {
         title: 'How long we keep it',
         paragraphs: [],
         points: [
-          'Project data stays until the consultant deletes the project, or until you ask for it to be deleted.',
-          'Browser or device details and IP addresses in the sign-in records, and IP addresses in the log of actions, are removed after 30 days.',
+          'Project data is kept until the consultant deletes the project, or until you ask for it to be deleted.',
+          'Browser or device details and IP addresses from sign-ins and requests to join, and IP addresses in the log of actions, are deleted after 30 days.',
           'Backups are kept for up to 7 days.',
-          'Copies of the database made before an update are kept for up to 30 days.',
-          'Resend and Anthropic keep data as described above.',
+          'Copies of all stored data made before the app is updated are kept for up to 30 days.',
+          'Deleted data can remain in backups for up to 7 days, and in the copies made before an update for up to 30 days.',
+          'Anthropic keeps data as described above. Resend does not say how long it keeps the emails it has sent.',
         ],
       },
       {
         title: 'Cookies',
         paragraphs: [
-          'We use only the cookies needed to sign you in, to follow a request to join, and to keep requests safe. There is no tracking and no analytics. Your language choice is remembered in your browser.',
+          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser.',
         ],
         points: [],
       },
       {
         title: 'Your rights',
         paragraphs: [
-          'You can ask the contact above for a copy of your data, to correct it, or to delete it. You can also complain to the data protection authority where you live.',
+          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also complain to the data protection authority where you live.',
+          'If you ask us to delete you, we delete your account (name and email address) and your sign-in records, sessions, invitations, requests to join and memberships. Your messages stay in the conversation, shown with no name as “Former participant”, so the other people’s conversation still makes sense. If you also ask for your messages to be deleted, we delete them too.',
         ],
         points: [],
       },

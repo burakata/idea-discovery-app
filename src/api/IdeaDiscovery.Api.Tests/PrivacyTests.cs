@@ -219,11 +219,123 @@ public class PrivacyTests
     }
 
     [Fact]
+    public void Before_deletion_copies_go_after_7_days_not_30_and_with_their_wal_file()
+    {
+        using var folder = new TempFolder();
+        var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        var old = folder.Add("before-deletion-20261120T000000Z.db", now.AddDays(-8));
+        var oldWal = folder.Add("before-deletion-20261120T000000Z.db-wal", now.AddDays(-8));
+        var recent = folder.Add("before-deletion-20261129T000000Z.db", now.AddDays(-6));
+        // 8 days is long enough for this kind only, not for the 30-day kinds.
+        var preUpdate = folder.Add("pre-update-aaaa-from-bbbb-20261120T000000Z.db", now.AddDays(-8));
+        var other = folder.Add("before-deletion-notes.txt", now.AddDays(-8));
+
+        var deleted = Retention.DeleteOldCopies(folder.Path, now);
+
+        Assert.Equal(1, deleted);
+        Assert.All(new[] { old, oldWal }, p => Assert.False(File.Exists(p), p));
+        Assert.All(new[] { recent, preUpdate, other }, p => Assert.True(File.Exists(p), p));
+    }
+
+    [Fact]
+    public async Task A_blanked_address_is_gone_from_the_database_file_and_its_log()
+    {
+        const string marker = "ZZ-RECOGNISABLE-ADDRESS-9f3a71";
+        using var folder = new TempFolder();
+        var path = MigratedDatabase(folder);
+        var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={path}").Options);
+        var user = db.Users.First();
+        // A long old value among newer rows: after a plain update its leftovers stay in the page
+        // (checked: the test fails with secure_delete off).
+        db.UserSessions.Add(new UserSession
+        {
+            Id = Guid.NewGuid(), UserId = user.Id, CreatedAt = now.AddDays(-40), ExpiresAt = now.AddDays(-10),
+            LastSeenAt = now.AddDays(-40), Device = new string('d', 300) + marker + new string('e', 300), IpAddress = marker,
+        });
+        for (var i = 0; i < 5; i++)
+            db.UserSessions.Add(new UserSession
+            {
+                Id = Guid.NewGuid(), UserId = user.Id, CreatedAt = now.AddDays(-1), ExpiresAt = now.AddDays(29),
+                LastSeenAt = now, Device = "Recent device " + i, IpAddress = "203.0.113." + i,
+            });
+        db.SaveChanges();
+        // Without the clean-up the marker is in the file once the log is moved into it,
+        // so the test cannot pass for the wrong reason.
+        await Retention.CheckpointAsync(db);
+        Assert.Contains(marker, BytesOf(path, path + "-wal"));
+
+        var changed = await Retention.BlankOldPersonalDetailsAsync(db, now);
+        var finished = await Retention.CheckpointAsync(db);
+
+        Assert.Equal(1, changed);
+        Assert.True(finished);
+        Assert.DoesNotContain(marker, BytesOf(path, path + "-wal"));
+    }
+
+    // The files' bytes as text (Latin-1 keeps every byte), so a string can be looked for.
+    private static string BytesOf(params string[] files)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var file in files.Where(File.Exists))
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            text.Append(System.Text.Encoding.Latin1.GetString(memory.ToArray()));
+        }
+        return text.ToString();
+    }
+
+    [Fact]
     public void A_missing_backups_folder_is_not_an_error()
     {
         using var folder = new TempFolder();
 
         Assert.Equal(0, Retention.DeleteOldCopies(folder.File("backups"), DateTime.UtcNow));
+    }
+
+    // ---- A person who asked to be deleted (docs/deployment.md) ----
+
+    [Fact]
+    public async Task A_deleted_person_who_wrote_messages_leaves_them_in_the_room_with_no_name()
+    {
+        using var f = new RoomsFactory();
+        var project = f.SeedProject();
+        var owner = f.SeedOwner("former@example.test", "Former Owner");
+        f.WithDb(db =>
+        {
+            var conversation = new Conversation
+            {
+                Id = Guid.NewGuid(), ProjectId = project, Number = 1, State = ConversationState.Active,
+                StartedAt = f.Now, StartedById = db.Users.Single(u => u.Email == RoomsFactory.ConsultantEmail).Id,
+            };
+            db.Conversations.Add(conversation);
+            db.ProjectMembers.Add(new ProjectMember { Id = Guid.NewGuid(), ProjectId = project, UserId = owner, Role = MemberRole.Owner, JoinedAt = f.Now });
+            db.Messages.Add(new Message { Id = Guid.NewGuid(), ConversationId = conversation.Id, AuthorId = owner, Sequence = 1, Text = "We sell home meals", CreatedAt = f.Now });
+            db.SaveChanges();
+            return 0;
+        });
+        // What the deletion steps in docs/deployment.md leave: no membership, and the account
+        // row kept with no name and no email address.
+        f.WithDb(db =>
+        {
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == owner));
+            var user = db.Users.Single(u => u.Id == owner);
+            user.Email = null;
+            user.DisplayName = "";
+            db.SaveChanges();
+            return 0;
+        });
+        var consultant = await f.ConsultantSignedIn();
+
+        var page = await consultant.Read(project, 1);
+
+        var message = Assert.Single(page.Messages);
+        Assert.Equal("We sell home meals", message.Text);
+        Assert.Equal("", message.AuthorName);
+        Assert.True(message.AuthorLeft);
+        Assert.Null(message.AuthorRole);
     }
 
     // ---- The consistent copy ----

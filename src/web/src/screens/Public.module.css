@@ -49,6 +49,22 @@
   display: grid;
   gap: var(--space-2);
   max-width: var(--size-reading);
-  padding-left: var(--space-5);
   color: var(--color-muted-strong);
+}
+
+/* The same plain dot as the idea page's cards (Idea.module.css, .bullet). */
+.points li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.points li::before {
+  content: '';
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: 0.6em;
+  background: var(--color-muted);
+  border-radius: 50%;
 }

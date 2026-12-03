@@ -104,7 +104,7 @@ function Thread({ room }: { room: Room }) {
     const fresh = messages.filter((message) => !known.has(message.id))
     fresh.forEach((message) => known.add(message.id))
     const other = fresh.filter((message) => message.authorId !== me?.id).at(-1)
-    if (other) setAnnouncement(fill(t.discussion.newMessage, { name: other.authorRole === 'assistant' ? t.roles.assistant : other.authorName }))
+    if (other) setAnnouncement(fill(t.discussion.newMessage, { name: other.authorRole === 'assistant' ? t.roles.assistant : other.authorName || t.discussion.formerParticipant }))
   }, [loaded, messages, me?.id, t])
 
   const numberText = (value: number) => fill(t.room.conversation, { number: String(value) })
@@ -335,7 +335,7 @@ function Thread({ room }: { room: Room }) {
             return (
               <MessageBubble
                 key={message.id}
-                name={assistant ? t.roles.assistant : message.authorName}
+                name={assistant ? t.roles.assistant : message.authorName || t.discussion.formerParticipant}
                 // A writer who has left has no role; the assistant's name already says what it is.
                 role={
                   message.authorLeft

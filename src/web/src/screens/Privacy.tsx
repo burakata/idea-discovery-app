@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
 import { PublicPage } from '../components/PublicPage'
@@ -7,6 +8,7 @@ import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
 import { useDemoT } from '../strings/demo'
 import styles from './Public.module.css'
+import { cameFromWithinApp } from './privacyBack'
 
 // Demo only: the name and address are invented, and nothing leaves the browser.
 function SampleNote() {
@@ -25,6 +27,8 @@ export default function Privacy() {
   const { privacyContact } = useStore()
   const { t } = useT()
   const p = t.privacy
+  const navigate = useNavigate()
+  const location = useLocation()
   const [contact, setContact] = useState<PrivacyContact | 'failed' | null>(null)
 
   useEffect(() => {
@@ -45,9 +49,16 @@ export default function Privacy() {
   return (
     <PublicPage>
       <div>
-        <Button variant="quiet" size="sm" icon="back" to="/">
-          {p.back}
-        </Button>
+        {/* Back to where the person came from in the app (the room, say); the home page when this was the first page they opened. */}
+        {cameFromWithinApp(location.key) ? (
+          <Button variant="quiet" size="sm" icon="back" onClick={() => navigate(-1)}>
+            {p.back}
+          </Button>
+        ) : (
+          <Button variant="quiet" size="sm" icon="back" to="/">
+            {p.back}
+          </Button>
+        )}
       </div>
       {__DEMO__ && <SampleNote />}
       <Card className={styles.card}>

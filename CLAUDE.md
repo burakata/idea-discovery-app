@@ -128,7 +128,8 @@ and conversations and messages (`/projects/{id}/conversations`, its
 `{number}/messages` (read and post), and Burak's
 `/consultant/projects/{id}/conversations` start and `active/finish`),
 and the project image (`GET /projects/{id}/image` for members, Burak's
-`POST /consultant/projects/{id}/image` and `.../image/remove`).
+`POST /consultant/projects/{id}/image` and `.../image/remove`),
+and the privacy notice's contact (`GET /privacy/contact`, open to anyone).
 - Install: `npm --prefix src/web install`
 - Run the demo: `npm --prefix src/web run dev` (http://localhost:5173)
 - Run against the API: start the API (`dotnet run --project

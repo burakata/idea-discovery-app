@@ -56,9 +56,11 @@ public sealed class RetentionWorker(
         try
         {
             using var scope = scopes.CreateScope();
-            var blanked = await Retention.BlankOldPersonalDetailsAsync(
-                scope.ServiceProvider.GetRequiredService<AppDbContext>(), now, ct);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var blanked = await Retention.BlankOldPersonalDetailsAsync(db, now, ct);
             log.LogInformation("Blanked old sign-in and log details on {Count} rows.", blanked);
+            if (!await Retention.CheckpointAsync(db, ct))
+                log.LogWarning("The write-ahead log could not be emptied (the database was busy); the next daily run tries again.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

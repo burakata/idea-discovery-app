@@ -31,7 +31,7 @@ const en = {
       'This is the demo: your request stays in this browser. To answer it, switch to the sample consultant under View as, or sign in as the consultant on the home page.',
   },
   privacy: {
-    note: 'The name and email address below are invented. The demo keeps everything in your browser and stores nothing on a server.',
+    note: 'The name and email address below are examples. In the demo, nothing you type leaves your browser and no AI is used. The notice below describes the real app.',
   },
 }
 
@@ -64,7 +64,7 @@ const tr: DemoStrings = {
       'Burası demo: isteğiniz bu tarayıcıda kalır. Yanıtlamak için Kimin gözünden bölümünden örnek danışmana geçin ya da ana sayfadan danışman olarak girin.',
   },
   privacy: {
-    note: 'Aşağıdaki ad ve e-posta adresi uydurmadır. Demo her şeyi tarayıcınızda tutar, hiçbir şeyi bir sunucuda saklamaz.',
+    note: 'Aşağıdaki ad ve e-posta adresi örnektir. Demoda yazdıklarınız tarayıcınızdan çıkmaz ve yapay zekâ kullanılmaz. Aşağıdaki bildirim gerçek uygulamayı anlatır.',
   },
 }
 

@@ -15,12 +15,76 @@ public static class Retention
     // Copies made before an update and replaced databases (update.sh, rollback.sh).
     public static readonly TimeSpan OldCopiesKept = TimeSpan.FromDays(30);
 
+    // The copy docs/deployment.md has Burak take before deleting someone's data by hand.
+    // It still holds what was deleted, so it goes sooner.
+    public static readonly TimeSpan BeforeDeletionCopiesKept = TimeSpan.FromDays(7);
+
     public const string BackupsFolderName = "backups";
     public const string ConsistentCopyName = "latest-consistent.db";
-    private static readonly string[] OldCopyPatterns = ["pre-update-*.db", "rolled-back-*.db"];
+
+    // Each name pattern and how long a file with it may live. The copy of a file
+    // saved beside it as "<name>-wal" goes with it.
+    private static readonly (string Pattern, TimeSpan Kept)[] OldCopyRules =
+    [
+        ("pre-update-*.db", OldCopiesKept),
+        ("rolled-back-*.db", OldCopiesKept),
+        ("before-deletion-*.db", BeforeDeletionCopiesKept),
+    ];
 
     // Blanks only Device and IpAddress, and only on rows recorded before the cutoff.
+    // secure_delete makes SQLite overwrite the old values with zeros in the database
+    // file, instead of leaving them in the page until something else reuses it. It is
+    // simpler and safer than VACUUM, which rewrites the whole file and needs room for a
+    // second copy while the app is running. The setting belongs to one connection, so
+    // this holds one open and puts the previous value back. The old values can also
+    // still sit in the write-ahead log: call CheckpointAsync afterwards.
     public static async Task<int> BlankOldPersonalDetailsAsync(AppDbContext db, DateTime now, CancellationToken ct = default)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            var previous = Convert.ToInt64(await ScalarAsync(db, "PRAGMA secure_delete", ct));
+            await db.Database.ExecuteSqlRawAsync("PRAGMA secure_delete = ON", ct);
+            try
+            {
+                return await BlankAsync(db, now, ct);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("PRAGMA secure_delete = " + Math.Clamp(previous, 0, 2), CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    // Moves what the write-ahead log holds into the database file and empties the log,
+    // so blanked values are not kept in it. Returns false when readers kept it from
+    // finishing (the next daily run tries again).
+    public static async Task<bool> CheckpointAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            // The first column is 1 when the checkpoint could not finish.
+            return Convert.ToInt64(await ScalarAsync(db, "PRAGMA wal_checkpoint(TRUNCATE)", ct)) == 0;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static async Task<object?> ScalarAsync(AppDbContext db, string sql, CancellationToken ct)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync(ct);
+    }
+
+    private static async Task<int> BlankAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var cutoff = now - PersonalDetailsKept;
         var count = await db.UserSessions
@@ -39,15 +103,16 @@ public static class Retention
         return count;
     }
 
-    // Deletes pre-update-*.db and rolled-back-*.db (and the -wal file saved beside
-    // each) last written before the cutoff. Nothing else in the folder is touched.
+    // Deletes pre-update-*.db, rolled-back-*.db and before-deletion-*.db (and the -wal
+    // file saved beside each) last written longer ago than that kind may be kept.
+    // Nothing else in the folder is touched.
     public static int DeleteOldCopies(string backupsFolder, DateTime now)
     {
         if (!Directory.Exists(backupsFolder)) return 0;
-        var cutoff = now - OldCopiesKept;
         var deleted = 0;
-        foreach (var pattern in OldCopyPatterns)
+        foreach (var (pattern, kept) in OldCopyRules)
         {
+            var cutoff = now - kept;
             foreach (var file in Directory.EnumerateFiles(backupsFolder, pattern).ToList())
             {
                 if (File.GetLastWriteTimeUtc(file) >= cutoff) continue;

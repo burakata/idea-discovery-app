@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useReducer, useRef, useState, typ
 import { seeds, startingViewer } from '../demo/seed'
 import { scriptLine } from '../demo/script'
 import { projects } from '../projects'
+import { burak } from '../projects/types'
 import { DEFAULT_LANG, isLang, otherLang, type Lang } from '../languages'
 import { ApiError } from '../api/client'
 import {
@@ -27,8 +28,8 @@ const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
 const VERSION = 10
 const AUTO_REPLY_DELAY_MS = 1500
-// Invented: the demo names nobody real as responsible for anything.
-export const DEMO_PRIVACY_CONTACT = { name: 'Sample Consultant', email: 'consultant@example.test' }
+// The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
+export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
 
 type Action =
   | { type: 'signIn'; language?: Lang }

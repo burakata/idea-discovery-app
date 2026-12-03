@@ -109,6 +109,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | The language of a typed message is taken to be the writer's language setting | Detect the language actually written |
 | The seeded discussion, reactions and proposals are **invented**. No owner said any of it. Nothing starts as confirmed | Real messages and reactions from the real owners |
 | Asking to join keeps the request in this browser's storage; nothing is sent, and the link is a labelled sample | A random project link Burak switches on; the request is tied to the asking browser by a private cookie, and Burak approves it in the app |
+| The privacy notice names a sample contact (the demo's consultant persona and an `example.test` address) and says so; the text is the real notice's | The person responsible and the contact address come from the server's settings (`Privacy:ControllerName`, `Privacy:ContactEmail`) through `GET /privacy/contact` |
 | "View as" decides who you are | Each person signs in on their own device with a one-time link from their email, a link Burak copies, or an approved request to join |
 | `?as=burak&lang=tr` in the address sets the viewer and language | Must not exist. It would expose Burak's queue to anyone |
 | Everything is saved in this browser's local storage | A server and database shared by everyone in the room |
