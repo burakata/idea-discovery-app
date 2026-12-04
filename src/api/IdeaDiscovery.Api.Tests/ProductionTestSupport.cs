@@ -22,6 +22,8 @@ public static class ProductionSettings
         ["Auth:TokenKey"] = TokenKey,
         ["App:PublicBaseUrl"] = RoomsFactory.BaseUrl,
         ["Consultant:Email"] = RoomsFactory.ConsultantEmail,
+        ["Privacy:ControllerName"] = "Test Controller",
+        ["Privacy:ContactEmail"] = "privacy@rooms.test",
         ["ConnectionStrings:Default"] = connection,
         ["Email:Provider"] = "Resend",
         ["Email:From"] = "Rooms <hello@rooms.test>",

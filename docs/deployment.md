@@ -10,8 +10,11 @@ HTTPS certificate by itself and passes `/api` to the **API**. The database is
 a file on the server's disk. The images are built and published by CI (see
 [integrations.md](integrations.md)).
 
-**Until Milestone 2a's release gate is met, this server holds test participants
-and invented data only.** See step 9.
+**Until Burak has finished Milestone 2a's release gate, this server holds test
+participants and invented data only.** The notice, the retention rules and the
+hourly consistent database copy are in the app; what is left is yours to do by
+hand (Hetzner Backups, one restore test, the Hetzner agreement, the settings
+below). See step 9.
 
 ## 1. Hetzner: the server
 
@@ -159,6 +162,17 @@ inherit it.
    - `Auth__TokenKey`: the key you generated.
    - `Email__From`: for example `Rooms <noreply@rooms.<your domain>>`.
    - `Email__Resend__ApiKey`: the Resend key from step 4.
+   - `Privacy__ControllerName`: the name the privacy notice shows as the person
+     responsible for people's data (your name, or your company's).
+   - `Privacy__ContactEmail`: the address people can write to about their data
+     (to ask for a copy, a correction or a deletion). Use one you read.
+
+   **Set both `Privacy__` settings before you update to the build that has the
+   privacy notice.** Without them the API refuses to start and names the missing
+   setting in its log (`docker compose logs --tail 40 api`). `update.sh` stops the
+   old API before the new one starts, so the app would be down until you add them
+   to `.env` and run `docker compose up -d`. They are never in the repository,
+   which is public.
 
    Leave `Proxy__KnownProxy`, `DATA_DIR` and `Email__Provider` as they are.
    The file is private to you (`chmod 600`); never copy it elsewhere or paste
@@ -194,7 +208,10 @@ arrive, check that the DNS record points at the server and that ports 80 and
 
 **Update** to a new build (use a commit whose **Publish images** job in GitHub Actions is green; a quick
 merge after another can cancel the earlier run, so that commit was never
-published, and `update.sh` then stops safely at the download):
+published, and `update.sh` then stops safely at the download). **The first update to a
+build with the privacy notice:** add `Privacy__ControllerName` and `Privacy__ContactEmail`
+to `.env` first (step 6), or the new API will not start and the app stays down until you
+add them and run `docker compose up -d`.
 
 ```
 cd ~/idea-discovery
@@ -203,7 +220,9 @@ cd ~/idea-discovery
 
 It downloads the new images, stops the API, copies the database to
 `/srv/idea-discovery/data/backups/pre-update-<new-sha>-from-<previous-sha>-<time>.db`, keeps only the
-newest two copies, starts the new build and waits until it is healthy. It
+newest two copies (it only looks at `pre-update-*.db`, so
+`latest-consistent.db` is never touched), starts the new build and waits until
+it is healthy. The app itself deletes a pre-update copy 30 days after it was made. It
 prints the **previous tag**; keep it for a rollback. Database changes in the
 new build are applied on start and cannot be undone, which is why rollback
 restores the copy.
@@ -218,9 +237,10 @@ A rollback is a security event, so the script does more than go back. It
 restores the database copy that `update.sh` made when it installed the build
 you are rolling back from, and only if its name says it was taken before the
 update from the SHA you give (it refuses otherwise, naming what it expects), so it only works for
-the most recent update. What was done after the copy is lost; the replaced
-database is kept aside as `rolled-back-<time>.db` (the newest two are kept).
-Then:
+the most recent update. **A rollback is no longer possible once the pre-update
+copy is older than 30 days**: the app has deleted it by then. What was done after
+the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
+(the newest two are kept, and the app deletes each after 30 days). Then:
 
 - **Every unused sign-in link stops working.** Links are stored only as a
   keyed hash, under `Auth__TokenKey`; the script writes a new key, so no old
@@ -256,10 +276,24 @@ print secrets.
 
 - Data, on the server: `/srv/idea-discovery/data` (owner uid 1654, mode 700,
   so use `sudo` to look): `idea-discovery.db` (the database), `keys/` (Data
-  Protection keys), `backups/` (the newest two pre-update copies and the
-  newest two rolled-back databases).
+  Protection keys), `backups/` (`latest-consistent.db`, a consistent copy the app
+  makes every hour; the newest two pre-update copies and the newest two
+  rolled-back databases, each deleted after 30 days; and the `before-deletion-*`
+  copies you take for a privacy request, deleted after 7 days).
 - Certificates: a Docker volume, kept by Docker.
 - Settings: `~/idea-discovery/.env`.
+
+**What the app does by itself.** A minute after it starts, and then every hour,
+the API writes a consistent copy of the database to `backups/latest-consistent.db`
+(log line "Made a consistent copy of the database"). Once a day (and at start)
+it blanks the browser or device and IP address on sign-in records, audit entries
+and join requests that are more than 30 days old (SQLite overwrites the old values
+in the database file, and the write-ahead log is then emptied, so they cannot be read
+back from either), and deletes `pre-update-*.db` and `rolled-back-*.db` copies (with
+their `-wal` files) last written more than 30 days ago and `before-deletion-*.db`
+copies last written more than 7 days ago. It touches nothing else: no messages, names
+or times, and no other file.
+A failure is logged as a warning and never stops the app.
 
 **Logs** (from `~/idea-discovery`): `docker compose logs --tail 100 api`, and
 `docker compose logs --tail 100 web` for Caddy. Add `-f` to follow them live.
@@ -282,17 +316,719 @@ firewall support), publish on `[::]` too, add the AAAA record, and then check
 (in the 9c deployment check) that a request from an IPv6 address appears in
 the API's audit entries with that address, not a Docker one.
 
+## Backups and restore
+
+Two kinds of copy exist, for two different failures:
+
+- **Hetzner Backups** copy the whole server disk once a day. They are the
+  protection against losing the server or the disk.
+- **`backups/latest-consistent.db`** is a copy of the database that the app
+  writes every hour. Hetzner copies a server while it runs, and the copy of a
+  database that is being written is not guaranteed to be consistent. This file is
+  written by SQLite in one piece (`VACUUM INTO`, then renamed into place), so every
+  Hetzner backup holds a database copy that opens and passes SQLite's own check,
+  at most an hour old. The file is owned by the app user (uid 1654) like the rest
+  of the data folder and is replaced, never edited.
+
+### Switch on Hetzner Backups (once)
+
+1. Hetzner Cloud Console, your project, the server, **Backups**, **Enable
+   backups**. They are daily and seven are kept (the oldest is replaced by the
+   newest). Hetzner chooses the time of day. The backups are stored in the same
+   location as the server (Helsinki, Finland) and are deleted when the server is
+   deleted. They cost a fraction of the server's price; the Console shows it.
+2. Conclude Hetzner's data-processing agreement, as the account owner, at
+   <https://accounts.hetzner.com/account/dpa>. Keep the confirmation.
+
+Deleting a person's data from the app leaves it in Hetzner's backups for up to 7
+days and in the copies made before an update or a restore for up to 30 days
+(see "Handling a privacy request"). The privacy notice says so.
+
+### Test a restore (once, then after big changes)
+
+Do this on a **temporary** server made from a backup, never on the real one. It
+proves the backup exists, the database in it opens and the app starts from it.
+No DNS is changed, Caddy does not start (so no certificate is requested) and no
+email can be sent.
+
+1. In the Console, the real server, **Backups**: open the menu (the three dots) of
+   the newest backup and choose **Create new Server**. Location Helsinki, any
+   small type, the same SSH key. For the firewall, make a new one called
+   `restore-test` that allows only TCP 22 inbound, and apply it, so nothing on the
+   copy can be reached from the internet. Note the new server's IPv4 address.
+   **The copy holds the real data and your `.env` secrets. Delete it in step 6.**
+2. Connect: `ssh burak@<new server IPv4>`. Docker may have started the containers
+   by itself, because the copy was running when it was backed up. Stop everything:
+   ```
+   cd ~/idea-discovery
+   docker compose stop
+   ```
+3. Look at the files and check both databases, read-only. (`sudo apt install -y
+   sqlite3` first if `sqlite3` is missing.)
+   ```
+   sudo ls -l /srv/idea-discovery/data /srv/idea-discovery/data/backups
+   for f in idea-discovery.db backups/latest-consistent.db; do
+     echo "== $f"
+     sudo sqlite3 -readonly "/srv/idea-discovery/data/$f" \
+       "PRAGMA integrity_check; SELECT COUNT(*) AS users FROM Users; SELECT COUNT(*) AS messages FROM Messages; SELECT MAX(CreatedAt) AS newest_message FROM Messages;"
+   done
+   ```
+   `latest-consistent.db` must print `ok`, and the counts and the newest message
+   must be what you expect (at most an hour older than the backup). The live
+   `idea-discovery.db` should print `ok` too, but a file copied while the app was
+   writing may not; that is exactly why the consistent copy exists. If only the
+   consistent copy passes, the backup is good: restore from that file (below).
+4. Start only the API, and check its health from inside the server:
+   ```
+   docker compose up -d --no-deps api
+   sleep 30
+   docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q api)"
+   docker compose logs --tail 20 api
+   ```
+   The first line should print `healthy`. If the API refuses to start, the log
+   names the setting (for example the two `Privacy__` ones).
+5. Optional, and worth doing once: test the real restore steps on this copy. Follow
+   "Restore for real" below from step 2 (the file `latest-consistent.db` is already
+   on this server), then run step 4 again.
+6. **Delete the temporary server**: Console, the new server, **Delete**. Delete
+   the `restore-test` firewall too if you will not use it again. Write down the
+   date of the test and what you saw.
+
+### Restore for real
+
+Restoring puts the database back as it was when the copy was made. Everything since
+is lost, and **access you took away since comes back**: removed members, revoked
+invitations, rejected join requests and the deletions you made by hand. Sign-in links
+and sessions made since may work again. So do it in this order, and let nobody in
+until the last step.
+
+**1. Choose the copy.**
+
+- *The server or its disk is lost or broken.* The rebuilt disk holds the old
+  `docker-compose.yml`, so Docker starts the containers by itself as soon as the server
+  boots, and the old sign-in keys, links and sessions work again until you reset them in
+  step 3. So close the server to the internet **before** you rebuild it. The server's
+  normal firewall allows ports 80 and 443; a second firewall would not shut them (rules
+  of several firewalls add up), so swap them. In the Hetzner Cloud Console:
+  1. Firewalls, **Create Firewall**. Name `restore-ssh-only`. Inbound rules: keep only
+     TCP 22 (SSH) and delete every other rule (including ICMP, 80 and 443). No outbound
+     rules. Under **Apply to**, choose the server. Create it.
+  2. Firewalls, your normal firewall, **Resources** (or **Apply to**): remove the server
+     from it. The server now has only `restore-ssh-only`.
+  3. Check from your own computer that the app is shut: `curl -m 10 -sS
+     https://<your domain>/api/health` must time out or fail, not answer. (SSH keeps
+     working.)
+
+  *The Console's menus and button names above were not checked here, since no Hetzner
+  account was used in writing this; if a name differs, look for the same thing: a
+  firewall that lets only TCP 22 in, and nothing else, applied to the server.*
+
+  Then **Rebuild**: the server, **Backups**, the menu of the newest backup, **Rebuild**
+  (the server keeps its address and its firewalls; the disk is replaced by the backup).
+  When it is back, look in the Console that the server still lists only
+  `restore-ssh-only`, and repeat the `curl` check. Connect and stop the API **at once**,
+  before step 2: `cd ~/idea-discovery && docker compose stop api`. The copy to use is
+  `backups/latest-consistent.db` in the backup (at most an hour older than the backup).
+  If the API ran for more than a minute before you stopped it, it has already replaced
+  `latest-consistent.db` with a fresh copy of the restored database; that is fine if the
+  check in step 2 passes. If it does not, rebuild again from an older backup.
+- *The data is wrong* (something was deleted or changed by mistake, and the server is
+  fine). Bad data is usually found more than an hour after it happened, and the hourly
+  `latest-consistent.db` on the live server is replaced every hour, so by now it holds
+  the bad data too. Do not use it. Pick the newest Hetzner backup from **before** the
+  data went wrong: make a temporary server from it as in "Test a restore" (steps 1 and
+  2), then on it `sudo cp /srv/idea-discovery/data/backups/latest-consistent.db ~/restore.db &&
+  sudo chown burak ~/restore.db`, copy that file through your own computer to the real
+  server's home folder (`scp burak@<temporary server>:restore.db .`, then
+  `scp restore.db burak@<server>:restore.db`), delete it from your computer, and delete
+  the temporary server. Only when the mistake is less than an hour old can you use the
+  live `backups/latest-consistent.db`: stop the API first and go straight to step 2
+  with it. This path needs no firewall change: the server was not rebuilt, you stop the
+  API by hand in step 2, and Docker leaves a container that was stopped by hand stopped
+  (unless the server reboots before step 5; if you must reboot, do the firewall swap
+  above first).
+
+**2. Stop the API and save the copy outside `backups/`.** The API must be stopped,
+so the hourly copy cannot replace `latest-consistent.db` and nothing writes while you
+copy. The saved file holds real data: you delete it in step 5.
+```
+cd ~/idea-discovery
+docker compose stop api
+data=/srv/idea-discovery/data
+restore_from=~/restore.db
+# Nothing saved there yet (a rebuilt server, or a mistake under an hour old): save the consistent copy.
+[ -f "$restore_from" ] || sudo cp -p "$data/backups/latest-consistent.db" "$restore_from"
+sudo sqlite3 -readonly "$restore_from" "PRAGMA integrity_check; SELECT COUNT(*) FROM Users; SELECT MAX(CreatedAt) FROM Messages;"
+```
+`integrity_check` must print `ok`, and the newest message must be the date you expect.
+
+**3. Put the copy in place, and end every old session and link.** The replaced
+database is kept aside as `rolled-back-<time>.db`. `touch` gives it today's date,
+because `mv` keeps the old one and the app deletes `rolled-back-*` copies by date.
+Then, as `rollback.sh` does, a new `Auth__TokenKey` makes every unused sign-in link
+stop matching, and removing the Data Protection keys makes every session cookie
+unreadable:
+```
+. ./lib.sh
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+sudo mv "$data/idea-discovery.db" "$data/backups/rolled-back-$stamp.db"
+sudo touch "$data/backups/rolled-back-$stamp.db"
+if sudo test -f "$data/idea-discovery.db-wal"; then
+  sudo mv "$data/idea-discovery.db-wal" "$data/backups/rolled-back-$stamp.db-wal"
+  sudo touch "$data/backups/rolled-back-$stamp.db-wal"
+fi
+sudo rm -f "$data/idea-discovery.db-shm"
+sudo cp "$restore_from" "$data/idea-discovery.db"
+sudo chown 1654:1654 "$data/idea-discovery.db"
+sudo chmod 600 "$data/idea-discovery.db"
+set_env Auth__TokenKey "$(openssl rand -base64 48 | tr -d '\n')"
+sudo rm -rf "$data/keys"
+sudo install -d -o 1654 -g 1654 -m 700 "$data/keys"
+```
+Keep at most the newest two `rolled-back-*` databases; the app deletes each after 30 days.
+
+**4. Redo what the restore undid, with the API still stopped.** The copy knows nothing of
+what you did after it was made, and the restored database would let a removed member
+request a new link as soon as the API starts. So redo it first. This script reads the
+log of actions and the tables of the database you just moved aside (`rolled-back-*`) and
+repeats, on the restored one: every member removal, every invitation revocation, every
+join-request rejection, and the deletions of a person's details and of join requests made
+by hand (running it twice changes nothing). It repeats a **member removal** only if the
+person was not added to that project again afterwards (the replaced database has no
+membership that began after the removal). The other actions are matched by the id of the
+invitation, request or person, and a re-invite or a new request always gets a new id, so a
+later one is never undone. The deletion of a person is the same set of statements as in
+"Delete one person's account", driven by the log instead of by a pasted id. The script was
+checked with Python's `sqlite3` module, not with the command-line tool, so if it prints
+anything else, stop: the copy you saved lets you start again from step 3. A run that
+worked prints exactly one line, `0|0|0` (the checkpoint's three numbers); every other
+statement prints nothing.
+
+**Before you run it, run the list query below it and read what it prints.** If one of the
+entries is the very mistake you are undoing (in the "data is wrong" path, say a person or
+project deleted by hand by mistake), do **not** run the script: it would repeat that
+deletion. Repeat the other actions by hand instead.
+```
+sudo sqlite3 "$data/idea-discovery.db" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+ATTACH DATABASE '$data/backups/rolled-back-$stamp.db' AS old;
+BEGIN IMMEDIATE;
+DELETE FROM ProjectMembers WHERE EXISTS
+  (SELECT 1 FROM old.AuditEvents a WHERE a.Action = 'member_removed'
+     AND lower(a.ProjectId) = lower(ProjectMembers.ProjectId) AND a.Details = 'user:' || lower(ProjectMembers.UserId)
+     AND NOT EXISTS (SELECT 1 FROM old.ProjectMembers o WHERE o.ProjectId = ProjectMembers.ProjectId
+       AND o.UserId = ProjectMembers.UserId AND julianday(o.JoinedAt) > julianday(a.CreatedAt)));
+UPDATE Invitations SET RevokedAt = (SELECT o.RevokedAt FROM old.Invitations o WHERE o.Id = Invitations.Id)
+  WHERE RevokedAt IS NULL AND AcceptedAt IS NULL AND Id IN (SELECT Id FROM old.Invitations WHERE RevokedAt IS NOT NULL);
+UPDATE JoinRequests SET State = 'Rejected',
+    DecidedAt = (SELECT o.DecidedAt FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id),
+    DecidedById = (SELECT o.DecidedById FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id)
+  WHERE State = 'Pending' AND Id IN (SELECT Id FROM old.JoinRequests WHERE State = 'Rejected');
+-- Join requests deleted by hand (no account).
+CREATE TEMP TABLE gone_request (Id TEXT);
+INSERT INTO gone_request SELECT r.Id FROM old.AuditEvents a JOIN JoinRequests r ON lower(r.Id) = substr(a.Details, 9, 36)
+  WHERE a.Action = 'join_request_deleted_by_hand' AND a.Details LIKE 'request:%' AND r.UserId IS NULL;
+DELETE FROM AuditEvents WHERE EXISTS (SELECT 1 FROM gone_request g WHERE AuditEvents.Details LIKE 'request:' || lower(g.Id) || '%');
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM gone_request);
+-- People deleted by hand: the same statements as "Delete one person's account".
+CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);
+INSERT INTO target SELECT u.Id, a.Details LIKE '% messages:deleted' FROM old.AuditEvents a
+  JOIN Users u ON lower(u.Id) = substr(a.Details, 6, 36)
+  WHERE a.Action = 'person_deleted_by_hand' AND a.Details LIKE 'user:%' AND u.IsConsultant = 0;
+CREATE TEMP TABLE target_email (Email TEXT);
+INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
+CREATE TEMP TABLE target_invitation (Id TEXT);
+INSERT INTO target_invitation SELECT Id FROM Invitations
+  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
+CREATE TEMP TABLE target_request (Id TEXT);
+INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM MessageTranslations WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
+DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
+UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
+  WHERE instr(Details, ' to:') > 0
+    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
+      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
+DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
+  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
+DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM Users WHERE Id IN (SELECT Id FROM target) AND Id NOT IN (SELECT AuthorId FROM Messages);
+UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
+-- Keep the record that these deletions were made.
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt FROM old.AuditEvents
+  WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
+PRAGMA foreign_key_check;
+COMMIT;
+DETACH DATABASE old;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+```
+It cannot know about deletions of a whole project, which you made by hand. List them, and
+repeat each with "Delete a project with everything in it" (find the project again in the
+replaced database; your own notes of requests you carried out are the second source). The
+same list shows the people and join requests the script repeated (`user:<id>` and
+`request:<id>`). The script does not repeat `records_deleted_by_hand` (see "Limit or object"
+below); do that again by hand if it is listed.
+```
+sudo sqlite3 -readonly "$data/backups/rolled-back-$stamp.db" "SELECT CreatedAt, Action, Details FROM AuditEvents
+  WHERE Action IN ('project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand','records_deleted_by_hand') ORDER BY CreatedAt;"
+```
+Anyone you removed another way is in the same log (`SELECT CreatedAt, Action, Details FROM
+AuditEvents ORDER BY CreatedAt;`; `Details` names a person as `user:<id>`, find the email with
+`SELECT Id, Email, DisplayName FROM Users;`).
+
+**5. Then let people in.** Start the API (`docker compose up -d`), check its health (step 4 of
+"Test a restore"), sign in yourself, and look at the People screen. If you used the firewall
+swap in step 1, undo it only now, when the new token key, the cleared keys and the redo are
+all done: Firewalls, your normal firewall, apply it to the server again, then remove the
+server from `restore-ssh-only` (and delete that firewall if you will not use it again);
+check that `https://<your domain>/api/health` answers again. Ask people to request a new
+link (you can copy one there). Delete the file you saved: `rm ~/restore.db` (and any copy of it
+on your own computer).
+
+## Handling a privacy request
+
+Until the app can delete data itself (M4), Burak does it by hand on the server. The SQL
+below was written against this schema: every foreign key is `RESTRICT` except the
+project image, which cascades, so the database refuses a delete that would leave
+something pointing at nothing, and then nothing is changed.
+
+**What was tested, and what was not.** The SQL logic was run with Python's `sqlite3`
+module on a database made by the app's own migrations and filled with invented people,
+messages and sessions: it removes what it should, leaves other people's data alone,
+refuses a wrong or consultant id and changes nothing then, and after `VACUUM` the
+removed names, addresses and devices cannot be found in the file or its log. It was
+**not** run with the `sqlite3` command-line tool, so its `.bail on` line (stop at the
+first error) has not been seen working. That is why each script runs first on a trial
+copy: look at what it prints and at the counts before it touches the live database. A
+script that worked prints exactly one line, `0|0|0`: the three numbers that
+`PRAGMA wal_checkpoint(TRUNCATE)` reports (busy, log size, pages moved), all zero because
+the log was emptied. Every other statement in it prints nothing when it works. If it
+prints anything else (an error, or a row from `foreign_key_check`), stop and do not run
+it on the live database.
+
+The person writes to the address in `Privacy__ContactEmail`. Check who they are before you
+give or delete anything (write back to the address you invited, not to one in their
+message).
+
+### Find the person
+
+Their data is found by their id, because someone who joined by asking has no email
+address. List the accounts:
+```
+data=/srv/idea-discovery/data
+sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT u.Id, u.DisplayName, u.Email, u.CreatedAt, group_concat(p.TitleEn, ', ') AS Projects
+  FROM Users u LEFT JOIN ProjectMembers pm ON pm.UserId = u.Id LEFT JOIN Projects p ON p.Id = pm.ProjectId
+  GROUP BY u.Id ORDER BY u.CreatedAt;"
+```
+A person who joined by asking has an empty `Email`; recognise them by name, project and
+date, and check with them. Copy their `Id` into `PERSON_ID` below. Never match on a
+name or an address typed in a join request: nothing typed there is checked.
+
+### Limit or object
+
+The notice promises two more rights. Neither needs a new script, but both need an answer
+within one month, like the others.
+
+**Limit how their data is used (restriction).** The app has no switch for this, so be
+honest about what you can do: until the matter is settled, do not use the person's
+messages, name or email address for anything beyond keeping the project running (do not
+copy them into summaries, exports or the AI instructions, and do not send them anything
+new), and keep their data as it is (do not delete it, unless they then ask). Write in your
+own notes the date, what they asked and what you stopped doing, and tell them when you
+lift it (GDPR Art. 18 requires you to tell them first). If they want their messages hidden
+from the others now, that is a deletion: use "Delete one person's account".
+
+**Object to our keeping sign-in records, join-request records and the log of actions.**
+Where the person has an account, delete those records and keep the account, membership and
+messages: their sessions (they are signed out and ask for a new link), unused sign-in
+links, the log entries they made, and their join requests with the entries about them.
+Whether or not they have an account, also run "Delete join requests linked to no account"
+for any earlier requests they confirm are theirs (an expired or rejected request is linked
+to no account, so the script below does not reach it). Do "Before you delete anything" first, find the id as above, and run on the trial
+copy first. It reuses statements of `delete_person`, and records `records_deleted_by_hand`
+with `user:<id>`:
+```
+PERSON_ID='paste-the-id-here'
+delete_records() { sudo sqlite3 "$1" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE target (Id TEXT);
+INSERT INTO target SELECT Id FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE AND IsConsultant = 0;
+CREATE TEMP TABLE one_person (n INTEGER CHECK (n = 1));
+INSERT INTO one_person SELECT COUNT(*) FROM target;
+CREATE TEMP TABLE target_request (Id TEXT);
+INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
+  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
+DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT lower(hex(randomblob(16))), 'records_deleted_by_hand', NULL, NULL, 'user:' || lower(Id), NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+PRAGMA foreign_key_check;
+COMMIT;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+}
+delete_records "$trial"
+diff <(counts "$before") <(counts "$trial")
+```
+It prints exactly one line, `0|0|0`; the `diff` shows lower `UserSessions`, `JoinRequests`,
+`SignInTokens` and `AuditEvents` (plus one new record) and nothing else. Then run it on the
+live database, compare, check, start the API and delete the copies as for the other tasks.
+New sign-ins are recorded again from then on: tell the person.
+
+### Give someone a copy of their data
+
+With the API running, read-only. Times are UTC.
+```
+PERSON_ID='paste-the-id-here'
+sudo sqlite3 -readonly -json "$data/idea-discovery.db" <<SQL > ~/their-data.json
+SELECT 'account' AS what, Id, Email, DisplayName, UiLanguage, CreatedAt FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'project' AS what, p.TitleEn AS Project, pm.Role, pm.JoinedAt FROM ProjectMembers pm
+  JOIN Projects p ON p.Id = pm.ProjectId WHERE pm.UserId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'message' AS what, p.TitleEn AS Project, c.Number AS Conversation, m.Sequence, m.CreatedAt, m.Language, m.Text FROM Messages m
+  JOIN Conversations c ON c.Id = m.ConversationId JOIN Projects p ON p.Id = c.ProjectId
+  WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE ORDER BY m.CreatedAt;
+SELECT 'translation' AS what, t.Language, t.Text, t.CreatedAt FROM MessageTranslations t
+  JOIN Messages m ON m.Id = t.MessageId WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'invitation' AS what, Email, DisplayName, Language, CreatedAt, ExpiresAt, RevokedAt, AcceptedAt FROM Invitations
+  WHERE AcceptedUserId = '$PERSON_ID' COLLATE NOCASE
+     OR Email = (SELECT Email FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE) COLLATE NOCASE;
+SELECT 'join request' AS what, Name, UncheckedEmail, State, CreatedAt, Device, IpAddress FROM JoinRequests
+  WHERE UserId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'sign-in' AS what, CreatedAt, ExpiresAt, RevokedAt, LastSeenAt, Device, IpAddress FROM UserSessions
+  WHERE UserId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'log' AS what, CreatedAt, Action, Details, IpAddress FROM AuditEvents
+  WHERE ActorUserId = '$PERSON_ID' COLLATE NOCASE ORDER BY CreatedAt;
+SQL
+```
+The file holds one list per kind of data (empty ones are left out). Read it before you
+send it. Sign-in links are stored only as hashes, so there is nothing to give from them.
+Messages from other people in the same conversation are not this person's data and are
+not included, and neither are join requests the person did not make. A join request that
+was never approved is linked to no account, so it is not here; if the person says they
+made one, find it (`SELECT Id, ProjectId, Name, UncheckedEmail, CreatedAt FROM JoinRequests
+WHERE UserId IS NULL;`) and add only what they confirm is theirs. Send the file to the
+person's own address, then delete it (`rm ~/their-data.json`).
+
+### Before you delete anything (every task below)
+
+Stop the API, so nothing writes. Take **two** copies: one to go back to, one to try the
+script on first. Both are named `before-deletion-*.db`; the app deletes each seven days
+after it was made. Then define the helper that shows the row counts of a database:
+```
+cd ~/idea-discovery
+docker compose stop api
+data=/srv/idea-discovery/data
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+before="$data/backups/before-deletion-$stamp.db"
+trial="$data/backups/before-deletion-$stamp-trial.db"
+sudo sqlite3 "$data/idea-discovery.db" ".backup '$before'"
+sudo sqlite3 "$data/idea-discovery.db" ".backup '$trial'"
+counts() { sudo sqlite3 -readonly "$1" "
+SELECT 'Users', COUNT(*) FROM Users
+UNION ALL SELECT 'Projects', COUNT(*) FROM Projects
+UNION ALL SELECT 'ProjectMembers', COUNT(*) FROM ProjectMembers
+UNION ALL SELECT 'Invitations', COUNT(*) FROM Invitations
+UNION ALL SELECT 'JoinRequests', COUNT(*) FROM JoinRequests
+UNION ALL SELECT 'SignInTokens', COUNT(*) FROM SignInTokens
+UNION ALL SELECT 'UserSessions', COUNT(*) FROM UserSessions
+UNION ALL SELECT 'Conversations', COUNT(*) FROM Conversations
+UNION ALL SELECT 'Messages', COUNT(*) FROM Messages
+UNION ALL SELECT 'MessageTranslations', COUNT(*) FROM MessageTranslations
+UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
+"; }
+```
+After each run, `diff <(counts "$before") <(counts "$X")` (with `$X` the database you ran
+it on) lists only the tables whose row count changed. They must be exactly what you meant
+to remove, and nothing else.
+
+### Delete a project with everything in it
+
+1. Find the project's id: `sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT Id, TitleEn, CreatedAt FROM Projects;"`
+2. Define the script as a function (it takes the database to run on). All of it runs in
+   one transaction; with `.bail on` any error stops it and the transaction is rolled back
+   when `sqlite3` exits. The first check stops it unless exactly one project matches the
+   id. After the commit, `VACUUM` and the checkpoint make SQLite rewrite the file and
+   empty its log, so the deleted rows are not left readable in free pages or in the log.
+```
+PROJECT_ID='paste-the-id-here'
+delete_project() { sudo sqlite3 "$1" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE target (Id TEXT);
+INSERT INTO target SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCASE;
+CREATE TEMP TABLE one_project (n INTEGER CHECK (n = 1));
+INSERT INTO one_project SELECT COUNT(*) FROM target;
+DELETE FROM MessageTranslations WHERE MessageId IN
+  (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
+DELETE FROM Messages WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM Conversations WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM Invitations WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM Invitations WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM JoinRequests WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM ProjectMembers WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM ProjectImages WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM AuditEvents WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM Projects WHERE Id IN (SELECT Id FROM target);
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT lower(hex(randomblob(16))), 'project_deleted_by_hand', NULL, NULL, 'project:' || Id, NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+PRAGMA foreign_key_check;
+COMMIT;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+}
+```
+3. **Trial first.** Run it on the trial copy and compare:
+```
+delete_project "$trial"
+diff <(counts "$before") <(counts "$trial")
+```
+   It prints exactly one line, `0|0|0` (from the checkpoint), when it worked; the
+   `diff` then lists the tables that changed. `Projects` must be one lower, and the other
+   lines only what belonged to that project (`AuditEvents`: the project's entries, less the
+   one new record). If anything else is printed or
+   the differences surprise you, stop here.
+4. **Then the real one**, and the same comparison:
+```
+delete_project "$data/idea-discovery.db"
+diff <(counts "$before") <(counts "$data/idea-discovery.db")
+```
+   The differences must equal the trial's. The people who were in the project keep their
+   accounts (name and email address); delete one with the next task if they ask.
+5. Check, then start the API:
+```
+sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT COUNT(*) FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCASE;"
+sudo ls -l "$data"
+docker compose up -d
+```
+   The count must be `0`, and `ls` must show no `idea-discovery.db-wal` or `-shm` file
+   left behind by `sudo` (if one is there, `sudo chown 1654:1654` it, or the API cannot
+   open it).
+6. When you have checked, delete the copies: `sudo rm "$data"/backups/before-deletion-*`.
+   They still hold what you deleted; the app removes them after seven days if you forget.
+
+### Delete one person's account
+
+For someone who asks to be deleted. The consultant is never matched. Do "Before you
+delete anything" above first, then:
+
+**What it does by default.** It removes the person's sign-in records, sessions, invitations,
+join requests linked to their account, memberships and the entries in the log of actions
+that they made. Their **messages stay** in the conversation, so the others' conversation
+still makes sense, but the account row they point at is blanked in place: no name, no
+email address, no language. The discussion shows such a message as written by a "Former
+participant", with the label that the writer has left. This is cleaner than a shared
+placeholder account: no extra row to explain, no fixed English name in a Turkish room (the
+screen picks the words from its own strings), and two former participants stay two
+different writers. (This was checked on the API: a message whose author has no
+membership, name or email address is still returned and shown.)
+
+**The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
+invitation) and the rows of their join requests (the request, its approval or claim,
+which hold their IP address) are **deleted**. Rows Burak made about them (adding them,
+inviting them, removing them) are kept for the record, because they are Burak's own, but
+hold no personal details afterwards: the script cuts the ` to:<hash>` part (a keyed hash of
+the invited email address, kept to count invitations per address) from the entries that
+name the person's user id or invitations, and what is left is an id of a blanked account.
+The script adds one entry, `person_deleted_by_hand`, with `user:<id>` and whether the
+messages were `kept` or `deleted`, so a restore can repeat the deletion.
+
+**If the person also asks for their messages to be deleted,** set `ALSO_DELETE_MESSAGES=yes`
+below. Their messages and the translations of those messages are deleted, and then the
+account row goes too. The other messages keep their numbers. One rare effect: if the deleted message was the
+last in its conversation, the next new message reuses its number, and a browser that was
+open on the conversation may not show that one until the page is reloaded.
+
+**Join requests linked to no account** (waiting, rejected or expired) are not touched here:
+do the next task for them too, whether or not the person has an account.
+
+Find the id as above and run, **first on the trial copy**:
+```
+PERSON_ID='paste-the-id-here'
+ALSO_DELETE_MESSAGES=no
+MESSAGES=kept
+MESSAGE_SQL=""
+if [ "$ALSO_DELETE_MESSAGES" = yes ]; then MESSAGES=deleted; MESSAGE_SQL="
+DELETE FROM MessageTranslations WHERE MessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
+DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target);
+"; fi
+delete_person() { sudo sqlite3 "$1" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE target (Id TEXT);
+INSERT INTO target SELECT Id FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE AND IsConsultant = 0;
+CREATE TEMP TABLE one_person (n INTEGER CHECK (n = 1));
+INSERT INTO one_person SELECT COUNT(*) FROM target;
+CREATE TEMP TABLE target_email (Email TEXT);
+INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
+CREATE TEMP TABLE target_invitation (Id TEXT);
+INSERT INTO target_invitation SELECT Id FROM Invitations
+  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
+CREATE TEMP TABLE target_request (Id TEXT);
+INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+$MESSAGE_SQL
+DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
+UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
+  WHERE instr(Details, ' to:') > 0
+    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
+      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
+DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
+  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
+DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM Users WHERE Id IN (SELECT Id FROM target) AND Id NOT IN (SELECT AuthorId FROM Messages);
+UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT lower(hex(randomblob(16))), 'person_deleted_by_hand', NULL, NULL, 'user:' || lower(Id) || ' messages:$MESSAGES', NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+PRAGMA foreign_key_check;
+COMMIT;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+}
+delete_person "$trial"
+diff <(counts "$before") <(counts "$trial")
+```
+It prints exactly one line, `0|0|0`, when it worked. `Users` is unchanged when the
+messages stay and one lower when they were deleted; `Messages` and `MessageTranslations` are
+unchanged or lower by exactly the person's; `JoinRequests`, `Invitations` and
+`AuditEvents` change by what was theirs. Look at the trial's account too:
+`sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
+shows an empty email and name (or nothing). If it is right, run the same on the live
+database and compare again:
+```
+delete_person "$data/idea-discovery.db"
+diff <(counts "$before") <(counts "$data/idea-discovery.db")
+sudo ls -l "$data"
+```
+Then do the next task for the person's join requests linked to no account, if there are
+any. Finish as for a project: `ls` must show no `idea-discovery.db-wal` or `-shm` file left
+behind by `sudo`, then `docker compose up -d`, and delete the copies.
+
+### Delete join requests linked to no account
+
+A join request that was never approved (waiting, rejected or expired) has no account, so
+"Delete one person's account" cannot find it. It still holds the name and email address
+typed into it, the device and the IP address, and its entries in the log of actions hold
+the IP address. This applies to someone who has an account **and** to someone who has none
+(rejected, never let in). Their messages do not exist, so there is nothing else to do for
+the second kind.
+
+1. List the requests that are linked to no account. Show the list to the person (or check
+   it against what they told you: name, project, date) and write down **only the ids they
+   confirm are theirs**. Nothing typed in a request is checked, so never choose by the
+   typed name or address:
+```
+sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT r.Id, p.TitleEn AS Project, r.Name, r.UncheckedEmail, r.State, r.CreatedAt
+  FROM JoinRequests r JOIN Projects p ON p.Id = r.ProjectId WHERE r.UserId IS NULL ORDER BY r.CreatedAt;"
+```
+2. Do "Before you delete anything" (stop the API, take the two copies, define `counts`), again
+   if you have just run another deletion, so that the comparison shows only this one. Put the confirmed ids in `REQUEST_VALUES`, each in brackets, and run, first on
+   the trial copy. The script refuses (and changes nothing) unless every id matches a request
+   linked to no account. It deletes the requests and every entry in the log of actions about
+   them (`request:<id>`: the request, its rejection), and records one
+   `join_request_deleted_by_hand` entry per request with `request:<id>`, so a restore can
+   repeat it:
+```
+REQUEST_VALUES="('paste-id-1'),('paste-id-2')"
+delete_requests() { sudo sqlite3 "$1" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE wanted (Id TEXT);
+INSERT INTO wanted VALUES $REQUEST_VALUES;
+CREATE TEMP TABLE target (Id TEXT);
+INSERT INTO target SELECT Id FROM JoinRequests WHERE lower(Id) IN (SELECT lower(Id) FROM wanted) AND UserId IS NULL;
+CREATE TEMP TABLE all_found (ok INTEGER CHECK (ok = 1));
+INSERT INTO all_found SELECT (SELECT COUNT(*) FROM wanted) > 0
+  AND (SELECT COUNT(*) FROM target) = (SELECT COUNT(DISTINCT lower(Id)) FROM wanted);
+DELETE FROM AuditEvents WHERE EXISTS (SELECT 1 FROM target r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target);
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT lower(hex(randomblob(16))), 'join_request_deleted_by_hand', NULL, NULL, 'request:' || lower(Id), NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+PRAGMA foreign_key_check;
+COMMIT;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+}
+delete_requests "$trial"
+diff <(counts "$before") <(counts "$trial")
+```
+3. It prints exactly one line, `0|0|0`, when it worked. `JoinRequests` must be lower by the
+   number of ids, and `AuditEvents` lower by their entries plus one new entry per request
+   (so it can also be unchanged or higher). If it is right, run it on the live database,
+   compare, and finish as for a project (check, start the API, delete the copies):
+```
+delete_requests "$data/idea-discovery.db"
+diff <(counts "$before") <(counts "$data/idea-discovery.db")
+sudo ls -l "$data"
+docker compose up -d
+```
+
+### What stays behind
+
+Deleted data stays in Hetzner's backups for up to **7 days**, and in the copies made
+before an update or a restore for up to **30 days**. The copies you took above go after 7 days (or
+when you delete them), `latest-consistent.db` holds the old state until the next hourly
+copy, and a `rolled-back-*` copy holds it for up to 30 days. Resend and Anthropic keep
+what they hold as the privacy notice says; deleting here does not reach them. Tell the
+person this when you confirm the deletion. Writing the date and what you did in your own
+notes is enough; the app's log of actions records that a deletion happened, with only the
+id of the blanked account or the request in it, and no name, address or IP address.
+
 ## 9. Before real owners: the release gate
 
-This deployment holds **test participants and invented data only**. It has
-no backups (only the pre-update and rolled-back copies, which are not backups
-and hold participants' data: delete them when they are not needed, and they
-fall under the retention rules below). Before
-real business owners join (now Milestone 2a, see the 2026-12-02 release-gate row), these must exist:
+This deployment holds **test participants and invented data only** until you have
+done everything below. Real business owners join at Milestone 2a (see the
+2026-12-02 release-gate row in [decisions.md](decisions.md)).
 
-- the privacy notice, naming Resend and, from M2, the AI provider;
-- tested backups, and a tested restore, rolling off after 30 days;
-- retention periods for session and audit IP addresses, and for the
-  pre-update and rolled-back database copies.
+**Done in the app:**
+
+- The privacy notice, in English and Turkish, at `/privacy`, linked (with no
+  "accept" step) from the signed-out home, the sign-in page, the ask-to-join page
+  and the room. It names the person responsible and the contact from the two
+  `Privacy__` settings, Hetzner, Resend and Anthropic.
+- Retention: sign-in and audit IP addresses and devices are blanked after 30 days;
+  pre-update and rolled-back database copies are deleted after 30 days and
+  `before-deletion-*` copies after 7; Hetzner keeps seven daily backups.
+- An hourly consistent database copy, `backups/latest-consistent.db`.
+
+**Yours to do by hand, before the first real owner:**
+
+1. Set `Privacy__ControllerName` and `Privacy__ContactEmail` (step 6), update, and
+   open `https://rooms.<your domain>/privacy` in both languages. Check the name and
+   address are right.
+2. Switch on Hetzner Backups and conclude Hetzner's data-processing agreement
+   ("Backups and restore").
+3. Test one restore on a temporary server and write down the date.
+4. After a few minutes, `docker compose logs api | grep "consistent copy"` shows
+   the first copy, and `sudo ls -l /srv/idea-discovery/data/backups` shows
+   `latest-consistent.db`.
+5. The AI assistant is not part of this change. Before it is switched on, the
+   notice's Anthropic section must still match Anthropic's terms (checked
+   2026-12-02, see [integrations.md](integrations.md#claude-api)).
+
+Until deletion exists in the app (M4), a request to delete someone's data is
+carried out by hand ("Handling a privacy request").
 
 See the release-gate row in [decisions.md](decisions.md).

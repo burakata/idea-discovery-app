@@ -4,6 +4,7 @@
 import { ApiError, createApiClient, type ErrorKey } from '../api/client'
 import { bilingualFrom, createConsultantApi } from '../api/consultant'
 import { createJoinApi } from '../api/join'
+import { createPrivacyApi } from '../api/privacy'
 import { createConversationApi, emptyContent, toConversations } from '../api/room'
 import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
 import { browserClipboard, copyLink, type Clipboard } from './copyLink'
@@ -121,6 +122,7 @@ export function createApiSession(options: SessionOptions = {}) {
 
   const consultantApi = createConsultantApi(api)
   const joinApi = createJoinApi(api)
+  const privacyApi = createPrivacyApi(api)
   const conversationApi = createConversationApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
 
@@ -261,6 +263,8 @@ export function createApiSession(options: SessionOptions = {}) {
     listSessions: consultantApi.listSessions,
     endSession: consultantApi.endSession,
     removeMember: consultantApi.removeMember,
+
+    privacyContact: privacyApi.contact,
 
     // Ask to join. The person's calls work signed out. The request's cookie is
     // HttpOnly and the browser's own business: nothing about the request is kept here.

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import type { Lang } from '../languages'
 import { useStore } from '../state/store'
 import { useT } from '../strings'
@@ -39,6 +40,9 @@ export function PublicPage({ children, onLanguageChange }: Props) {
       <main className={styles.body}>
         <div className={styles.inner}>{children}</div>
       </main>
+      <footer className={styles.footer}>
+        <Link to="/privacy">{t.privacy.link}</Link>
+      </footer>
     </div>
   )
 }

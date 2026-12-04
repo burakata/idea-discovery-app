@@ -65,3 +65,18 @@
     max-width: var(--size-narrow);
   }
 }
+
+/* The privacy notice link under every signed-out page. */
+.footer {
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4) var(--space-6);
+}
+
+.footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}

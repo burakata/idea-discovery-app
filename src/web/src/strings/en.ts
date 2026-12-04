@@ -1,4 +1,12 @@
 // Owner-facing text. English is the source; every key must also exist in tr.ts.
+
+// One block of the privacy notice: a title, then paragraphs and bullet points (either may be empty).
+export interface PrivacySection {
+  title: string
+  paragraphs: string[]
+  points: string[]
+}
+
 const en = {
   app: {
     loading: 'Loading…',
@@ -162,6 +170,8 @@ const en = {
     replyWillFollow: 'Sent. A reply will come here, though it may take a while.',
     translated: 'Translated',
     left: 'no longer in this project',
+    // Shown as the writer's name when their account was deleted and their messages stayed.
+    formerParticipant: 'Former participant',
     retrying: 'Connection lost. New messages will appear when it is back.',
     finishedNote: 'This conversation is finished. You can read it; to write, choose the current conversation above.',
     finishedWaiting: 'This conversation is finished. You can still read it. If there is more to talk about, your consultant will start a new one.',
@@ -203,6 +213,93 @@ const en = {
     cancel: 'Cancel',
     empty: 'Nothing here yet.',
     nothingShared: 'Nothing has been shared yet.',
+  },
+  // The privacy notice page (docs/decisions.md, 2026-12-02 release gate). The name and
+  // contact come from the server's settings; the rest is fixed text.
+  privacy: {
+    link: 'Privacy notice',
+    back: 'Back',
+    title: 'Privacy notice',
+    updated: 'Last updated: 4 December 2026',
+    intro:
+      'A software consultant uses this app to clarify a business idea together with the people they invite. This page says what is done with your personal data.',
+    responsibleTitle: 'Who is responsible',
+    responsible: '{name} is responsible for your personal data. “We” on this page means {name}.',
+    contact: 'Contact',
+    contactError: 'We could not load the contact details. Try again in a little while.',
+    sections: [
+      {
+        title: 'What we keep',
+        paragraphs: [],
+        points: [
+          'Your name and email address, from your invitation or from what you write when you ask to join.',
+          'Your language choice.',
+          'The messages you write in the discussion, and their translations.',
+          'Messages suggested by the AI assistant. The consultant checks each one before anyone else sees it.',
+          'The project’s title, introduction and image.',
+          'Sign-in records: the date and time, your browser or device, and your IP address (the number that identifies your internet connection).',
+          'If you ask to join through a shared link: the date and time, your browser or device, and your IP address.',
+          'A log of actions: who did what and when, with the IP address.',
+        ],
+      },
+      {
+        title: 'Why we keep it',
+        paragraphs: [
+          'We use your name, email address, messages and the project’s content because they are needed to do the work you asked the consultant to do (GDPR, Article 6(1)(b)).',
+          'We keep sign-in records, records of requests to join and the log of actions, including browser or device details and IP addresses, because we have a legitimate interest in keeping accounts secure (GDPR, Article 6(1)(f)).',
+        ],
+        points: [],
+      },
+      {
+        title: 'Who sees it',
+        paragraphs: [
+          'Your messages are seen by the consultant and the other people in your project, and by nobody else in the app.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Where it is kept',
+        paragraphs: [
+          'On a server in Helsinki, Finland (in the EU), rented from Hetzner, a German company. Hetzner’s daily backups stay in the same place.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Who else handles it',
+        paragraphs: ['Two outside services handle some of your data.'],
+        points: [
+          'Resend sends the sign-in and invitation emails. It receives your name, your email address and the text of the email. Resend stores this in the United States. The transfer is covered by the EU standard contractual clauses (legal safeguards the EU approves for sending data outside it) and the EU-US Data Privacy Framework.',
+          'Anthropic provides the AI assistant, Claude. To suggest questions and to translate messages, we send it the messages in the current conversation, with the names of the people who wrote them (never email addresses), and the project’s title and introduction. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content its safety systems flag as possible misuse, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
+        ],
+      },
+      {
+        title: 'How long we keep it',
+        paragraphs: [],
+        points: [
+          'Project data is kept until the consultant deletes the project. If you ask, your own details are deleted sooner, as described under “Your rights”.',
+          'Browser or device details and IP addresses from sign-ins and requests to join, and IP addresses in the log of actions, are deleted after 30 days.',
+          'Backups are kept for up to 7 days.',
+          'Copies of all stored data made before an update or a restore are kept for up to 30 days.',
+          'Deleted data can remain in backups for up to 7 days, in the copies made before an update or a restore for up to 30 days. For Anthropic and Resend, see the next point.',
+          'Anthropic keeps data as described above. Resend does not say how long it keeps the emails it has sent.',
+        ],
+      },
+      {
+        title: 'Cookies',
+        paragraphs: [
+          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Your rights',
+        paragraphs: [
+          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also ask us to limit how we use your data, object to our keeping the sign-in records, records of requests to join and log of actions, or ask for your data in a file you can take elsewhere. You may complain to the data protection authority where you live.',
+          'If you ask us to delete your details, we delete your name, email address and language choice, your sign-in records, invitations and requests to join, your place in the project, and your entries in the log of actions. Your messages stay in the conversation with “Former participant” in place of your name, so the conversation still makes sense to the others. If you also ask for your messages to be deleted, we delete them and their translations too. Other people’s messages that mention you are not changed.',
+        ],
+        points: [],
+      },
+    ] as PrivacySection[],
   },
 }
 

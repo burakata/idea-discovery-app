@@ -42,7 +42,8 @@ in_data '
   cp /data/idea-discovery.db "$copy.partial"
   mv "$copy.partial" "$copy"
   echo "Saved $copy"
-  # Keep only the newest two copies.
+  # Keep only the newest two copies. The pattern matches pre-update copies only, never
+  # latest-consistent.db, which the API writes every hour.
   ls -1t /data/backups/pre-update-*.db | tail -n +3 | while read -r old; do
     rm -f "$old" "$old-wal"
     echo "Deleted the older copy $old"

@@ -4,6 +4,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Mail;
+using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -21,6 +22,7 @@ var problems = new StartupProblems();
 var authRead = AuthSettings.Read(builder.Configuration, builder.Environment, problems);
 var emailRead = EmailSettings.Read(builder.Configuration, builder.Environment, problems);
 var hostingRead = HostingSettings.Read(builder.Configuration, builder.Environment, problems);
+var privacyRead = PrivacySettings.Read(builder.Configuration, builder.Environment, problems);
 var connection = DatabaseSetup.ReadConnection(builder.Configuration, problems);
 DatabaseSetup.CheckConsultant(builder.Configuration, builder.Environment, problems);
 problems.ThrowIfAny();
@@ -28,6 +30,7 @@ problems.ThrowIfAny();
 var authSettings = authRead!;
 var emailSettings = emailRead!;
 var hostingSettings = hostingRead!;
+var privacySettings = privacyRead!;
 
 // Proves the image library's native part loads here, before the first upload needs it.
 ProjectImageEndpoints.SelfCheck();
@@ -201,6 +204,10 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddDatabase(connection!);
 
+// The privacy notice's contact, and the hourly consistent copy and daily clean-up.
+builder.Services.AddSingleton(privacySettings);
+builder.Services.AddHostedService<RetentionWorker>();
+
 var app = builder.Build();
 
 DatabaseSetup.Initialise(app.Services);
@@ -233,6 +240,7 @@ app.MapConsultant();
 app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
+app.MapPrivacy();
 
 app.Run();
 

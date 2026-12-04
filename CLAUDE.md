@@ -128,7 +128,8 @@ and conversations and messages (`/projects/{id}/conversations`, its
 `{number}/messages` (read and post), and Burak's
 `/consultant/projects/{id}/conversations` start and `active/finish`),
 and the project image (`GET /projects/{id}/image` for members, Burak's
-`POST /consultant/projects/{id}/image` and `.../image/remove`).
+`POST /consultant/projects/{id}/image` and `.../image/remove`),
+and the privacy notice's contact (`GET /privacy/contact`, open to anyone).
 - Install: `npm --prefix src/web install`
 - Run the demo: `npm --prefix src/web run dev` (http://localhost:5173)
 - Run against the API: start the API (`dotnet run --project
@@ -147,7 +148,9 @@ and the project image (`GET /projects/{id}/image` for members, Burak's
 - Outside Development the API refuses to start without
   `ConnectionStrings:Default`, `Auth:TokenKey` (a secret of at least 32
   characters) and `App:PublicBaseUrl` (the https address links are built
-  from). It also needs `Consultant:Email`, `Email:Provider` (`Resend`, with
+  from). It also needs `Consultant:Email`, `Privacy:ControllerName` and
+  `Privacy:ContactEmail` (who the privacy notice names, from settings only,
+  never from the repository), `Email:Provider` (`Resend`, with
   `Email:From` and `Email:Resend:ApiKey`), `Proxy:KnownProxy` (the one
   proxy's IP address) and `DataProtection:KeysPath` (a folder for the keys).
   It lists every missing setting at once. Set them as environment

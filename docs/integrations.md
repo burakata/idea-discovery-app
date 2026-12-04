@@ -17,7 +17,7 @@ request.
 | [Let's Encrypt](#lets-encrypt) | Free HTTPS certificates, fetched by Caddy | No, only the address | In use since 2026-12-02 |
 | [Resend](#resend) | Sends the sign-in and invitation emails | Yes: names, email addresses, links. Stored by Resend in the US | In use since 2026-12-02 |
 | [SkiaSharp](#skiasharp) | Cleans and resizes uploaded project images | No (runs on our server) | In use, M1 PR 8c |
-| [Claude API](#claude-api) | The AI assistant | Yes: conversation content | Planned, M2 |
+| [Claude API](#claude-api) | The AI assistant | Yes: conversation content | Planned, M2a |
 | [GitHub](#github) | Code, checks on every change, the public demo, the app's published images | No (demo data only; the images hold no data) | In use |
 | [DNS host](#dns-host) | Holds the domain's address and email records | No | In use since 2026-12-02 |
 
@@ -30,7 +30,7 @@ A visitor's browser reaches **Caddy** over HTTPS (certificate from
 **Let's Encrypt**). Caddy passes the request to the app, which runs in a
 **Docker** box on a **Hetzner** server in Finland. The images come from GitHub's registry. When Burak uploads a
 picture, **SkiaSharp** cleans it before it is stored. When someone needs a
-sign-in link, the app asks **Resend** to email it. From M2, the app sends
+sign-in link, the app asks **Resend** to email it. From M2a, the app sends
 conversation text to the **Claude API** and gets the AI's drafts back.
 
 ## Hetzner
@@ -48,6 +48,14 @@ see Resend, which keeps email content and delivery data outside the server.
 - **Server:** CPX12 (1 AMD vCPU, 2 GB memory, 40 GB disk), Ubuntu 26.04 LTS,
   in Helsinki; €9.49 a month plus €0.50 for the IPv4 address, before VAT
   (December 2026).
+- **Backups (when switched on):** Hetzner's daily server backups, seven kept,
+  stored in the same location (Helsinki) and deleted with the server. They copy
+  a running server, so the app writes its own consistent database copy every
+  hour (`backups/latest-consistent.db`) for them to contain. See
+  [deployment.md](deployment.md#backups-and-restore). Burak switches them on in
+  the Console; the release gate needs them on and one restore tested.
+- **Data-processing agreement:** concluded by Burak, as the account owner, at
+  <https://accounts.hetzner.com/account/dpa>.
 - **Decided:** 2026-11-20 (hosting rows in decisions.md); Helsinki chosen
   2026-12-02.
 
@@ -140,13 +148,26 @@ Foundation), not an outside service.
 
 ## Claude API
 
-**The AI assistant.** From M2 the Lead and the private specialists are
-written by Claude. Only the server calls it; the key never reaches a browser.
+**The AI assistant.** From M2a the Lead (and from M3 the private specialists)
+are written by Claude. Only the server calls it; the key never reaches a browser.
 
 - **Data:** the conversation text and project content the AI needs for each
-  task, kept to the minimum (PRD §10).
-- **Privacy notice:** yes. Where Anthropic processes and keeps data is
-  checked and recorded when it is set up (M2).
+  task, kept to the minimum (PRD §10). In M2a that is the messages of the current
+  conversation with the names of the people who wrote them (never email
+  addresses) and the project's title and introduction, sent to suggest
+  questions and to translate messages.
+- **Privacy notice:** yes, and it already says the following (checked
+  2026-12-02; status stays planned until the Lead is switched on in M2a).
+  The contracting party is Anthropic Ireland. Data may be processed outside the
+  EU, including in the US, under the EU standard contractual clauses. Anthropic
+  deletes the data sent to it within 30 days, except content flagged by its
+  safety systems, which it may keep for up to 2 years. It does not use
+  the data to train its models. Sources: privacy.claude.com articles
+  [7996866](https://privacy.claude.com/en/articles/7996866) and
+  [7996868](https://privacy.claude.com/en/articles/7996868),
+  [anthropic.com/legal/commercial-terms](https://www.anthropic.com/legal/commercial-terms)
+  and [anthropic.com/legal/data-processing-addendum](https://www.anthropic.com/legal/data-processing-addendum).
+  Recheck them when the Lead is switched on and whenever the notice changes.
 - **Replaceable:** called through a provider adapter; the model is set in
   configuration.
 - **Decided:** 2026-11-20 (AI provider row).

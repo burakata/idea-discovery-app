@@ -8,6 +8,7 @@ import { RoomLayout } from './RoomLayout'
 import AskToJoin from './screens/AskToJoin'
 import Discussion from './screens/Discussion'
 import Home from './screens/Home'
+import Privacy from './screens/Privacy'
 import Idea from './screens/Idea'
 import People from './screens/People'
 import ProjectForm from './screens/ProjectForm'
@@ -50,6 +51,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/sign-in" element={<SignIn />} />
+      {/* The privacy notice is open to everyone, signed in or not. */}
+      <Route path="/privacy" element={<Privacy />} />
       {/* Outside the signed-in shell: the person asking has no account yet. */}
       <Route path="/join/:code" element={<AskToJoin />} />
       <Route

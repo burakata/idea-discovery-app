@@ -162,6 +162,7 @@ const tr: Strings = {
     replyWillFollow: 'Gönderildi. Yanıt buraya gelecek, biraz zaman alabilir.',
     translated: 'Çeviri',
     left: 'artık bu projede değil',
+    formerParticipant: 'Eski katılımcı',
     retrying: 'Bağlantı koptu. Bağlantı gelince yeni mesajlar görünecek.',
     finishedNote: 'Bu görüşme tamamlandı. Okuyabilirsiniz; yazmak için yukarıdan güncel görüşmeyi seçin.',
     finishedWaiting: 'Bu görüşme tamamlandı, okumaya devam edebilirsiniz. Konuşulacak başka bir şey olursa danışmanınız yeni bir görüşme başlatacak.',
@@ -203,6 +204,91 @@ const tr: Strings = {
     cancel: 'Vazgeç',
     empty: 'Henüz bir şey yok.',
     nothingShared: 'Henüz paylaşılan bir şey yok.',
+  },
+  privacy: {
+    link: 'Gizlilik bildirimi',
+    back: 'Geri',
+    title: 'Gizlilik bildirimi',
+    updated: 'Son güncelleme: 4 Aralık 2026',
+    intro:
+      'Bir yazılım danışmanı bu uygulamayı, davet ettiği kişilerle birlikte bir iş fikrini netleştirmek için kullanır. Bu sayfa, kişisel verilerinizle neler yapıldığını anlatır.',
+    responsibleTitle: 'Kim sorumlu',
+    responsible: 'Kişisel verilerinizden {name} sorumludur. Bu sayfada “biz”, {name} anlamına gelir.',
+    contact: 'İletişim',
+    contactError: 'İletişim bilgileri yüklenemedi. Biraz sonra yeniden deneyin.',
+    sections: [
+      {
+        title: 'Neleri saklıyoruz',
+        paragraphs: [],
+        points: [
+          'Adınız ve e-posta adresiniz (size gönderilen davetten ya da katılma isteğinde yazdıklarınızdan).',
+          'Dil seçiminiz.',
+          'Sohbette yazdığınız mesajlar ve çevirileri.',
+          'Yapay zekâ yardımcısının önerdiği mesajlar. Danışman, bunların her birini başkası görmeden önce kontrol eder.',
+          'Projenin başlığı, tanıtımı ve görseli.',
+          'Giriş kayıtları: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz (internet bağlantınızı tanımlayan numara).',
+          'Paylaşılan bir bağlantıyla katılmak isterseniz: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz.',
+          'İşlem kaydı: kimin ne zaman ne yaptığı, IP adresiyle birlikte.',
+        ],
+      },
+      {
+        title: 'Neden saklıyoruz',
+        paragraphs: [
+          'Adınızı, e-posta adresinizi, mesajlarınızı ve projenin içeriğini kullanırız, çünkü danışmandan istediğiniz iş için bunlar gereklidir (AB Genel Veri Koruma Tüzüğü, GDPR, m. 6/1-b).',
+          'Giriş kayıtlarını, katılma isteği kayıtlarını ve işlem kaydını (tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil) saklarız, çünkü hesapların güvenliğini sağlamakta meşru bir menfaatimiz vardır (GDPR m. 6/1-f).',
+        ],
+        points: [],
+      },
+      {
+        title: 'Kimler görüyor',
+        paragraphs: [
+          'Mesajlarınızı danışman ve projenizdeki diğer kişiler görür; uygulamada başka kimse göremez.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Nerede saklanıyor',
+        paragraphs: [
+          'Alman şirketi Hetzner’den kiralanan, Finlandiya’nın Helsinki kentindeki (AB içinde) bir sunucuda. Hetzner’in günlük yedekleri de aynı yerde kalır.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Verilere başka kimler erişiyor',
+        paragraphs: ['İki dış hizmet, verilerinizin bir kısmını işler.'],
+        points: [
+          'Resend, giriş ve davet e-postalarını gönderir. Adınızı, e-posta adresinizi ve e-postanın metnini alır. Resend bunları Amerika Birleşik Devletleri’nde saklar. Aktarım, AB standart sözleşme hükümleri (verilerin AB dışına gönderilmesi için AB’nin onayladığı yasal güvenceler) ve AB-ABD Veri Gizliliği Çerçevesi kapsamındadır.',
+          'Anthropic, yapay zekâ yardımcısını (Claude) sağlar. Soru önermek ve mesajları çevirmek için Anthropic’e güncel görüşmedeki mesajları, yazanların adlarıyla birlikte (e-posta adresleri asla gönderilmez), projenin başlığını ve tanıtımını göndeririz. Sözleşmemiz Anthropic Ireland ile yapılmıştır. Veriler AB dışında, Amerika Birleşik Devletleri dâhil, AB standart sözleşme hükümleri uyarınca işlenebilir. Anthropic verileri 30 gün içinde siler; kötüye kullanım şüphesiyle işaretlenen içerik bunun dışındadır ve en fazla 2 yıl saklanır. Anthropic bu verileri modellerini eğitmek için kullanmaz.',
+        ],
+      },
+      {
+        title: 'Ne kadar süre saklıyoruz',
+        paragraphs: [],
+        points: [
+          'Proje verileri, danışman projeyi silene kadar saklanır. İsterseniz kendi bilgileriniz proje silinmeden de silinir; ayrıntılar “Haklarınız” bölümündedir.',
+          'Girişlerden ve katılma isteklerinden kalan tarayıcı ya da cihaz bilgileri ve IP adresleri ile işlem kaydındaki IP adresleri 30 gün sonra silinir.',
+          'Yedekler en fazla 7 gün saklanır.',
+          'Güncelleme ya da geri yüklemeden önce alınan tüm veri kopyaları en fazla 30 gün saklanır.',
+          'Silinen veriler yedeklerde en fazla 7 gün, güncelleme ya da geri yüklemeden önce alınan kopyalarda en fazla 30 gün kalabilir. Anthropic ve Resend için bir sonraki maddeye bakın.',
+          'Anthropic verileri yukarıda anlatıldığı gibi saklar. Resend, gönderdiği e-postaları ne kadar süre sakladığını belirtmiyor.',
+        ],
+      },
+      {
+        title: 'Çerezler',
+        paragraphs: [
+          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır.',
+        ],
+        points: [],
+      },
+      {
+        title: 'Haklarınız',
+        paragraphs: [
+          'Yukarıdaki adrese yazarak verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Taleplerinizi bir ay içinde yanıtlarız (GDPR m. 12/3). Ayrıca verilerinizin kullanımının sınırlanmasını ya da size başka bir yere götürebileceğiniz bir dosya olarak verilmesini isteyebilir, giriş kayıtlarını, katılma isteği kayıtlarını ve işlem kaydını saklamamıza itiraz edebilirsiniz. Yaşadığınız yerdeki kişisel verileri koruma kurumuna şikâyette bulunabilirsiniz.',
+          'Bilgilerinizin silinmesini isterseniz adınızı, e-posta adresinizi ve dil seçiminizi, giriş kayıtlarınızı, davetlerinizi ve katılma isteklerinizi, projedeki yerinizi ve işlem kaydındaki kayıtlarınızı sileriz. Mesajlarınız görüşmede kalır; adınızın yerinde “Eski katılımcı” yazar. Böylece görüşme diğerleri için anlamını yitirmez. Mesajlarınızın da silinmesini isterseniz onları ve çevirilerini de sileriz. Başkalarının sizden söz eden mesajları değiştirilmez.',
+        ],
+        points: [],
+      },
+    ],
   },
 }
 

@@ -64,6 +64,11 @@ in_data '
   # Keep what is being replaced, in case it is needed to investigate.
   mv /data/idea-discovery.db "/data/backups/rolled-back-$2.db" 2>/dev/null || true
   if [ -f /data/idea-discovery.db-wal ]; then mv /data/idea-discovery.db-wal "/data/backups/rolled-back-$2.db-wal"; fi
+  # mv keeps the old modification time, and the app deletes rolled-back copies by that
+  # time. Without this, a database last written weeks ago would be deleted soon after
+  # the restart.
+  if [ -f "/data/backups/rolled-back-$2.db" ]; then touch "/data/backups/rolled-back-$2.db"; fi
+  if [ -f "/data/backups/rolled-back-$2.db-wal" ]; then touch "/data/backups/rolled-back-$2.db-wal"; fi
   rm -f /data/idea-discovery.db-shm
   cp "$1" /data/idea-discovery.db
   if [ -f "$1-wal" ]; then cp "$1-wal" /data/idea-discovery.db-wal; fi

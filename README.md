@@ -14,9 +14,12 @@ Turkish.
 the real API, people sign in with email links, the consultant creates
 projects and invites people, people can ask to join, and the room has its
 idea page (with an optional project image), a shared discussion and the
-shared summary's empty state. The app is deployed, for test participants
-only until M2a's release gate. There is no AI yet; it
-comes in M2a. See the
+shared summary's empty state. There is a privacy notice (English and
+Turkish, linked from every page a visitor sees), personal details in sign-in
+records are removed after 30 days, and the API keeps an hourly consistent copy
+of its database for the server's backups. The app is deployed, for test
+participants only until M2a's release gate is finished (the remaining steps are
+Burak's, in the deployment guide). There is no AI yet; it comes in M2a. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works
@@ -86,7 +89,8 @@ private notes are demo-only until the API has them.
 
 The app runs on one small server behind Caddy, from two Docker images that CI
 builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
-(server, DNS, email, first start, updates and rollback). It was first deployed
+(server, DNS, email, first start, updates and rollback, backups and a tested
+restore, and how to handle a privacy request by hand). It was first deployed
 on 2 December 2026 and holds test participants only until M2a's release gate.
 
 ## What is where
