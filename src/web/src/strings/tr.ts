@@ -235,7 +235,7 @@ const tr: Strings = {
         title: 'Neden saklıyoruz',
         paragraphs: [
           'Adınızı, e-posta adresinizi, mesajlarınızı ve projenin içeriğini kullanırız, çünkü danışmandan istediğiniz iş için bunlar gereklidir (AB Genel Veri Koruma Tüzüğü, GDPR, m. 6/1-b).',
-          'Giriş kayıtlarını ve işlem kaydını (tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil) saklarız, çünkü hesapların güvenliğini sağlamakta meşru bir menfaatimiz vardır (GDPR m. 6/1-f).',
+          'Giriş kayıtlarını, katılma isteği kayıtlarını ve işlem kaydını (tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil) saklarız, çünkü hesapların güvenliğini sağlamakta meşru bir menfaatimiz vardır (GDPR m. 6/1-f).',
         ],
         points: [],
       },
@@ -265,11 +265,11 @@ const tr: Strings = {
         title: 'Ne kadar süre saklıyoruz',
         paragraphs: [],
         points: [
-          'Proje verileri, danışman projeyi silene kadar saklanır. İsterseniz kendi bilgileriniz daha önce silinir; ayrıntılar “Haklarınız” bölümünde.',
+          'Proje verileri, danışman projeyi silene kadar saklanır. İsterseniz kendi bilgileriniz proje silinmeden de silinir; ayrıntılar “Haklarınız” bölümündedir.',
           'Girişlerden ve katılma isteklerinden kalan tarayıcı ya da cihaz bilgileri ve IP adresleri ile işlem kaydındaki IP adresleri 30 gün sonra silinir.',
           'Yedekler en fazla 7 gün saklanır.',
           'Güncelleme ya da geri yüklemeden önce alınan tüm veri kopyaları en fazla 30 gün saklanır.',
-          'Silinen veriler yedeklerde en fazla 7 gün, güncelleme ya da geri yüklemeden önce alınan kopyalarda en fazla 30 gün, Anthropic ve Resend’de ise yukarıda anlatıldığı gibi kalabilir.',
+          'Silinen veriler yedeklerde en fazla 7 gün, güncelleme ya da geri yüklemeden önce alınan kopyalarda en fazla 30 gün kalabilir. Anthropic ve Resend için bir sonraki maddeye bakın.',
           'Anthropic verileri yukarıda anlatıldığı gibi saklar. Resend, gönderdiği e-postaları ne kadar süre sakladığını belirtmiyor.',
         ],
       },
@@ -283,7 +283,7 @@ const tr: Strings = {
       {
         title: 'Haklarınız',
         paragraphs: [
-          'Yukarıdaki adrese yazarak verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Taleplerinizi bir ay içinde yanıtlarız (GDPR, 12. madde, 3. fıkra). Verilerinizin kullanımının sınırlanmasını, giriş kayıtlarını ve işlem kaydını saklamamıza itiraz etmeyi ya da verilerinizi başka bir yere götürebileceğiniz bir dosya olarak almayı da isteyebilirsiniz. Yaşadığınız yerdeki kişisel verileri koruma kurumuna şikâyette bulunabilirsiniz.',
+          'Yukarıdaki adrese yazarak verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Taleplerinizi bir ay içinde yanıtlarız (GDPR m. 12/3). Ayrıca verilerinizin kullanımının sınırlanmasını ya da size başka bir yere götürebileceğiniz bir dosya olarak verilmesini isteyebilir, giriş kayıtlarını, katılma isteği kayıtlarını ve işlem kaydını saklamamıza itiraz edebilirsiniz. Yaşadığınız yerdeki kişisel verileri koruma kurumuna şikâyette bulunabilirsiniz.',
           'Bilgilerinizin silinmesini isterseniz adınızı, e-posta adresinizi ve dil seçiminizi, giriş kayıtlarınızı, davetlerinizi ve katılma isteklerinizi, projedeki yerinizi ve işlem kaydındaki kayıtlarınızı sileriz. Mesajlarınız görüşmede kalır; adınızın yerinde “Eski katılımcı” yazar. Böylece görüşme diğerleri için anlamını yitirmez. Mesajlarınızın da silinmesini isterseniz onları ve çevirilerini de sileriz. Başkalarının sizden söz eden mesajları değiştirilmez.',
         ],
         points: [],

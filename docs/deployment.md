@@ -497,8 +497,14 @@ invitation, request or person, and a re-invite or a new request always gets a ne
 later one is never undone. The deletion of a person is the same set of statements as in
 "Delete one person's account", driven by the log instead of by a pasted id. The script was
 checked with Python's `sqlite3` module, not with the command-line tool, so if it prints
-anything, stop: the copy you saved lets you start again from step 3. It prints nothing
-when it worked:
+anything else, stop: the copy you saved lets you start again from step 3. A run that
+worked prints exactly one line, `0|0|0` (the checkpoint's three numbers); every other
+statement prints nothing.
+
+**Before you run it, run the list query below it and read what it prints.** If one of the
+entries is the very mistake you are undoing (in the "data is wrong" path, say a person or
+project deleted by hand by mistake), do **not** run the script: it would repeat that
+deletion. Repeat the other actions by hand instead.
 ```
 sudo sqlite3 "$data/idea-discovery.db" <<SQL
 .bail on
@@ -558,16 +564,19 @@ INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress,
 PRAGMA foreign_key_check;
 COMMIT;
 DETACH DATABASE old;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
 SQL
 ```
 It cannot know about deletions of a whole project, which you made by hand. List them, and
 repeat each with "Delete a project with everything in it" (find the project again in the
 replaced database; your own notes of requests you carried out are the second source). The
 same list shows the people and join requests the script repeated (`user:<id>` and
-`request:<id>`):
+`request:<id>`). The script does not repeat `records_deleted_by_hand` (see "Limit or object"
+below); do that again by hand if it is listed.
 ```
 sudo sqlite3 -readonly "$data/backups/rolled-back-$stamp.db" "SELECT CreatedAt, Action, Details FROM AuditEvents
-  WHERE Action IN ('project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand') ORDER BY CreatedAt;"
+  WHERE Action IN ('project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand','records_deleted_by_hand') ORDER BY CreatedAt;"
 ```
 Anyone you removed another way is in the same log (`SELECT CreatedAt, Action, Details FROM
 AuditEvents ORDER BY CreatedAt;`; `Details` names a person as `user:<id>`, find the email with
@@ -620,6 +629,61 @@ sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT u.Id, u.DisplayName, u.
 A person who joined by asking has an empty `Email`; recognise them by name, project and
 date, and check with them. Copy their `Id` into `PERSON_ID` below. Never match on a
 name or an address typed in a join request: nothing typed there is checked.
+
+### Limit or object
+
+The notice promises two more rights. Neither needs a new script, but both need an answer
+within one month, like the others.
+
+**Limit how their data is used (restriction).** The app has no switch for this, so be
+honest about what you can do: until the matter is settled, do not use the person's
+messages, name or email address for anything beyond keeping the project running (do not
+copy them into summaries, exports or the AI instructions, and do not send them anything
+new), and keep their data as it is (do not delete it, unless they then ask). Write in your
+own notes the date, what they asked and what you stopped doing, and tell them when you
+lift it (GDPR Art. 18 requires you to tell them first). If they want their messages hidden
+from the others now, that is a deletion: use "Delete one person's account".
+
+**Object to our keeping sign-in records, join-request records and the log of actions.**
+Where the person has an account, delete those records and keep the account, membership and
+messages: their sessions (they are signed out and ask for a new link), unused sign-in
+links, the log entries they made, and their join requests with the entries about them.
+Where the person has none (a rejected request), use "Delete join requests linked to no
+account". Do "Before you delete anything" first, find the id as above, and run on the trial
+copy first. It reuses statements of `delete_person`, and records `records_deleted_by_hand`
+with `user:<id>`:
+```
+PERSON_ID='paste-the-id-here'
+delete_records() { sudo sqlite3 "$1" <<SQL
+.bail on
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE target (Id TEXT);
+INSERT INTO target SELECT Id FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE AND IsConsultant = 0;
+CREATE TEMP TABLE one_person (n INTEGER CHECK (n = 1));
+INSERT INTO one_person SELECT COUNT(*) FROM target;
+CREATE TEMP TABLE target_request (Id TEXT);
+INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
+  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
+DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT lower(hex(randomblob(16))), 'records_deleted_by_hand', NULL, NULL, 'user:' || lower(Id), NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+PRAGMA foreign_key_check;
+COMMIT;
+VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+}
+delete_records "$trial"
+diff <(counts "$before") <(counts "$trial")
+```
+It prints exactly one line, `0|0|0`; the `diff` shows lower `UserSessions`, `JoinRequests`,
+`SignInTokens` and `AuditEvents` (plus one new record) and nothing else. Then run it on the
+live database, compare, check, start the API and delete the copies as for the other tasks.
+New sign-ins are recorded again from then on: tell the person.
 
 ### Give someone a copy of their data
 

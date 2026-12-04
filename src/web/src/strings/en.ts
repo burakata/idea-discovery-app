@@ -246,7 +246,7 @@ const en = {
         title: 'Why we keep it',
         paragraphs: [
           'We use your name, email address, messages and the project’s content because they are needed to do the work you asked the consultant to do (GDPR, Article 6(1)(b)).',
-          'We keep sign-in records and the log of actions, including browser or device details and IP addresses, because we have a legitimate interest in keeping accounts secure (GDPR, Article 6(1)(f)).',
+          'We keep sign-in records, records of requests to join and the log of actions, including browser or device details and IP addresses, because we have a legitimate interest in keeping accounts secure (GDPR, Article 6(1)(f)).',
         ],
         points: [],
       },
@@ -280,7 +280,7 @@ const en = {
           'Browser or device details and IP addresses from sign-ins and requests to join, and IP addresses in the log of actions, are deleted after 30 days.',
           'Backups are kept for up to 7 days.',
           'Copies of all stored data made before an update or a restore are kept for up to 30 days.',
-          'Deleted data can remain in backups for up to 7 days, in the copies made before an update or a restore for up to 30 days, and with Anthropic and Resend as described above.',
+          'Deleted data can remain in backups for up to 7 days, in the copies made before an update or a restore for up to 30 days. For Anthropic and Resend, see the next point.',
           'Anthropic keeps data as described above. Resend does not say how long it keeps the emails it has sent.',
         ],
       },
@@ -294,7 +294,7 @@ const en = {
       {
         title: 'Your rights',
         paragraphs: [
-          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also ask us to limit how we use your data, object to our keeping the sign-in records and log of actions, or ask for your data in a file you can take elsewhere. You may complain to the data protection authority where you live.',
+          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also ask us to limit how we use your data, object to our keeping the sign-in records, records of requests to join and log of actions, or ask for your data in a file you can take elsewhere. You may complain to the data protection authority where you live.',
           'If you ask us to delete your details, we delete your name, email address and language choice, your sign-in records, invitations and requests to join, your place in the project, and your entries in the log of actions. Your messages stay in the conversation with “Former participant” in place of your name, so the conversation still makes sense to the others. If you also ask for your messages to be deleted, we delete them and their translations too. Other people’s messages that mention you are not changed.',
         ],
         points: [],
