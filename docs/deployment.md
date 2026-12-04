@@ -648,8 +648,9 @@ from the others now, that is a deletion: use "Delete one person's account".
 Where the person has an account, delete those records and keep the account, membership and
 messages: their sessions (they are signed out and ask for a new link), unused sign-in
 links, the log entries they made, and their join requests with the entries about them.
-Where the person has none (a rejected request), use "Delete join requests linked to no
-account". Do "Before you delete anything" first, find the id as above, and run on the trial
+Whether or not they have an account, also run "Delete join requests linked to no account"
+for any earlier requests they confirm are theirs (an expired or rejected request is linked
+to no account, so the script below does not reach it). Do "Before you delete anything" first, find the id as above, and run on the trial
 copy first. It reuses statements of `delete_person`, and records `records_deleted_by_hand`
 with `user:<id>`:
 ```
