@@ -209,7 +209,7 @@ const tr: Strings = {
     link: 'Gizlilik bildirimi',
     back: 'Geri',
     title: 'Gizlilik bildirimi',
-    updated: 'Son güncelleme: 3 Aralık 2026',
+    updated: 'Son güncelleme: 4 Aralık 2026',
     intro:
       'Bir yazılım danışmanı bu uygulamayı, davet ettiği kişilerle birlikte bir iş fikrini netleştirmek için kullanır. Bu sayfa, kişisel verilerinizle neler yapıldığını anlatır.',
     responsibleTitle: 'Kim sorumlu',
@@ -234,15 +234,15 @@ const tr: Strings = {
       {
         title: 'Neden saklıyoruz',
         paragraphs: [
-          'Adınızı, e-posta adresinizi, mesajlarınızı ve projenin içeriğini, danışmandan istediğiniz işi yapmak için gerekli oldukları için kullanırız (GDPR, 6. madde, 1. fıkra, b bendi).',
-          'Giriş kayıtlarını ve işlem kaydını, tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil, hesapların güvenliğini sağlamakta meşru bir menfaatimiz olduğu için saklarız (GDPR, 6. madde, 1. fıkra, f bendi).',
+          'Adınızı, e-posta adresinizi, mesajlarınızı ve projenin içeriğini kullanırız, çünkü danışmandan istediğiniz iş için bunlar gereklidir (AB Genel Veri Koruma Tüzüğü, GDPR, m. 6/1-b).',
+          'Giriş kayıtlarını ve işlem kaydını (tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil) saklarız, çünkü hesapların güvenliğini sağlamakta meşru bir menfaatimiz vardır (GDPR m. 6/1-f).',
         ],
         points: [],
       },
       {
         title: 'Kimler görüyor',
         paragraphs: [
-          'Mesajlarınızı danışman ve bu projedeki diğer kişiler görür; uygulamada başka kimse göremez.',
+          'Mesajlarınızı danışman ve projenizdeki diğer kişiler görür; uygulamada başka kimse göremez.',
         ],
         points: [],
       },
@@ -265,11 +265,11 @@ const tr: Strings = {
         title: 'Ne kadar süre saklıyoruz',
         paragraphs: [],
         points: [
-          'Proje verileri, danışman projeyi silene ya da siz silinmesini isteyene kadar saklanır.',
+          'Proje verileri, danışman projeyi silene kadar saklanır. İsterseniz kendi bilgileriniz daha önce silinir; ayrıntılar “Haklarınız” bölümünde.',
           'Girişlerden ve katılma isteklerinden kalan tarayıcı ya da cihaz bilgileri ve IP adresleri ile işlem kaydındaki IP adresleri 30 gün sonra silinir.',
           'Yedekler en fazla 7 gün saklanır.',
-          'Uygulama güncellenmeden önce alınan tüm veri kopyaları en fazla 30 gün saklanır.',
-          'Silinen veriler yedeklerde en fazla 7 gün, güncellemeden önce alınan kopyalarda en fazla 30 gün kalabilir.',
+          'Güncelleme ya da geri yüklemeden önce alınan tüm veri kopyaları en fazla 30 gün saklanır.',
+          'Silinen veriler yedeklerde en fazla 7 gün, güncelleme ya da geri yüklemeden önce alınan kopyalarda en fazla 30 gün, Anthropic ve Resend’de ise yukarıda anlatıldığı gibi kalabilir.',
           'Anthropic verileri yukarıda anlatıldığı gibi saklar. Resend, gönderdiği e-postaları ne kadar süre sakladığını belirtmiyor.',
         ],
       },
@@ -283,8 +283,8 @@ const tr: Strings = {
       {
         title: 'Haklarınız',
         paragraphs: [
-          'Yukarıdaki adrese yazarak verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Taleplerinizi bir ay içinde yanıtlarız (GDPR, 12. madde, 3. fıkra). Yaşadığınız yerdeki kişisel verileri koruma kurumuna da şikâyette bulunabilirsiniz.',
-          'Sizi silmemizi isterseniz hesabınızı (ad ve e-posta adresi) ve giriş kayıtlarınızı, oturumlarınızı, davetlerinizi, katılma isteklerinizi ve üyeliklerinizi sileriz. Mesajlarınız görüşmede kalır, adsız olarak “Eski katılımcı” şeklinde görünür; böylece diğer kişilerin görüşmesi anlaşılır kalır. Mesajlarınızın da silinmesini isterseniz onları da sileriz.',
+          'Yukarıdaki adrese yazarak verilerinizin bir kopyasını isteyebilir, düzeltilmesini ya da silinmesini talep edebilirsiniz. Taleplerinizi bir ay içinde yanıtlarız (GDPR, 12. madde, 3. fıkra). Verilerinizin kullanımının sınırlanmasını, giriş kayıtlarını ve işlem kaydını saklamamıza itiraz etmeyi ya da verilerinizi başka bir yere götürebileceğiniz bir dosya olarak almayı da isteyebilirsiniz. Yaşadığınız yerdeki kişisel verileri koruma kurumuna şikâyette bulunabilirsiniz.',
+          'Bilgilerinizin silinmesini isterseniz adınızı, e-posta adresinizi ve dil seçiminizi, giriş kayıtlarınızı, davetlerinizi ve katılma isteklerinizi, projedeki yerinizi ve işlem kaydındaki kayıtlarınızı sileriz. Mesajlarınız görüşmede kalır; adınızın yerinde “Eski katılımcı” yazar. Böylece görüşme diğerleri için anlamını yitirmez. Mesajlarınızın da silinmesini isterseniz onları ve çevirilerini de sileriz. Başkalarının sizden söz eden mesajları değiştirilmez.',
         ],
         points: [],
       },

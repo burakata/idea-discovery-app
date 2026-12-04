@@ -220,7 +220,7 @@ const en = {
     link: 'Privacy notice',
     back: 'Back',
     title: 'Privacy notice',
-    updated: 'Last updated: 3 December 2026',
+    updated: 'Last updated: 4 December 2026',
     intro:
       'A software consultant uses this app to clarify a business idea together with the people they invite. This page says what is done with your personal data.',
     responsibleTitle: 'Who is responsible',
@@ -237,8 +237,8 @@ const en = {
           'The messages you write in the discussion, and their translations.',
           'Messages suggested by the AI assistant. The consultant checks each one before anyone else sees it.',
           'The project’s title, introduction and image.',
-          'Sign-in records: the time, your browser or device, and your IP address (the number that identifies your internet connection).',
-          'If you ask to join through a shared link: the time, your browser or device, and your IP address.',
+          'Sign-in records: the date and time, your browser or device, and your IP address (the number that identifies your internet connection).',
+          'If you ask to join through a shared link: the date and time, your browser or device, and your IP address.',
           'A log of actions: who did what and when, with the IP address.',
         ],
       },
@@ -253,14 +253,14 @@ const en = {
       {
         title: 'Who sees it',
         paragraphs: [
-          'Your messages are seen by the consultant and the other people in this project, and by nobody else in the app.',
+          'Your messages are seen by the consultant and the other people in your project, and by nobody else in the app.',
         ],
         points: [],
       },
       {
         title: 'Where it is kept',
         paragraphs: [
-          'On a server rented from Hetzner, a German company, in Helsinki, Finland, in the EU. Hetzner’s daily backups stay in the same place.',
+          'On a server in Helsinki, Finland (in the EU), rented from Hetzner, a German company. Hetzner’s daily backups stay in the same place.',
         ],
         points: [],
       },
@@ -276,11 +276,11 @@ const en = {
         title: 'How long we keep it',
         paragraphs: [],
         points: [
-          'Project data is kept until the consultant deletes the project, or until you ask for it to be deleted.',
+          'Project data is kept until the consultant deletes the project. If you ask, your own details are deleted sooner, as described under “Your rights”.',
           'Browser or device details and IP addresses from sign-ins and requests to join, and IP addresses in the log of actions, are deleted after 30 days.',
           'Backups are kept for up to 7 days.',
-          'Copies of all stored data made before the app is updated are kept for up to 30 days.',
-          'Deleted data can remain in backups for up to 7 days, and in the copies made before an update for up to 30 days.',
+          'Copies of all stored data made before an update or a restore are kept for up to 30 days.',
+          'Deleted data can remain in backups for up to 7 days, in the copies made before an update or a restore for up to 30 days, and with Anthropic and Resend as described above.',
           'Anthropic keeps data as described above. Resend does not say how long it keeps the emails it has sent.',
         ],
       },
@@ -294,8 +294,8 @@ const en = {
       {
         title: 'Your rights',
         paragraphs: [
-          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also complain to the data protection authority where you live.',
-          'If you ask us to delete you, we delete your account (name and email address) and your sign-in records, sessions, invitations, requests to join and memberships. Your messages stay in the conversation, shown with no name as “Former participant”, so the other people’s conversation still makes sense. If you also ask for your messages to be deleted, we delete them too.',
+          'You can write to the contact above to ask for a copy of your data, to have it corrected, or to have it deleted. We answer within one month (GDPR, Article 12(3)). You can also ask us to limit how we use your data, object to our keeping the sign-in records and log of actions, or ask for your data in a file you can take elsewhere. You may complain to the data protection authority where you live.',
+          'If you ask us to delete your details, we delete your name, email address and language choice, your sign-in records, invitations and requests to join, your place in the project, and your entries in the log of actions. Your messages stay in the conversation with “Former participant” in place of your name, so the conversation still makes sense to the others. If you also ask for your messages to be deleted, we delete them and their translations too. Other people’s messages that mention you are not changed.',
         ],
         points: [],
       },
