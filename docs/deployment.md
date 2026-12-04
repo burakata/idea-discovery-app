@@ -208,7 +208,10 @@ arrive, check that the DNS record points at the server and that ports 80 and
 
 **Update** to a new build (use a commit whose **Publish images** job in GitHub Actions is green; a quick
 merge after another can cancel the earlier run, so that commit was never
-published, and `update.sh` then stops safely at the download):
+published, and `update.sh` then stops safely at the download). **The first update to a
+build with the privacy notice:** add `Privacy__ControllerName` and `Privacy__ContactEmail`
+to `.env` first (step 6), or the new API will not start and the app stays down until you
+add them and run `docker compose up -d`.
 
 ```
 cd ~/idea-discovery
