@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProjectImage> ProjectImages => Set<ProjectImage>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<LeadDraft> LeadDrafts => Set<LeadDraft>();
     public DbSet<MessageTranslation> MessageTranslations => Set<MessageTranslation>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
@@ -124,9 +125,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         b.Entity<Message>(e =>
         {
+            e.Property(x => x.AuthorKind).HasConversion<string>().HasDefaultValue(MessageAuthorKind.Person);
             e.HasIndex(x => new { x.ConversationId, x.Sequence }).IsUnique();
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<LeadDraft>(e =>
+        {
+            e.Property(x => x.State).HasConversion<string>();
+            e.Property(x => x.Trigger).HasConversion<string>();
+            e.Property(x => x.PromptVersion).HasMaxLength(32);
+            e.Property(x => x.FailureReason).HasMaxLength(64);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
+            e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
+            e.HasIndex(x => x.State);
+            // At most one open draft per conversation, enforced here and not
+            // left to application code (two owners posting at once).
+            e.HasIndex(x => x.ConversationId, "IX_LeadDrafts_ConversationId_Open")
+                .IsUnique()
+                .HasFilter("\"State\" IN ('Queued', 'Drafting', 'Ready')");
+            // Approving twice publishes once.
+            e.HasIndex(x => x.PublishedMessageId).IsUnique();
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.AnswersMessageId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.PublishedMessageId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.DecidedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<MessageTranslation>(e =>

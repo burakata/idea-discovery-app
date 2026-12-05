@@ -3,6 +3,7 @@ using IdeaDiscovery.Api;
 using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
@@ -23,6 +24,7 @@ var authRead = AuthSettings.Read(builder.Configuration, builder.Environment, pro
 var emailRead = EmailSettings.Read(builder.Configuration, builder.Environment, problems);
 var hostingRead = HostingSettings.Read(builder.Configuration, builder.Environment, problems);
 var privacyRead = PrivacySettings.Read(builder.Configuration, builder.Environment, problems);
+var aiRead = AiSettings.Read(builder.Configuration, builder.Environment, problems);
 var connection = DatabaseSetup.ReadConnection(builder.Configuration, problems);
 DatabaseSetup.CheckConsultant(builder.Configuration, builder.Environment, problems);
 problems.ThrowIfAny();
@@ -31,6 +33,7 @@ var authSettings = authRead!;
 var emailSettings = emailRead!;
 var hostingSettings = hostingRead!;
 var privacySettings = privacyRead!;
+var aiSettings = aiRead!;
 
 // Proves the image library's native part loads here, before the first upload needs it.
 ProjectImageEndpoints.SelfCheck();
@@ -208,12 +211,32 @@ builder.Services.AddDatabase(connection!);
 builder.Services.AddSingleton(privacySettings);
 builder.Services.AddHostedService<RetentionWorker>();
 
+// The Lead: its settings, its prompt (refuses to start if the file is missing or empty),
+// the model that answers and the worker that writes drafts. Without a provider
+// (Development only) no drafts are made.
+builder.Services.AddSingleton(aiSettings);
+builder.Services.AddSingleton(LeadPrompt.LoadFromBuildOutput());
+builder.Services.AddSingleton<LeadDraftCreator>();
+switch (aiSettings.Provider)
+{
+    case AiProvider.Anthropic:
+        builder.Services.AddSingleton<ILeadModel>(new AnthropicLeadModel(aiSettings));
+        break;
+    case AiProvider.Fake: // refused by AiSettings outside Development
+        builder.Services.AddSingleton<FakeLeadModel>();
+        builder.Services.AddSingleton<ILeadModel>(sp => sp.GetRequiredService<FakeLeadModel>());
+        break;
+}
+if (aiSettings.Provider != AiProvider.None) builder.Services.AddHostedService<LeadWorker>();
+
 var app = builder.Build();
 
 DatabaseSetup.Initialise(app.Services);
 
 if (emailSettings.Provider == EmailProvider.None)
     app.Logger.LogWarning("Email:Provider is not set. Sign-in emails are dropped, not sent.");
+if (aiSettings.Provider == AiProvider.None)
+    app.Logger.LogWarning("Ai:Provider is not set. The Lead makes no drafts.");
 
 // First, so everything after it (path base, authentication, the rate limiter,
 // audit entries) sees the client's address and scheme, not the proxy's.
@@ -240,6 +263,7 @@ app.MapConsultant();
 app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
+app.MapLead();
 app.MapPrivacy();
 
 app.Run();

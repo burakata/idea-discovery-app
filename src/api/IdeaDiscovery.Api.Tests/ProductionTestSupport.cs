@@ -28,6 +28,9 @@ public static class ProductionSettings
         ["Email:Provider"] = "Resend",
         ["Email:From"] = "Rooms <hello@rooms.test>",
         ["Email:Resend:ApiKey"] = "re_test_key_not_real",
+        ["Ai:Provider"] = "Anthropic",
+        ["Ai:Model"] = "claude-test-model",
+        ["Ai:Anthropic:ApiKey"] = "sk-ant-test-key-not-real",
         ["Proxy:KnownProxy"] = ProxyAddress,
         ["DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), "idr-keys-" + Guid.NewGuid().ToString("N")),
     };

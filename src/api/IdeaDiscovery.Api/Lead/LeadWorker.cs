@@ -1,0 +1,164 @@
+using IdeaDiscovery.Api.Conversations;
+using IdeaDiscovery.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Data.SqliteRetry;
+
+namespace IdeaDiscovery.Api.Lead;
+
+// Writes the Lead's drafts, one at a time. It reads Queued rows from the database
+// (the creator's channel only wakes it, and a poll is the fallback), claims one by
+// Queued to Drafting, builds the context from the database at that moment, asks
+// the model within the timeout, and stores the result. Nothing here can change or
+// lose a person's message, and nothing here reaches owners: a draft is only
+// published by Burak's approval. Logs say what happened, never what was in it.
+public sealed class LeadWorker(
+    IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt,
+    LeadDraftCreator creator, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+{
+    // Real time, so it works whatever the app's clock says.
+    public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
+
+    public const string NoReplyToken = "NO_PUBLIC_REPLY";
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        await RequeueInterruptedAsync();
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (await ProcessOneAsync(stop)) continue;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                log.LogWarning("The Lead's worker hit a problem ({Error}).", ex.GetType().Name);
+            }
+            try { await creator.WaitAsync(PollEvery, stop); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    // A draft left Drafting by a restart goes back to the queue.
+    private async Task RequeueInterruptedAsync()
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = clock.GetUtcNow().UtcDateTime;
+            var count = await Retrying(() => db.LeadDrafts.Where(d => d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.State, LeadDraftState.Queued).SetProperty(d => d.UpdatedAt, now)));
+            if (count > 0) log.LogInformation("Put {Count} interrupted Lead drafts back in the queue.", count);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning("Could not requeue interrupted Lead drafts ({Error}).", ex.GetType().Name);
+        }
+    }
+
+    // True when it handled a draft, so the loop looks for the next one at once.
+    private async Task<bool> ProcessOneAsync(CancellationToken stop)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var id = await db.LeadDrafts.AsNoTracking().Where(d => d.State == LeadDraftState.Queued)
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Select(d => (Guid?)d.Id).FirstOrDefaultAsync(stop);
+        if (id is null) return false;
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var version = prompt.Version;
+        var claimed = await Retrying(() => db.LeadDrafts.Where(d => d.Id == id && d.State == LeadDraftState.Queued)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.State, LeadDraftState.Drafting)
+                .SetProperty(d => d.Attempts, d => d.Attempts + 1)
+                .SetProperty(d => d.PromptVersion, version)
+                .SetProperty(d => d.UpdatedAt, now)));
+        if (claimed == 0) return true;
+
+        try
+        {
+            await DraftAsync(db, id.Value, stop);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            throw; // stopping: the draft stays Drafting and is requeued at the next start
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning("Lead draft {DraftId} failed unexpectedly ({Error}).", id, ex.GetType().Name);
+            try { await StoreAsync(db, id.Value, LeadDraftState.Failed, null, "error", 0); }
+            catch (Exception inner)
+            {
+                log.LogWarning("Lead draft {DraftId} could not be marked failed ({Error}).", id, inner.GetType().Name);
+            }
+        }
+        return true;
+    }
+
+    private async Task DraftAsync(AppDbContext db, Guid id, CancellationToken stop)
+    {
+        var draft = await db.LeadDrafts.AsNoTracking().SingleAsync(d => d.Id == id, stop);
+
+        var active = await db.Conversations.AsNoTracking().AnyAsync(c =>
+            c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.State == ConversationState.Active, stop);
+        if (!active)
+        {
+            await StoreAsync(db, id, LeadDraftState.Closed, null, null, draft.SeenSequence);
+            return;
+        }
+
+        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop);
+        if (built is null)
+        {
+            await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
+            return;
+        }
+
+        string? output = null;
+        string? failure = null;
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
+        {
+            limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
+            try
+            {
+                output = await model.DraftAsync(new LeadModelRequest(prompt.Text, built.Text, draft.Language), limit.Token);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { failure = "timeout"; }
+            catch (LeadModelException ex) { failure = ex.Reason; }
+            catch (Exception ex)
+            {
+                // The type only: provider messages can echo what was sent.
+                log.LogWarning("The Lead's model failed for draft {DraftId} ({Error}).", id, ex.GetType().Name);
+                failure = "error";
+            }
+        }
+
+        if (failure is not null)
+            await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
+        else if (output!.Contains(NoReplyToken, StringComparison.Ordinal))
+            await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
+        else if (ConversationEndpoints.Clean(output) is { } text)
+            await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+        else
+            await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+    }
+
+    // Only a row that is still Drafting changes: finishing the conversation may
+    // have closed it meanwhile, and that wins.
+    private async Task StoreAsync(AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var changed = await Retrying(() => db.LeadDrafts.Where(d => d.Id == id && d.State == LeadDraftState.Drafting)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.State, state)
+                .SetProperty(d => d.Text, text)
+                .SetProperty(d => d.OriginalText, text)
+                .SetProperty(d => d.FailureReason, failure)
+                .SetProperty(d => d.SeenSequence, seen)
+                .SetProperty(d => d.UpdatedAt, now)));
+        log.LogInformation("Lead draft {DraftId} finished as {State}{Stored}.", id, state, changed == 0 ? " (discarded: no longer drafting)" : "");
+    }
+}

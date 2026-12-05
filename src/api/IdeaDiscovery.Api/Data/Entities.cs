@@ -8,6 +8,12 @@ public enum ConversationState { Active, Finished }
 
 public enum TokenPurpose { Invitation, SignIn }
 
+public enum MessageAuthorKind { Person, Assistant }
+
+public enum LeadDraftState { Queued, Drafting, Ready, NoReply, Failed, Approved, Rejected, Closed }
+
+public enum LeadDraftTrigger { OwnerMessage, Consultant }
+
 // Times are UTC DateTime, because SQLite cannot order DateTimeOffset.
 // Languages are the codes in Languages.All.
 public class User
@@ -156,13 +162,46 @@ public class Message
 {
     public Guid Id { get; set; }
     public Guid ConversationId { get; set; }
-    public Guid AuthorId { get; set; }
+    public MessageAuthorKind AuthorKind { get; set; }
+    // Null only for the assistant's approved messages.
+    public Guid? AuthorId { get; set; }
     // 1, 2, 3 ... within the conversation: the exact order and the polling cursor.
     public int Sequence { get; set; }
     // Stored as written and never changed.
     public string Text { get; set; } = "";
     public string Language { get; set; } = Languages.Default;
     public DateTime CreatedAt { get; set; }
+}
+
+// The Lead's draft: one request and its result. Private to Burak until it is
+// approved, when its text is copied into a Message. It never holds the
+// assembled prompt or context (PRD section 10).
+public class LeadDraft
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid ConversationId { get; set; }
+    public LeadDraftState State { get; set; }
+    public LeadDraftTrigger Trigger { get; set; }
+    // The owner message that triggered it; null when Burak asked.
+    public Guid? AnswersMessageId { get; set; }
+    public Guid? RequestedById { get; set; }
+    // The last message sequence the draft read; a newer message makes it stale.
+    public int SeenSequence { get; set; }
+    // A short hash of the prompt file the draft was written with.
+    public string PromptVersion { get; set; } = "";
+    public string Language { get; set; } = Languages.Default;
+    // The text as it stands: the model's, or Burak's edit once approved.
+    public string? Text { get; set; }
+    // The model's text, never changed.
+    public string? OriginalText { get; set; }
+    public string? FailureReason { get; set; }
+    public int Attempts { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public Guid? DecidedById { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    public Guid? PublishedMessageId { get; set; }
 }
 
 public class MessageTranslation
