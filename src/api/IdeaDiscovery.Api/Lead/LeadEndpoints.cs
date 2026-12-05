@@ -144,7 +144,7 @@ public static class LeadEndpoints
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/reject", async (
-            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock, AiSettings ai) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
@@ -153,13 +153,15 @@ public static class LeadEndpoints
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var now = clock.GetUtcNow().UtcDateTime;
+            var stuckBefore = StuckBefore(now, ai);
             return await Retrying(async () =>
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync();
                 var changed = await db.LeadDrafts
                     .Where(d => d.Id == draft.Id && d.ProjectId == project.Id
-                        && (d.State == LeadDraftState.Ready || d.State == LeadDraftState.NoReply || d.State == LeadDraftState.Failed))
+                        && (d.State == LeadDraftState.Ready || d.State == LeadDraftState.NoReply || d.State == LeadDraftState.Failed
+                            || (d.State == LeadDraftState.Drafting && d.UpdatedAt <= stuckBefore)))
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(d => d.State, LeadDraftState.Rejected)
                         .SetProperty(d => d.DecidedById, (Guid?)actor)
@@ -174,7 +176,7 @@ public static class LeadEndpoints
         });
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/redraft", async (
-            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, LeadDraftCreator creator, TimeProvider clock) =>
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, LeadDraftCreator creator, TimeProvider clock, AiSettings ai) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
@@ -183,10 +185,11 @@ public static class LeadEndpoints
 
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
             var latest = await LatestSequence(db, draft.ConversationId);
-            if (!IsRedraftable(draft, latest)) return Conflict("draft_not_redraftable");
+            var now = clock.GetUtcNow().UtcDateTime;
+            var stuckBefore = StuckBefore(now, ai);
+            if (!IsRedraftable(draft, latest, stuckBefore)) return Conflict("draft_not_redraftable");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
-            var now = clock.GetUtcNow().UtcDateTime;
             var from = draft.State;
             var result = await Retrying(async () =>
             {
@@ -194,7 +197,8 @@ public static class LeadEndpoints
                 await using var tx = await db.Database.BeginTransactionAsync();
                 // The old draft closes and the new one is queued together or not at all.
                 var closed = await db.LeadDrafts
-                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id && d.State == from)
+                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id && d.State == from
+                        && (from != LeadDraftState.Drafting || d.UpdatedAt <= stuckBefore))
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(d => d.State, LeadDraftState.Closed)
                         .SetProperty(d => d.UpdatedAt, now));
@@ -227,10 +231,16 @@ public static class LeadEndpoints
     private static bool IsOpen(LeadDraftState state) =>
         state is LeadDraftState.Queued or LeadDraftState.Drafting or LeadDraftState.Ready;
 
-    // Failed and no-reply drafts, and a ready one that the discussion has moved past.
-    private static bool IsRedraftable(LeadDraft draft, int latestSequence) =>
+    // A draft still Drafting after twice the model's timeout has lost its result (the worker's
+    // write failed): it can be rejected or redrafted. The worker only writes a result where the
+    // row is still Drafting, so a late result is then discarded.
+    private static DateTime StuckBefore(DateTime now, AiSettings ai) => now.AddSeconds(-2.0 * ai.TimeoutSeconds);
+
+    // Failed and no-reply drafts, a ready one that the discussion has moved past, and a stuck one.
+    private static bool IsRedraftable(LeadDraft draft, int latestSequence, DateTime stuckBefore) =>
         draft.State is LeadDraftState.Failed or LeadDraftState.NoReply
-        || (draft.State == LeadDraftState.Ready && latestSequence > draft.SeenSequence);
+        || (draft.State == LeadDraftState.Ready && latestSequence > draft.SeenSequence)
+        || (draft.State == LeadDraftState.Drafting && draft.UpdatedAt <= stuckBefore);
 
     // Scoped by the project the access check approved.
     private static Task<LeadDraft?> FindDraft(AppDbContext db, Guid projectId, Guid draftId) =>

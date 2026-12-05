@@ -129,7 +129,12 @@ and conversations and messages (`/projects/{id}/conversations`, its
 `/consultant/projects/{id}/conversations` start and `active/finish`),
 and the project image (`GET /projects/{id}/image` for members, Burak's
 `POST /consultant/projects/{id}/image` and `.../image/remove`),
-and the privacy notice's contact (`GET /privacy/contact`, open to anyone).
+and the privacy notice's contact (`GET /privacy/contact`, open to anyone),
+and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
+`.../conversations/{number}/lead` to ask for one, and
+`.../drafts/{draftId}/approve`, `reject` and `redraft`). A background worker writes them
+with the model from `Ai:*`; approving one posts it as the AI assistant's message. The
+client does not use these routes yet (the queue screen is the next step).
 - Install: `npm --prefix src/web install`
 - Run the demo: `npm --prefix src/web run dev` (http://localhost:5173)
 - Run against the API: start the API (`dotnet run --project
@@ -152,9 +157,12 @@ and the privacy notice's contact (`GET /privacy/contact`, open to anyone).
   `Privacy:ContactEmail` (who the privacy notice names, from settings only,
   never from the repository), `Email:Provider` (`Resend`, with
   `Email:From` and `Email:Resend:ApiKey`), `Proxy:KnownProxy` (the one
-  proxy's IP address) and `DataProtection:KeysPath` (a folder for the keys).
-  It lists every missing setting at once. Set them as environment
-  variables or server settings, never committed.
+  proxy's IP address), `DataProtection:KeysPath` (a folder for the keys) and
+  the Lead's three: `Ai:Provider` (`Anthropic`), `Ai:Model` (the model ID) and
+  `Ai:Anthropic:ApiKey`. It lists every missing setting at once. Set them as environment
+  variables or server settings, never committed. In Development `Ai:Provider` is
+  `Fake` (no real AI call); with it unset there is no Lead and the API starts with a
+  warning.
 - Emails: in Development `Email:Provider` is `Folder`, so sign-in emails
   are saved as `.eml` files in `src/api/IdeaDiscovery.Api/emails/` (open one
   to sign in locally). `Folder` is refused outside Development, and so is

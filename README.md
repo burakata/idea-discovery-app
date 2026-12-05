@@ -19,7 +19,9 @@ Turkish, linked from every page a visitor sees), personal details in sign-in
 records are removed after 30 days, and the API keeps an hourly consistent copy
 of its database for the server's backups. The app is deployed, for test
 participants only until M2a's release gate is finished (the remaining steps are
-Burak's, in the deployment guide). There is no AI yet; it comes in M2a. See the
+Burak's, in the deployment guide). The API now has the Lead: in Review mode
+it writes drafts that only Burak sees, and nothing reaches the owners until he
+approves it. Burak's queue screen for them comes next in M2a. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works
@@ -83,7 +85,9 @@ npm --prefix src/web run dev:api
 The last two run the real client against a local API; sign in with a link
 from the emails saved in `src/api/IdeaDiscovery.Api/emails/`. The room's
 idea page, shared summary and discussion use the API; Burak's queue and
-private notes are demo-only until the API has them.
+private notes are demo-only for now (the API has the drafts, the client does
+not use them yet). In
+Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it
 
