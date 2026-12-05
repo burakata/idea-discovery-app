@@ -16,10 +16,14 @@ public static class LeadContext
     public const string AssistantName = "AI assistant";
     public const string FormerParticipant = "Former participant";
 
-    // The newest messages whose text adds up to at most this many characters are sent;
+    // The newest messages whose text (plus the tag allowance below) adds up to at most this many characters are sent;
     // the newest message is always sent, however long. This stops one flooded
     // conversation from making every draft huge.
     public const int MaxMessageCharacters = 60_000;
+
+    // Each message also costs this many characters of the budget for its tag line (number,
+    // writer, role, language), so many tiny messages cannot grow the context without limit.
+    public const int MessageTagAllowance = 120;
 
     public sealed record Built(string Text, int LastSequence);
 
@@ -56,7 +60,7 @@ public static class LeadContext
         var used = 0;
         while (first > 0)
         {
-            var length = escaped[first - 1].Length;
+            var length = escaped[first - 1].Length + MessageTagAllowance;
             if (first < rows.Count && used + length > MaxMessageCharacters) break;
             used += length;
             first--;

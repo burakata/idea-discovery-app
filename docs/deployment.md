@@ -556,6 +556,9 @@ INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT I
 -- Drafts never published may quote the person: remove them in every conversation the person wrote in.
 DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- An approved draft keeps the model's unedited text, which may quote the person: set it to the published text.
+UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
@@ -873,9 +876,11 @@ below. Their messages and the translations of those messages are deleted, and th
 account row goes too. The Lead's drafts that answered one of those messages are deleted
 with them. So are all the drafts that were not approved (waiting, rejected, closed or
 failed) in every conversation the person wrote in, because a draft that was never published
-may quote them. Approved drafts stay: they point at the assistant messages that were
+may quote them. Other approved drafts stay: they point at the assistant messages that were
 published, which stay as other people's messages that mention the person (the privacy
-notice says so). Drafts in conversations the person did not write in are not touched.
+notice says so). An approved draft also keeps the model's unedited text, which Burak may
+have trimmed before approving, so in those conversations the script sets that copy to the
+published text. Drafts in conversations the person did not write in are not touched.
 (When the messages stay, the drafts stay too: they quote only messages that are still
 there.) The other messages keep their numbers. One rare effect: if the deleted message was the
 last in its conversation, the next new message reuses its number, and a browser that was
@@ -892,6 +897,7 @@ MESSAGES=kept
 MESSAGE_SQL=""
 if [ "$ALSO_DELETE_MESSAGES" = yes ]; then MESSAGES=deleted; MESSAGE_SQL="
 DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
+UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
 DELETE FROM MessageTranslations WHERE MessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target);
@@ -946,7 +952,8 @@ person has messages that stay (then it is unchanged, as their row is blanked, no
 exactly the person's when they were deleted; `LeadDrafts` is unchanged when the messages
 stay and lower by the drafts removed when they were deleted (the ones answering their
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
-`Invitations` and `AuditEvents` change by what was theirs. Look at the trial's account too:
+`Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
+what was theirs. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:

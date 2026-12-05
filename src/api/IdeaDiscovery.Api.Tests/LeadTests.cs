@@ -354,24 +354,46 @@ public class LeadTests
     {
         using var f = new RoomsFactory();
         var r = await NewRoom(f, f);
-        // 20 messages of 5,000 characters: 12 fit in the 60,000-character budget.
+        // 20 messages of 5,000 characters, each costing 5,120 with the tag allowance: 11 fit in
+        // the 60,000-character budget (12 would be 61,440).
         Assert.Equal(60_000, LeadContext.MaxMessageCharacters);
+        Assert.Equal(120, LeadContext.MessageTagAllowance);
         SeedMessages(r, r.Owner1Id, MessageAuthorKind.Person,
             Enumerable.Range(1, 20).Select(i => $"MSG{i:00}-".PadRight(5000, 'x')).ToArray());
 
         var context = await ContextOf(r);
 
-        Assert.Equal(12, CountOf(context, "<message "));
-        Assert.Contains("<earlier_messages_left_out count=\"8\"/>", context);
+        Assert.Equal(11, CountOf(context, "<message "));
+        Assert.Contains("<earlier_messages_left_out count=\"9\"/>", context);
         Assert.Contains("MSG20-", context);
-        Assert.Contains("MSG09-", context);
-        Assert.DoesNotContain("MSG08-", context);
+        Assert.Contains("MSG10-", context);
+        Assert.DoesNotContain("MSG09-", context);
         Assert.DoesNotContain("MSG01-", context);
-        Assert.Contains("<message number=\"9\"", context);
-        Assert.DoesNotContain("<message number=\"8\"", context);
+        Assert.Contains("<message number=\"10\"", context);
+        Assert.DoesNotContain("<message number=\"9\"", context);
         // The note comes before the first block.
         Assert.True(context.IndexOf("<earlier_messages_left_out", StringComparison.Ordinal)
             < context.IndexOf("<message ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Many_tiny_messages_stay_bounded_because_each_costs_its_tag_allowance()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        const int total = 1000;
+        SeedMessages(r, r.Owner1Id, MessageAuthorKind.Person,
+            Enumerable.Range(1, total).Select(_ => "a").ToArray());
+
+        var context = await ContextOf(r);
+
+        // Each message costs 1 + 120 = 121 characters of the 60,000.
+        var sent = CountOf(context, "<message ");
+        var expected = LeadContext.MaxMessageCharacters / (1 + LeadContext.MessageTagAllowance);
+        Assert.Equal(expected, sent);
+        Assert.True(sent <= 60_000 / 121);
+        Assert.Contains($"<earlier_messages_left_out count=\"{total - sent}\"/>", context);
+        Assert.Contains($"<message number=\"{total}\"", context);
     }
 
     [Fact]

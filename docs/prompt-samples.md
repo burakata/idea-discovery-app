@@ -13,7 +13,7 @@ Invented sample project (home-cooked meals).
 
 **Elif:** Teslimatı henüz düşünmedik.
 
-**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Elif, yemekleri komşuların sipariş ettiğini ve aşçıların kendi mutfağında pişirdiğini söyledi. Teslimat için "henüz düşünmedik" dedi. Böyle mi, Elif?
+**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Elif, yemekleri komşuların sipariş ettiğini söyledi ve aşçıların kendi mutfağında pişirmesini istediklerini belirtti. Teslimat için "henüz düşünmedik" dedi. Böyle mi, Elif?
 
 ## 2. English: two views, asked neutrally after they stop talking
 
@@ -25,10 +25,12 @@ Invented sample project (home-cooked meals).
 
 **Tom:** OK, let's see where we land.
 
+*(Next morning nobody has written since. Burak asks the assistant for a reply.)*
+
 **Assistant:** Tom, you'd like the cooks to set their own prices, and Elif, you'd rather set one price for everyone. Are you describing different kinds of meals, or is that not decided yet?
 
 ## 3. English: asked what other businesses have done
 
 **Tom:** Has anyone tried something like this? What worked for them?
 
-**Assistant:** Burak can talk that through with you. For now, could you tell me about one real order: what happens first?
+**Assistant:** Burak can talk that through with you; for now I'm just trying to understand how yours would work. Imagine a customer wants a meal tomorrow: what happens first?
