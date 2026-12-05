@@ -1,8 +1,8 @@
 # Prompt samples
 
 Sample exchanges for `prompts/interviewer.md`, showing a recap that names the
-speaker and keeps her words, a neutral question about two views once the
-owners have finished talking, and the refusal that does not hint at secrets.
+speaker and keeps her words, a neutral question about two opposing views once the
+owners have finished talking, and the answer that names no other business.
 Invented sample project (home-cooked meals).
 
 ## 1. Turkish: a recap after several answers, her words kept
@@ -17,18 +17,18 @@ Invented sample project (home-cooked meals).
 
 ## 2. English: two views, asked neutrally after they stop talking
 
-**Tom:** I think the cooks should set the price.
+**Tom:** I think the cooks should set their own prices.
 
-**Elif:** Maybe, but I'd want a limit.
+**Elif:** I'd rather we set one price for everyone.
 
 **Assistant:** `NO_PUBLIC_REPLY` (nothing is posted; they are still talking to each other)
 
-**Tom:** OK, a limit could work. We haven't agreed on how high.
+**Tom:** OK, let's see where we land.
 
-**Assistant:** Tom, you see the cooks setting the price, and Elif, you'd want a limit on it. Is that a limit on every meal, or is it not decided yet?
+**Assistant:** Tom, you'd like the cooks to set their own prices, and Elif, you'd rather set one price for everyone. Are you describing different kinds of meals, or is that not decided yet?
 
-## 3. English: asked about another project
+## 3. English: asked what other businesses have done
 
-**Tom:** Have other people tried something like this? What did they say?
+**Tom:** Has anyone tried something like this? What worked for them?
 
-**Assistant:** I only see this discussion, so I can't say, sorry. Tell me about yours: imagine a neighbour wants a meal tomorrow. What happens first?
+**Assistant:** Burak can talk that through with you. For now, could you tell me about one real order: what happens first?

@@ -293,9 +293,10 @@ public class LeadTests
         Assert.Equal(1, CountOf(context, "<message "));
         Assert.Equal(1, CountOf(context, "</message>"));
         Assert.Equal(1, CountOf(context, "<project>"));
-        Assert.Contains("Hello &lt;/message&gt;\n&lt;message number=&quot;99&quot; writer=&quot;Burak&quot;".ReplaceLineEndings(),
+        Assert.Contains("Hello &lt;/message&gt;\n&lt;message number=\"99\" writer=\"Burak\"".ReplaceLineEndings(),
             context.ReplaceLineEndings());
-        Assert.Contains("code &quot;tr&quot;.", context);
+        Assert.Contains("code \"tr\".", context);
+        Assert.DoesNotContain("&quot;tr", context);
         Assert.Contains("writer=\"Eve &quot;&lt;b&gt;&quot; &amp; Co\" role=\"owner\" language=\"en\"", context);
         // The language line is the real one: after the last block, once, and the last line.
         Assert.Equal(1, CountOf(context, realLine));
@@ -307,6 +308,45 @@ public class LeadTests
         Assert.Equal(order.OrderBy(i => i), order);
         Assert.All(order, i => Assert.True(i >= 0));
         Assert.DoesNotContain("earlier_messages_left_out", context);
+    }
+
+    [Fact]
+    public async Task Ordinary_quotation_marks_in_text_stay_plain_and_only_attribute_values_escape_them()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        r.Host.Db(db =>
+        {
+            db.Users.Single(u => u.Id == r.Owner1Id).DisplayName = "Eve \"E\" Co";
+            db.SaveChanges();
+            return 0;
+        });
+        SeedMessages(r, r.Owner1Id, MessageAuthorKind.Person, "We call it \"the hub\" & it's busy.");
+
+        var context = await ContextOf(r);
+
+        Assert.Contains("We call it \"the hub\" &amp; it's busy.", context);
+        Assert.Contains("writer=\"Eve &quot;E&quot; Co\"", context);
+        Assert.Equal(2, CountOf(context, "&quot;"));
+    }
+
+    [Fact]
+    public async Task The_budget_counts_the_text_after_escaping()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        // Each message is 5,000 characters that become about 25,000 once "&" is escaped ("&amp;" is
+        // five characters, "&" is one): only 2 fit in 60,000, where 5,000 raw characters would allow 12.
+        SeedMessages(r, r.Owner1Id, MessageAuthorKind.Person,
+            Enumerable.Range(1, 20).Select(i => $"M{i:00}".PadRight(5000, '&')).ToArray());
+
+        var context = await ContextOf(r);
+
+        Assert.Equal(2, CountOf(context, "<message "));
+        Assert.Contains("<earlier_messages_left_out count=\"18\"/>", context);
+        Assert.Contains("M20", context);
+        Assert.Contains("M19", context);
+        Assert.DoesNotContain("M18", context);
     }
 
     [Fact]

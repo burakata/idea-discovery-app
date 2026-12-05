@@ -48,12 +48,15 @@ public static class LeadContext
                 Role = member == null ? (MemberRole?)null : member.Role, m.Language, m.Text,
             }).ToListAsync(ct);
 
+        // The budget counts the text as it is sent, after escaping.
+        var escaped = rows.Select(r => EscapeText(r.Text)).ToList();
+
         // Walk back from the newest message while the budget lasts; the newest always stays.
         var first = rows.Count;
         var used = 0;
         while (first > 0)
         {
-            var length = rows[first - 1].Text.Length;
+            var length = escaped[first - 1].Length;
             if (first < rows.Count && used + length > MaxMessageCharacters) break;
             used += length;
             first--;
@@ -64,8 +67,8 @@ public static class LeadContext
         text.AppendLine("<project>");
         foreach (var code in Languages.All)
         {
-            text.AppendLine($"Title ({code}): {Escape(project.Title(code))}");
-            text.AppendLine($"Introduction ({code}): {Escape(project.Intro(code))}");
+            text.AppendLine($"Title ({code}): {EscapeText(project.Title(code))}");
+            text.AppendLine($"Introduction ({code}): {EscapeText(project.Intro(code))}");
         }
         text.AppendLine("</project>");
         text.AppendLine($"<discussion number=\"{number}\"/>");
@@ -77,15 +80,18 @@ public static class LeadContext
                 ? (AssistantName, "assistant")
                 : (string.IsNullOrWhiteSpace(r.Name) ? FormerParticipant : r.Name,
                    r.Role is { } known ? known.ToString().ToLowerInvariant() : "former participant");
-            text.AppendLine($"<message number=\"{r.Sequence}\" writer=\"{Escape(name)}\" role=\"{Escape(role)}\" language=\"{Escape(r.Language)}\">");
-            text.AppendLine(Escape(r.Text));
+            text.AppendLine($"<message number=\"{r.Sequence}\" writer=\"{EscapeAttribute(name)}\" role=\"{EscapeAttribute(role)}\" language=\"{EscapeAttribute(r.Language)}\">");
+            text.AppendLine(escaped[i]);
             text.AppendLine("</message>");
         }
         text.AppendLine($"Write your reply in the language with the code \"{language}\".");
         return new Built(text.ToString(), rows.Count == 0 ? 0 : rows[^1].Sequence);
     }
 
-    // So that no text can close its block or open another.
-    private static string Escape(string value) =>
-        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    // So that no text can close its block or open another. Quotation marks in text stay
+    // plain; only attribute values also escape them.
+    private static string EscapeText(string value) =>
+        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    private static string EscapeAttribute(string value) => EscapeText(value).Replace("\"", "&quot;");
 }
