@@ -23,8 +23,6 @@ Invented sample project (home-cooked meals).
 
 **Assistant:** `NO_PUBLIC_REPLY` (nothing is posted; they are still talking to each other)
 
-**Tom:** OK, let's see where we land.
-
 *(Next morning nobody has written since. Burak asks the assistant for a reply.)*
 
 **Assistant:** Tom, you'd like the cooks to set their own prices, and Elif, you'd rather set one price for everyone. Are you describing different kinds of meals, or is that not decided yet?
