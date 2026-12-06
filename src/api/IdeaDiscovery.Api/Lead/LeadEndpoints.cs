@@ -1,0 +1,289 @@
+using IdeaDiscovery.Api.Auth;
+using IdeaDiscovery.Api.Conversations;
+using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Projects;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Data.SqliteRetry;
+
+namespace IdeaDiscovery.Api.Lead;
+
+// Burak's side of the Lead: read its drafts, ask for one, approve (optionally
+// edited), reject or redraft. Every route is under /consultant (the consultant
+// policy), then ProjectAccess for the project, and every query is scoped by that
+// project's id. Drafts are private: no route outside /consultant reads them, and
+// only an approved draft becomes a Message that owners can read.
+public static class LeadEndpoints
+{
+    // Decided drafts shown next to the open ones.
+    private const int RecentCount = 20;
+
+    private sealed record ApproveRequest(string? Text);
+
+    public static void MapLead(this IEndpointRouteBuilder app)
+    {
+        var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
+
+        consultant.MapGet("/projects/{projectId:guid}/drafts", async (Guid projectId, HttpContext http, AppDbContext db) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            var active = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == project.Id && c.State == ConversationState.Active)
+                .Select(c => new { c.Id, c.Number }).SingleOrDefaultAsync();
+            if (active is null) return Results.Ok(Array.Empty<object>());
+
+            var rows = await db.LeadDrafts.AsNoTracking()
+                .Where(d => d.ProjectId == project.Id && d.ConversationId == active.Id)
+                .OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.UpdatedAt)
+                .Take(RecentCount).ToListAsync();
+            var latest = await LatestSequence(db, active.Id);
+            // Drafts made in the same instant (a redraft and what it replaces): the open one first.
+            return Results.Ok(rows.OrderByDescending(d => d.CreatedAt).ThenBy(d => IsOpen(d.State) ? 0 : 1)
+                .Select(d => Describe(d, active.Number, latest)));
+        });
+
+        consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/lead", async (
+            Guid projectId, string number, HttpContext http, AppDbContext db, LeadDraftCreator creator) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            if (!int.TryParse(number, out var n)) return Results.NotFound();
+            var conversation = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == project.Id && c.Number == n).SingleOrDefaultAsync();
+            if (conversation is null) return Results.NotFound();
+            if (conversation.State != ConversationState.Active) return Conflict("conversation_not_active");
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var result = await Retrying(() => creator.CreateAsync(
+                db, project.Id, conversation.Id, LeadDraftTrigger.Consultant, null, actor));
+            switch (result.Kind)
+            {
+                case CreateKind.Created:
+                    if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
+                    return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0));
+                case CreateKind.DraftOpen: return Conflict("draft_open");
+                case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
+                default: return Conflict("lead_unavailable");
+            }
+        });
+
+        consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/approve", async (
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            var draft = await FindDraft(db, project.Id, draftId);
+            if (draft is null) return Results.NotFound();
+
+            // The text is checked like a message: 1 to 4000 characters, no control characters.
+            string? edited = null;
+            var body = await ReadBody(http);
+            if (body is { Text: not null })
+            {
+                edited = ConversationEndpoints.Clean(body.Text);
+                if (edited is null) return Invalid();
+            }
+            else if (body is null && http.Request.ContentLength > 0 && http.Request.HasJsonContentType()) return Invalid();
+
+            // A finished conversation takes nothing more, whatever the draft says.
+            if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
+            if (draft.State != LeadDraftState.Ready) return Conflict("draft_not_ready");
+
+            var final = edited ?? draft.Text!;
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var now = clock.GetUtcNow().UtcDateTime;
+            var messageId = Guid.NewGuid();
+            var language = draft.Language;
+            var assistant = MessageAuthorKind.Assistant.ToString();
+
+            var outcome = await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // Only a draft that is still Ready in a conversation that is still Active is approved,
+                // so two approvals cannot both win and nothing is posted into a finished conversation.
+                var changed = await db.LeadDrafts
+                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id && d.State == LeadDraftState.Ready
+                        && db.Conversations.Any(c => c.Id == d.ConversationId && c.ProjectId == project.Id
+                            && c.State == ConversationState.Active))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(d => d.State, LeadDraftState.Approved)
+                        .SetProperty(d => d.Text, final)
+                        .SetProperty(d => d.DecidedById, (Guid?)actor)
+                        .SetProperty(d => d.DecidedAt, (DateTime?)now)
+                        .SetProperty(d => d.UpdatedAt, now));
+                if (changed == 0) return false;
+
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "Messages" ("Id", "ConversationId", "AuthorKind", "AuthorId", "Text", "Language", "CreatedAt", "Sequence")
+                    SELECT {messageId}, c."Id", {assistant}, NULL, {final}, {language}, {now},
+                           COALESCE((SELECT MAX(m."Sequence") FROM "Messages" m WHERE m."ConversationId" = c."Id"), 0) + 1
+                    FROM "Conversations" c
+                    WHERE c."Id" = {draft.ConversationId} AND c."ProjectId" = {project.Id}
+                    """);
+                await db.LeadDrafts.Where(d => d.Id == draft.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(d => d.PublishedMessageId, (Guid?)messageId));
+                AuditLog.Add(db, clock, "lead_draft_approved", actor, Ip(http), project.Id, $"draft:{draft.Id}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return true;
+            });
+            if (!outcome)
+            {
+                db.ChangeTracker.Clear();
+                return await ConversationIsActive(db, project.Id, draft.ConversationId)
+                    ? Conflict("draft_not_ready")
+                    : Conflict("conversation_not_active");
+            }
+
+            var number = await db.Conversations.AsNoTracking().Where(c => c.Id == draft.ConversationId)
+                .Select(c => c.Number).SingleAsync();
+            var message = (await ConversationEndpoints.ReadMessages(db, project.Id, null, 0, messageId)).Single();
+            return Results.Created($"/projects/{project.Id}/conversations/{number}/messages/{messageId}", message.Body);
+        }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
+
+        consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/reject", async (
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock, AiSettings ai) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            var draft = await FindDraft(db, project.Id, draftId);
+            if (draft is null) return Results.NotFound();
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var now = clock.GetUtcNow().UtcDateTime;
+            var stuckBefore = StuckBefore(now, ai);
+            return await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync();
+                var changed = await db.LeadDrafts
+                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id
+                        && (d.State == LeadDraftState.Ready || d.State == LeadDraftState.NoReply || d.State == LeadDraftState.Failed
+                            || (d.State == LeadDraftState.Drafting && d.UpdatedAt <= stuckBefore)))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(d => d.State, LeadDraftState.Rejected)
+                        .SetProperty(d => d.DecidedById, (Guid?)actor)
+                        .SetProperty(d => d.DecidedAt, (DateTime?)now)
+                        .SetProperty(d => d.UpdatedAt, now));
+                if (changed == 0) return Conflict("draft_not_open");
+                AuditLog.Add(db, clock, "lead_draft_rejected", actor, Ip(http), project.Id, $"draft:{draft.Id}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return Results.NoContent();
+            });
+        });
+
+        consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/redraft", async (
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, LeadDraftCreator creator, TimeProvider clock, AiSettings ai) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            var draft = await FindDraft(db, project.Id, draftId);
+            if (draft is null) return Results.NotFound();
+
+            if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
+            var latest = await LatestSequence(db, draft.ConversationId);
+            var now = clock.GetUtcNow().UtcDateTime;
+            var stuckBefore = StuckBefore(now, ai);
+            if (!IsRedraftable(draft, latest, stuckBefore)) return Conflict("draft_not_redraftable");
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var from = draft.State;
+            var result = await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // The old draft closes and the new one is queued together or not at all.
+                var closed = await db.LeadDrafts
+                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id && d.State == from
+                        && (from != LeadDraftState.Drafting || d.UpdatedAt <= stuckBefore))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(d => d.State, LeadDraftState.Closed)
+                        .SetProperty(d => d.UpdatedAt, now));
+                if (closed == 0) return new CreateResult(CreateKind.NotConfigured);
+                var created = await creator.CreateAsync(
+                    db, project.Id, draft.ConversationId, draft.Trigger, draft.AnswersMessageId, actor);
+                if (created.Kind != CreateKind.Created) return created; // the transaction is not committed
+                AuditLog.Add(db, clock, "lead_draft_redrafted", actor, Ip(http), project.Id,
+                    $"draft:{draft.Id} new:{created.Draft!.Id}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return created;
+            });
+
+            switch (result.Kind)
+            {
+                case CreateKind.Created:
+                    if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
+                    var number = await db.Conversations.AsNoTracking().Where(c => c.Id == draft.ConversationId)
+                        .Select(c => c.Number).SingleAsync();
+                    return Results.Accepted(null, Describe(result.Draft, number, 0));
+                case CreateKind.DraftOpen: return Conflict("draft_open");
+                case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
+                // The draft changed under us (another request decided it first).
+                default: return Conflict("draft_not_redraftable");
+            }
+        });
+    }
+
+    private static bool IsOpen(LeadDraftState state) =>
+        state is LeadDraftState.Queued or LeadDraftState.Drafting or LeadDraftState.Ready;
+
+    // A draft still Drafting after twice the model's timeout has lost its result (the worker's
+    // write failed): it can be rejected or redrafted. The worker only writes a result where the
+    // row is still Drafting, so a late result is then discarded.
+    private static DateTime StuckBefore(DateTime now, AiSettings ai) => now.AddSeconds(-2.0 * ai.TimeoutSeconds);
+
+    // Failed and no-reply drafts, a ready one that the discussion has moved past, and a stuck one.
+    private static bool IsRedraftable(LeadDraft draft, int latestSequence, DateTime stuckBefore) =>
+        draft.State is LeadDraftState.Failed or LeadDraftState.NoReply
+        || (draft.State == LeadDraftState.Ready && latestSequence > draft.SeenSequence)
+        || (draft.State == LeadDraftState.Drafting && draft.UpdatedAt <= stuckBefore);
+
+    // Scoped by the project the access check approved.
+    private static Task<LeadDraft?> FindDraft(AppDbContext db, Guid projectId, Guid draftId) =>
+        db.LeadDrafts.AsNoTracking().Where(d => d.Id == draftId && d.ProjectId == projectId).SingleOrDefaultAsync();
+
+    private static Task<bool> ConversationIsActive(AppDbContext db, Guid projectId, Guid conversationId) =>
+        db.Conversations.AsNoTracking().AnyAsync(c =>
+            c.Id == conversationId && c.ProjectId == projectId && c.State == ConversationState.Active);
+
+    private static async Task<int> LatestSequence(AppDbContext db, Guid conversationId) =>
+        await db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId)
+            .Select(m => (int?)m.Sequence).MaxAsync() ?? 0;
+
+    private static object Describe(LeadDraft d, int conversationNumber, int latestSequence) => new
+    {
+        id = d.Id,
+        conversationNumber,
+        state = Wire(d.State.ToString()),
+        text = d.Text,
+        originalText = d.OriginalText,
+        language = d.Language,
+        trigger = Wire(d.Trigger.ToString()),
+        answersMessageId = d.AnswersMessageId,
+        stale = d.State == LeadDraftState.Ready && latestSequence > d.SeenSequence,
+        failureReason = d.FailureReason,
+        createdAt = d.CreatedAt,
+        updatedAt = d.UpdatedAt,
+    };
+
+    // NoReply becomes no_reply.
+    private static string Wire(string name) =>
+        string.Concat(name.Select((c, i) => char.IsUpper(c) ? (i > 0 ? "_" : "") + char.ToLowerInvariant(c) : c.ToString()));
+
+    private static async Task<ApproveRequest?> ReadBody(HttpContext http)
+    {
+        try { return http.Request.HasJsonContentType() ? await http.Request.ReadFromJsonAsync<ApproveRequest>() : null; }
+        catch (System.Text.Json.JsonException) { return null; }
+        catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
+    }
+
+    private static IResult Conflict(string error) => Results.Conflict(new { error });
+
+    private static IResult Invalid() => Results.BadRequest(new { error = "invalid_request" });
+
+    private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
+}

@@ -1,0 +1,138 @@
+using System.Threading.Channels;
+using IdeaDiscovery.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Data.SqliteRetry;
+
+namespace IdeaDiscovery.Api.Lead;
+
+public enum CreateKind { Created, DraftOpen, NotConfigured, ConversationNotActive }
+
+public sealed record CreateResult(CreateKind Kind, LeadDraft? Draft = null);
+
+// The one place that makes a draft request: for an owner's message, when Burak asks
+// the Lead, and for a redraft. It stores a Queued row (or a Failed one past a cap)
+// and never calls the model; the worker does that. A channel only wakes the worker.
+public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvider clock, ILogger<LeadDraftCreator> log)
+{
+    public const string CapReached = "cap_reached";
+
+    private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
+        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+    public bool Enabled => ai.Provider != AiProvider.None;
+
+    // Call after the draft row is committed.
+    public void Wake() => _wake.Writer.TryWrite(true);
+
+    // Waits for a wake-up or the poll interval (real time, whatever the app's clock says).
+    public async Task WaitAsync(TimeSpan poll, CancellationToken stop)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(poll);
+        try { await _wake.Reader.ReadAsync(timeout.Token); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { }
+    }
+
+    // After an owner's message was stored and answered. Never throws and never
+    // changes that answer: if this fails, the message stands and Burak can ask the Lead.
+    public async Task AfterOwnerMessageAsync(AppDbContext db, Guid projectId, int conversationNumber, Guid messageId)
+    {
+        if (!Enabled) return;
+        try
+        {
+            var conversationId = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == projectId && c.Number == conversationNumber)
+                .Select(c => c.Id).SingleAsync();
+            var result = await Retrying(() => CreateAsync(
+                db, projectId, conversationId, LeadDraftTrigger.OwnerMessage, messageId, null));
+            if (result.Kind == CreateKind.Created && result.Draft!.State == LeadDraftState.Queued) Wake();
+        }
+        catch (Exception ex)
+        {
+            // The type only: the message could hold anything a person wrote.
+            log.LogWarning("Could not create the Lead's draft for a message ({Error}).", ex.GetType().Name);
+        }
+    }
+
+    // Saves a new draft for the conversation, unless one is open, the provider is
+    // not set or the conversation is not Active. Past a cap the draft is stored
+    // Failed. Whoever calls this wakes the worker once their change is committed.
+    public async Task<CreateResult> CreateAsync(
+        AppDbContext db, Guid projectId, Guid conversationId,
+        LeadDraftTrigger trigger, Guid? answersMessageId, Guid? requestedById)
+    {
+        if (!Enabled) return new CreateResult(CreateKind.NotConfigured);
+        db.ChangeTracker.Clear(); // a retry must not add the draft twice
+
+        var active = await db.Conversations.AsNoTracking().AnyAsync(c =>
+            c.Id == conversationId && c.ProjectId == projectId && c.State == ConversationState.Active);
+        if (!active) return new CreateResult(CreateKind.ConversationNotActive);
+        if (await db.LeadDrafts.AnyAsync(d => d.ConversationId == conversationId
+                && (d.State == LeadDraftState.Queued || d.State == LeadDraftState.Drafting || d.State == LeadDraftState.Ready)))
+            return new CreateResult(CreateKind.DraftOpen);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        // Drafts that were refused for a cap do not count towards it.
+        var counted = db.LeadDrafts.AsNoTracking().Where(d => d.FailureReason != CapReached || d.FailureReason == null);
+        var lastHour = await counted.CountAsync(d => d.ProjectId == projectId && d.CreatedAt >= now.AddHours(-1));
+        var lastDay = await counted.CountAsync(d => d.CreatedAt >= now.AddDays(-1));
+        var capped = lastHour >= ai.MaxDraftsPerProjectPerHour || lastDay >= ai.MaxDraftsPerDay;
+
+        var draft = new LeadDraft
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = projectId,
+            ConversationId = conversationId,
+            State = capped ? LeadDraftState.Failed : LeadDraftState.Queued,
+            Trigger = trigger,
+            AnswersMessageId = answersMessageId,
+            RequestedById = requestedById,
+            PromptVersion = prompt.Version,
+            Language = await LanguageFor(db, projectId, conversationId, answersMessageId),
+            FailureReason = capped ? CapReached : null,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.LeadDrafts.Add(draft);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            // A parallel request opened one first: the unique index allows one.
+            db.ChangeTracker.Clear();
+            return new CreateResult(CreateKind.DraftOpen);
+        }
+        if (capped) log.LogWarning("The Lead's draft cap was reached for project {ProjectId}.", projectId);
+        return new CreateResult(CreateKind.Created, draft);
+    }
+
+    // Finishing a conversation closes its open drafts, in the same transaction as the finish.
+    public static Task<int> CloseOpenAsync(AppDbContext db, Guid projectId, Guid conversationId, DateTime now) =>
+        db.LeadDrafts
+            .Where(d => d.ProjectId == projectId && d.ConversationId == conversationId
+                && (d.State == LeadDraftState.Queued || d.State == LeadDraftState.Drafting || d.State == LeadDraftState.Ready))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.State, LeadDraftState.Closed)
+                .SetProperty(d => d.UpdatedAt, now));
+
+    // The language of the owner message it answers; when Burak asks, of the latest
+    // owner message (the default language if there is none).
+    private static async Task<string> LanguageFor(AppDbContext db, Guid projectId, Guid conversationId, Guid? answersMessageId)
+    {
+        string? language;
+        if (answersMessageId is { } id)
+            language = await db.Messages.AsNoTracking()
+                .Where(m => m.Id == id && m.ConversationId == conversationId)
+                .Select(m => m.Language).SingleOrDefaultAsync();
+        else
+            language = await (
+                from m in db.Messages.AsNoTracking()
+                join pm in db.ProjectMembers on m.AuthorId equals (Guid?)pm.UserId
+                where m.ConversationId == conversationId && pm.ProjectId == projectId && pm.Role == MemberRole.Owner
+                orderby m.Sequence descending
+                select m.Language).FirstOrDefaultAsync();
+        return Languages.Resolve(language);
+    }
+}

@@ -11,6 +11,9 @@ COPY src/api/global.json ./
 COPY src/api/IdeaDiscovery.Api/IdeaDiscovery.Api.csproj IdeaDiscovery.Api/
 RUN dotnet restore IdeaDiscovery.Api/IdeaDiscovery.Api.csproj
 COPY src/api/IdeaDiscovery.Api/ IdeaDiscovery.Api/
+# The project file copies ../../../prompts/interviewer.md (the Lead's prompt) into the
+# output; here that path is /prompts, one level above /src.
+COPY prompts/interviewer.md /prompts/interviewer.md
 RUN dotnet publish IdeaDiscovery.Api/IdeaDiscovery.Api.csproj -c Release --no-restore -o /app
 
 # Ubuntu 24.04 (noble) based, not Alpine: SkiaSharp's native library needs glibc.

@@ -1,22 +1,34 @@
 # Prompt samples
 
-Sample exchanges for `prompts/interviewer.md`, showing the price rule and a
-neutral question. Invented sample project (home-cooked meals).
+Sample exchanges for `prompts/interviewer.md`, showing a recap that names the
+speaker and keeps her words, a neutral question about two opposing views once the
+owners have finished talking, and the answer that names no other business.
+Invented sample project (home-cooked meals).
 
-## 1. English: asked about Burak's cost
+## 1. Turkish: a recap after several answers, her words kept
 
-**Tom:** Roughly how much will this cost us, and how long will it take?
+**Elif:** Yemekleri komşular sipariş eder.
 
-**Assistant:** Burak is the right person to answer that. I'll note your question for him. Meanwhile: imagine a customer wants something tomorrow. What happens first?
+**Elif:** Aşçılar kendi mutfağında pişirir, bunu istiyoruz.
 
-## 2. Turkish: asked about Burak's cost
+**Elif:** Teslimatı henüz düşünmedik.
 
-**Elif:** Bu iş bize kaça mal olur, ne kadar sürer?
+**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Elif, yemekleri komşuların sipariş ettiğini söyledi ve aşçıların kendi mutfağında pişirmesini istediklerini belirtti. Teslimat için "henüz düşünmedik" dedi. Böyle mi, Elif?
 
-**Assistant:** Bunun en doğru cevabını Burak verir. Sorunuzu ona not ediyorum. Sizce müşterileriniz kimler olur?
+## 2. English: two views, asked neutrally after they stop talking
 
-## 3. English: the customers' price is part of the business
+**Tom:** I think the cooks should set their own prices.
 
-**Tom:** Cooks will set their own prices, I think.
+**Elif:** I'd rather we set one price for everyone.
 
-**Assistant:** Thanks, Tom. Elif, how do you see it: who decides what a meal costs the neighbour?
+**Assistant:** `NO_PUBLIC_REPLY` (nothing is posted; they are still talking to each other)
+
+*(Next morning nobody has written since. Burak asks the assistant for a reply.)*
+
+**Assistant:** Tom, you'd like the cooks to set their own prices, and Elif, you'd rather set one price for everyone. Are you describing different kinds of meals, or is that not decided yet?
+
+## 3. English: asked what other businesses have done
+
+**Tom:** Has anyone tried something like this? What worked for them?
+
+**Assistant:** Burak can talk that through with you; for now I'm just trying to understand how yours would work. Imagine a customer wants a meal tomorrow: what happens first?

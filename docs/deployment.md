@@ -166,9 +166,15 @@ inherit it.
      responsible for people's data (your name, or your company's).
    - `Privacy__ContactEmail`: the address people can write to about their data
      (to ask for a copy, a correction or a deletion). Use one you read.
+   - `Ai__Provider`: `Anthropic`.
+   - `Ai__Model`: the model the Lead uses, `claude-opus-5-5`.
+   - `Ai__Anthropic__ApiKey`: an Anthropic API key (Anthropic Console, API keys).
+     Set a monthly spend limit in the Console too, so a mistake or a flood of
+     messages cannot cost more than you decided.
 
    **Set both `Privacy__` settings before you update to the build that has the
-   privacy notice.** Without them the API refuses to start and names the missing
+   privacy notice, and the three `Ai__` settings before you update to the build that
+   has the Lead.** Without them the API refuses to start and names the missing
    setting in its log (`docker compose logs --tail 40 api`). `update.sh` stops the
    old API before the new one starts, so the app would be down until you add them
    to `.env` and run `docker compose up -d`. They are never in the repository,
@@ -211,7 +217,11 @@ merge after another can cancel the earlier run, so that commit was never
 published, and `update.sh` then stops safely at the download). **The first update to a
 build with the privacy notice:** add `Privacy__ControllerName` and `Privacy__ContactEmail`
 to `.env` first (step 6), or the new API will not start and the app stays down until you
-add them and run `docker compose up -d`.
+add them and run `docker compose up -d`. **The first update to a build with the Lead (the
+AI assistant):** add `Ai__Provider` (`Anthropic`), `Ai__Model` (`claude-opus-5-5`) and
+`Ai__Anthropic__ApiKey` to `.env` first (step 6), or the new API will not start and the
+app stays down until you add them and run `docker compose up -d`. Set a monthly spend
+limit in the Anthropic Console before the first update.
 
 ```
 cd ~/idea-discovery
@@ -543,6 +553,16 @@ INSERT INTO target_invitation SELECT Id FROM Invitations
   WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
 CREATE TEMP TABLE target_request (Id TEXT);
 INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+-- Drafts never published may quote the person: remove them in every conversation the person wrote in.
+DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- An approved draft keeps the model's unedited text, which may quote the person: set it to the published text.
+UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM LeadDrafts WHERE AnswersMessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
@@ -558,7 +578,8 @@ DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
 DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
 DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM Users WHERE Id IN (SELECT Id FROM target) AND Id NOT IN (SELECT AuthorId FROM Messages);
+DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
+  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
 UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
 -- Keep the record that these deletions were made.
 INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
@@ -748,6 +769,7 @@ UNION ALL SELECT 'UserSessions', COUNT(*) FROM UserSessions
 UNION ALL SELECT 'Conversations', COUNT(*) FROM Conversations
 UNION ALL SELECT 'Messages', COUNT(*) FROM Messages
 UNION ALL SELECT 'MessageTranslations', COUNT(*) FROM MessageTranslations
+UNION ALL SELECT 'LeadDrafts', COUNT(*) FROM LeadDrafts
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
 ```
@@ -773,6 +795,7 @@ CREATE TEMP TABLE target (Id TEXT);
 INSERT INTO target SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCASE;
 CREATE TEMP TABLE one_project (n INTEGER CHECK (n = 1));
 INSERT INTO one_project SELECT COUNT(*) FROM target;
+DELETE FROM LeadDrafts WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
 DELETE FROM Messages WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
@@ -800,8 +823,8 @@ diff <(counts "$before") <(counts "$trial")
 ```
    It prints exactly one line, `0|0|0` (from the checkpoint), when it worked; the
    `diff` then lists the tables that changed. `Projects` must be one lower, and the other
-   lines only what belonged to that project (`AuditEvents`: the project's entries, less the
-   one new record). If anything else is printed or
+   lines only what belonged to that project (`LeadDrafts`: all of the project's drafts, the
+   Lead's private proposals; `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
    the differences surprise you, stop here.
 4. **Then the real one**, and the same comparison:
 ```
@@ -850,7 +873,16 @@ messages were `kept` or `deleted`, so a restore can repeat the deletion.
 
 **If the person also asks for their messages to be deleted,** set `ALSO_DELETE_MESSAGES=yes`
 below. Their messages and the translations of those messages are deleted, and then the
-account row goes too. The other messages keep their numbers. One rare effect: if the deleted message was the
+account row goes too. The Lead's drafts that answered one of those messages are deleted
+with them. So are all the drafts that were not approved (waiting, rejected, closed or
+failed) in every conversation the person wrote in, because a draft that was never published
+may quote them. Other approved drafts stay: they point at the assistant messages that were
+published, which stay as other people's messages that mention the person (the privacy
+notice says so). An approved draft also keeps the model's unedited text, which Burak may
+have trimmed before approving, so in those conversations the script sets that copy to the
+published text. Drafts in conversations the person did not write in are not touched.
+(When the messages stay, the drafts stay too: they quote only messages that are still
+there.) The other messages keep their numbers. One rare effect: if the deleted message was the
 last in its conversation, the next new message reuses its number, and a browser that was
 open on the conversation may not show that one until the page is reloaded.
 
@@ -864,6 +896,9 @@ ALSO_DELETE_MESSAGES=no
 MESSAGES=kept
 MESSAGE_SQL=""
 if [ "$ALSO_DELETE_MESSAGES" = yes ]; then MESSAGES=deleted; MESSAGE_SQL="
+DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
+UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
+DELETE FROM LeadDrafts WHERE AnswersMessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
 DELETE FROM MessageTranslations WHERE MessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target);
 "; fi
@@ -883,6 +918,8 @@ INSERT INTO target_invitation SELECT Id FROM Invitations
 CREATE TEMP TABLE target_request (Id TEXT);
 INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
 $MESSAGE_SQL
+UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
 UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
@@ -895,7 +932,8 @@ DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
 DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
 DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM Users WHERE Id IN (SELECT Id FROM target) AND Id NOT IN (SELECT AuthorId FROM Messages);
+DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
+  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
 UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
 INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
   SELECT lower(hex(randomblob(16))), 'person_deleted_by_hand', NULL, NULL, 'user:' || lower(Id) || ' messages:$MESSAGES', NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
@@ -908,10 +946,14 @@ SQL
 delete_person "$trial"
 diff <(counts "$before") <(counts "$trial")
 ```
-It prints exactly one line, `0|0|0`, when it worked. `Users` is unchanged when the
-messages stay and one lower when they were deleted; `Messages` and `MessageTranslations` are
-unchanged or lower by exactly the person's; `JoinRequests`, `Invitations` and
-`AuditEvents` change by what was theirs. Look at the trial's account too:
+It prints exactly one line, `0|0|0`, when it worked. `Users` is one lower, unless the
+person has messages that stay (then it is unchanged, as their row is blanked, not removed);
+`Messages` and `MessageTranslations` are unchanged when the messages stay and lower by
+exactly the person's when they were deleted; `LeadDrafts` is unchanged when the messages
+stay and lower by the drafts removed when they were deleted (the ones answering their
+messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
+`Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
+what was theirs. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
@@ -1024,8 +1066,8 @@ done everything below. Real business owners join at Milestone 2a (see the
 4. After a few minutes, `docker compose logs api | grep "consistent copy"` shows
    the first copy, and `sudo ls -l /srv/idea-discovery/data/backups` shows
    `latest-consistent.db`.
-5. The AI assistant is not part of this change. Before it is switched on, the
-   notice's Anthropic section must still match Anthropic's terms (checked
+5. The AI assistant (the Lead) is in the API, and Burak's queue screen follows. Before
+   real owners are in a room where it is on, the notice's Anthropic section must still match Anthropic's terms (checked
    2026-12-02, see [integrations.md](integrations.md#claude-api)).
 
 Until deletion exists in the app (M4), a request to delete someone's data is

@@ -49,6 +49,9 @@ Auth__TokenKey=$(openssl rand -base64 48 | tr -d '\n')
 Email__Provider=Resend
 Email__From=Rooms <noreply@example.com>
 Email__Resend__ApiKey=re_dummy_key_nothing_is_sent_at_startup
+Ai__Provider=Anthropic
+Ai__Model=claude-opus-5-5
+Ai__Anthropic__ApiKey=sk-ant-dummy-key-nothing-is-called-at-startup
 ENV
 )
 

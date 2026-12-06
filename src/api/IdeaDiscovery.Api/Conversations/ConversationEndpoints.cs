@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
-using Microsoft.Data.Sqlite;
+using IdeaDiscovery.Api.Lead;
 using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Data.SqliteRetry;
 
 namespace IdeaDiscovery.Api.Conversations;
 
@@ -62,7 +63,8 @@ public static partial class ConversationEndpoints
         // "whatever is active now": Burak may have finished it and started the next
         // one while the writer was typing.
         app.MapPost("/projects/{projectId:guid}/conversations/{number}/messages", async (
-            Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock) =>
+            Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock,
+            LeadDraftCreator lead) =>
         {
             // Refused before the body is read. The request-size metadata below
             // enforces it for bodies with no declared length.
@@ -81,13 +83,14 @@ public static partial class ConversationEndpoints
             var isConsultant = ProjectAccess.IsConsultant(http.User);
             var id = Guid.NewGuid();
             var now = clock.GetUtcNow().UtcDateTime;
+            var personKind = MessageAuthorKind.Person.ToString();
 
             // One statement finds the named conversation if it is still Active, numbers the message
             // and inserts it, so a finish at the same moment either comes first
             // (no row, 409) or after (the message was already stored).
             var inserted = await Retrying(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("Id", "ConversationId", "AuthorId", "Text", "Language", "CreatedAt", "Sequence")
-                SELECT {id}, c."Id", {author}, {text}, {language}, {now},
+                INSERT INTO "Messages" ("Id", "ConversationId", "AuthorKind", "AuthorId", "Text", "Language", "CreatedAt", "Sequence")
+                SELECT {id}, c."Id", {personKind}, {author}, {text}, {language}, {now},
                        COALESCE((SELECT MAX(m."Sequence") FROM "Messages" m WHERE m."ConversationId" = c."Id"), 0) + 1
                 FROM "Conversations" c
                 WHERE c."ProjectId" = {project.Id} AND c."Number" = {n} AND c."State" = 'Active'
@@ -103,6 +106,9 @@ public static partial class ConversationEndpoints
             }
 
             var message = (await ReadMessages(db, project.Id, null, 0, id)).Single();
+            // The message is stored and answered whatever happens next: the Lead's draft is a
+            // separate step that never throws.
+            if (!isConsultant) await lead.AfterOwnerMessageAsync(db, project.Id, n, id);
             return Results.Created($"/projects/{project.Id}/conversations/{n}/messages/{id}", message.Body);
         }).RequireRateLimiting(PostRateLimit)
           .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
@@ -133,6 +139,7 @@ public static partial class ConversationEndpoints
                         .SetProperty(c => c.FinishedAt, (DateTime?)now)
                         .SetProperty(c => c.FinishedById, (Guid?)actor));
                 if (changed == 0) return Conflict("no_active_conversation");
+                await LeadDraftCreator.CloseOpenAsync(db, project.Id, active, now);
                 AuditLog.Add(db, clock, "conversation_finished", actor, Ip(http), project.Id, $"conversation:{active}");
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -179,19 +186,20 @@ public static partial class ConversationEndpoints
         finishedAt = c.FinishedAt,
     };
 
-    private sealed record Row(int Sequence, object Body);
+    internal sealed record Row(int Sequence, object Body);
 
     // Messages oldest first, by sequence. Either a whole conversation after a
     // sequence, or one message by id; both are scoped to the project. The
     // author's role is read from their membership in this project now.
-    private static async Task<List<Row>> ReadMessages(
+    internal static async Task<List<Row>> ReadMessages(
         AppDbContext db, Guid projectId, Guid? conversationId, int after, Guid? messageId)
     {
         var rows = await (
             from m in db.Messages.AsNoTracking()
             join c in db.Conversations on m.ConversationId equals c.Id
-            join u in db.Users on m.AuthorId equals u.Id
-            join pm in db.ProjectMembers.Where(x => x.ProjectId == projectId) on m.AuthorId equals pm.UserId into members
+            join u in db.Users on m.AuthorId equals (Guid?)u.Id into authors
+            from author in authors.DefaultIfEmpty()
+            join pm in db.ProjectMembers.Where(x => x.ProjectId == projectId) on m.AuthorId equals (Guid?)pm.UserId into members
             from member in members.DefaultIfEmpty()
             where c.ProjectId == projectId
                 && (conversationId == null || m.ConversationId == conversationId)
@@ -200,17 +208,20 @@ public static partial class ConversationEndpoints
             orderby m.Sequence
             select new
             {
-                m.Id, m.AuthorId, u.DisplayName, Role = member == null ? (MemberRole?)null : member.Role,
+                m.Id, m.AuthorKind, m.AuthorId, DisplayName = author == null ? null : author.DisplayName,
+                Role = member == null ? (MemberRole?)null : member.Role,
                 m.Text, m.Language, m.CreatedAt, m.Sequence,
             }).ToListAsync();
 
+        // The assistant has no author: no id, name or role, and it never "left".
         return rows.Select(r => new Row(r.Sequence, new
         {
             id = r.Id,
+            authorKind = r.AuthorKind.ToString().ToLowerInvariant(),
             authorId = r.AuthorId,
             authorName = r.DisplayName,
             authorRole = r.Role?.ToString().ToLowerInvariant(),
-            authorLeft = r.Role is null,
+            authorLeft = r.AuthorKind == MessageAuthorKind.Person && r.Role is null,
             text = r.Text,
             language = r.Language,
             // Empty until translations arrive (M2).
@@ -239,7 +250,7 @@ public static partial class ConversationEndpoints
 
     // The trimmed text when it is 1 to 4000 characters with no control
     // characters other than line breaks and tabs, otherwise null.
-    private static string? Clean(string? raw)
+    internal static string? Clean(string? raw)
     {
         var text = raw?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > MaxTextLength) return null;
@@ -252,24 +263,6 @@ public static partial class ConversationEndpoints
         catch (System.Text.Json.JsonException) { return null; }
         catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
     }
-
-    // SQLite reports a busy or locked database at once under shared access; a
-    // short retry lets the other writer finish.
-    private static async Task<T> Retrying<T>(Func<Task<T>> work)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try { return await work(); }
-            catch (Exception ex) when (attempt < 8 && Sqlite(ex) is { SqliteErrorCode: 5 or 6 })
-            {
-                await Task.Delay(25 * (attempt + 1));
-            }
-        }
-    }
-
-    private static bool IsUniqueViolation(Exception ex) => Sqlite(ex) is { SqliteErrorCode: 19 };
-
-    private static SqliteException? Sqlite(Exception ex) => ex as SqliteException ?? ex.InnerException as SqliteException;
 
     private static IResult Conflict(string error) => Results.Conflict(new { error });
 

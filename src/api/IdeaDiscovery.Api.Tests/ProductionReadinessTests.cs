@@ -437,6 +437,55 @@ public class ProductionReadinessTests
         Assert.Contains("Email:Resend:ApiKey", message);
     }
 
+    [Theory]
+    [InlineData("Ai:Provider")]
+    [InlineData("Ai:Model")]
+    [InlineData("Ai:Anthropic:ApiKey")]
+    public void A_Production_start_without_the_AI_provider_model_or_key_is_refused_and_names_it(string setting)
+    {
+        using var host = new ProductionHost(s => s[setting] = null);
+
+        var message = Messages(Assert.ThrowsAny<Exception>(() => host.CreateClient()));
+
+        Assert.Contains(setting, message);
+    }
+
+    [Fact]
+    public void A_Production_start_with_the_AI_provider_but_no_model_or_key_names_both()
+    {
+        using var host = new ProductionHost(s =>
+        {
+            s["Ai:Model"] = null;
+            s["Ai:Anthropic:ApiKey"] = null;
+        });
+
+        var message = Messages(Assert.ThrowsAny<Exception>(() => host.CreateClient()));
+
+        Assert.Contains("Ai:Model", message);
+        Assert.Contains("Ai:Anthropic:ApiKey", message);
+    }
+
+    [Fact]
+    public void A_Production_start_with_the_fake_AI_provider_is_refused()
+    {
+        using var host = new ProductionHost(s => s["Ai:Provider"] = "Fake");
+
+        var message = Messages(Assert.ThrowsAny<Exception>(() => host.CreateClient()));
+
+        Assert.Contains("Ai:Provider", message);
+        Assert.Contains("Development", message);
+    }
+
+    [Fact]
+    public void A_Production_start_with_an_AI_key_never_prints_it_when_refusing_for_another_reason()
+    {
+        using var host = new ProductionHost(s => s["Proxy:KnownProxy"] = null);
+
+        var message = Messages(Assert.ThrowsAny<Exception>(() => host.CreateClient()));
+
+        Assert.DoesNotContain(host.Settings["Ai:Anthropic:ApiKey"]!, message);
+    }
+
     [Fact]
     public void A_Production_start_with_an_invalid_proxy_address_is_refused()
     {
