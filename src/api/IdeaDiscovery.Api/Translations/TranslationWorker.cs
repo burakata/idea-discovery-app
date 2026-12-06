@@ -1,0 +1,191 @@
+using IdeaDiscovery.Api.Conversations;
+using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Lead;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Data.SqliteRetry;
+
+namespace IdeaDiscovery.Api.Translations;
+
+// Translates stored messages, one at a time, into every other language. The database
+// holds the work: a (message, language) pair with no row yet, or one whose last attempt
+// failed and is due again. The model sees only that one message. The message itself is
+// never changed, except that a SameLanguage answer corrects its Language label. Nothing
+// here can fail a message or reach a draft. Logs say what happened, never what was in it.
+public sealed class TranslationWorker(
+    IServiceScopeFactory scopes, ITranslationModel model, AiSettings ai, TranslationPrompt prompt,
+    TranslationQueue queue, TimeProvider clock, ILogger<TranslationWorker> log) : BackgroundService
+{
+    // Real time, so it works whatever the app's clock says.
+    public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
+
+    // What the model answers, exactly, when the message is already in the target language.
+    public const string SameLanguageMarker = "SAME_LANGUAGE";
+
+    public const int MaxAttempts = 3;
+
+    // A translation can be longer than its message.
+    public const int MaxTranslationLength = 12_000;
+
+    private bool _capWarned;
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (await ProcessOneAsync(stop)) continue;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                log.LogWarning("The translation worker hit a problem ({Error}).", ex.GetType().Name);
+            }
+            try { await queue.WaitAsync(PollEvery, stop); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    private sealed record Item(Guid MessageId, string Target, DateTime CreatedAt, int Sequence);
+
+    // The text sent to the model: the one message, escaped so it cannot close its block.
+    internal static string ContentFor(string text, string target) =>
+        $"<message>\n{LeadContext.EscapeText(text)}\n</message>\nTranslate into the language with the code \"{target}\".";
+
+    // True when it handled an attempt, so the loop looks for the next one at once.
+    private async Task<bool> ProcessOneAsync(CancellationToken stop)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = clock.GetUtcNow().UtcDateTime;
+
+        // Past the cap nothing is called and nothing stored: the pair is tried later.
+        var attemptsToday = await db.MessageTranslations.AsNoTracking()
+            .Where(t => t.UpdatedAt >= now.AddDays(-1)).SumAsync(t => (int?)t.Attempts, stop) ?? 0;
+        if (attemptsToday >= ai.MaxDraftsPerDay)
+        {
+            if (!_capWarned) log.LogWarning("The daily cap for translations was reached.");
+            _capWarned = true;
+            return false;
+        }
+        _capWarned = false;
+
+        var item = await NextAsync(db, now, stop);
+        if (item is null) return false;
+
+        var text = await db.Messages.AsNoTracking().Where(m => m.Id == item.MessageId)
+            .Select(m => m.Text).SingleAsync(stop);
+
+        string? output = null;
+        string? failure = null;
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
+        {
+            limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
+            try
+            {
+                output = await model.TranslateAsync(
+                    new TranslationRequest(prompt.Text, ContentFor(text, item.Target), item.Target, text), limit.Token);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { failure = "timeout"; }
+            catch (LeadModelException ex) { failure = ex.Reason; }
+            catch (Exception ex)
+            {
+                // The type only: provider messages can echo what was sent.
+                log.LogWarning("The translation model failed for message {MessageId} ({Error}).", item.MessageId, ex.GetType().Name);
+                failure = "error";
+            }
+        }
+
+        var (state, translation, invalid) = failure is null ? Interpret(output!) : (TranslationState.Failed, null, failure);
+        await StoreAsync(db, item, state, translation, invalid);
+        return true;
+    }
+
+    // The marker alone means the message is already in the target language. Otherwise the
+    // text is cleaned like a message (longer allowed); empty, too long or with the marker
+    // among other text is not a translation.
+    public static (TranslationState State, string? Text, string? Failure) Interpret(string output)
+    {
+        if (output.Trim() == SameLanguageMarker) return (TranslationState.SameLanguage, null, null);
+        var cleaned = output.Contains(SameLanguageMarker, StringComparison.Ordinal)
+            ? null
+            : ConversationEndpoints.Clean(output, MaxTranslationLength);
+        return cleaned is null
+            ? (TranslationState.Failed, null, "invalid_output")
+            : (TranslationState.Done, cleaned, null);
+    }
+
+    // The newest message that still needs a translation into some language: no row yet, or a
+    // failed row that is due (at least a minute for each attempt made) and under the attempt limit.
+    private static async Task<Item?> NextAsync(AppDbContext db, DateTime now, CancellationToken stop)
+    {
+        Item? best = null;
+        foreach (var target in Languages.All)
+        {
+            var fresh = await db.Messages.AsNoTracking()
+                .Where(m => m.Language != target
+                    && !db.MessageTranslations.Any(t => t.MessageId == m.Id && t.Language == target))
+                .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Sequence).ThenBy(m => m.Id)
+                .Select(m => new Item(m.Id, target, m.CreatedAt, m.Sequence))
+                .FirstOrDefaultAsync(stop);
+            best = Newer(best, fresh);
+
+            var failed = await (
+                from t in db.MessageTranslations.AsNoTracking()
+                join m in db.Messages.AsNoTracking() on t.MessageId equals m.Id
+                where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
+                    && m.Language != target
+                select new { m.Id, m.CreatedAt, m.Sequence, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
+            var due = failed.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
+                .OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Sequence).ThenBy(f => f.Id)
+                .FirstOrDefault();
+            if (due is not null) best = Newer(best, new Item(due.Id, target, due.CreatedAt, due.Sequence));
+        }
+        return best;
+    }
+
+    private static Item? Newer(Item? a, Item? b)
+    {
+        if (a is null) return b;
+        if (b is null) return a;
+        return (b.CreatedAt, b.Sequence).CompareTo((a.CreatedAt, a.Sequence)) > 0 ? b : a;
+    }
+
+    // Writes the attempt's row (a new one, or the failed one it retried). SameLanguage also
+    // sets the message's Language label to the target, in the same transaction; that column is
+    // the only part of a message this worker ever writes.
+    private async Task StoreAsync(AppDbContext db, Item item, TranslationState state, string? text, string? failure)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        await Retrying(async () =>
+        {
+            db.ChangeTracker.Clear(); // a retry must not add the row twice
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var changed = await db.MessageTranslations
+                .Where(t => t.MessageId == item.MessageId && t.Language == item.Target)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.State, state)
+                    .SetProperty(t => t.Text, text)
+                    .SetProperty(t => t.Attempts, t => t.Attempts + 1)
+                    .SetProperty(t => t.FailureReason, failure)
+                    .SetProperty(t => t.UpdatedAt, now));
+            if (changed == 0)
+            {
+                db.MessageTranslations.Add(new MessageTranslation
+                {
+                    Id = Guid.NewGuid(), MessageId = item.MessageId, Language = item.Target, State = state,
+                    Text = text, Attempts = 1, FailureReason = failure, CreatedAt = now, UpdatedAt = now,
+                });
+                await db.SaveChangesAsync();
+            }
+            if (state == TranslationState.SameLanguage)
+                await db.Messages.Where(m => m.Id == item.MessageId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.Language, item.Target));
+            await tx.CommitAsync();
+            return 0;
+        });
+        log.LogInformation("Translation of message {MessageId} into {Language} finished as {State}{Reason}.",
+            item.MessageId, item.Target, state, failure is null ? "" : $" ({failure})");
+    }
+}

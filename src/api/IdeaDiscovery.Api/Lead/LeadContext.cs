@@ -94,7 +94,7 @@ public static class LeadContext
 
     // So that no text can close its block or open another. Quotation marks in text stay
     // plain; only attribute values also escape them.
-    private static string EscapeText(string value) =>
+    internal static string EscapeText(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     private static string EscapeAttribute(string value) => EscapeText(value).Replace("\"", "&quot;");

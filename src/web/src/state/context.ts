@@ -75,9 +75,11 @@ export interface RoomMessage {
   tag?: 'scripted'
 }
 
-// New messages after a cursor, which is opaque: pass it back to read what follows.
+// New messages after a cursor, which is opaque: pass it back to read what follows. `updated`
+// holds messages already read that have a translation (or a corrected language) since.
 export interface MessagePage {
   messages: RoomMessage[]
+  updated?: RoomMessage[]
   cursor: string
 }
 

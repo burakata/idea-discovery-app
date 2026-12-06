@@ -135,6 +135,10 @@ and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/dr
 `.../drafts/{draftId}/approve`, `reject` and `redraft`). A background worker writes them
 with the model from `Ai:*`; approving one posts it as the AI assistant's message. The
 client does not use these routes yet (the queue screen is the next step).
+The API also translates every message in the background, into each other language, with
+the same `Ai:*` settings (`prompts/translate.md`, a separate model seam and worker); the
+message read carries `translation` for the reader's language, and a read with a cursor
+also carries `updated`, the messages already read that gained a translation since.
 - Install: `npm --prefix src/web install`
 - Run the demo: `npm --prefix src/web run dev` (http://localhost:5173)
 - Run against the API: start the API (`dotnet run --project

@@ -119,7 +119,9 @@ public class ConversationsTests
     [InlineData("-1")]
     [InlineData("1-x")]
     [InlineData("1--1")]
-    [InlineData("1-1-1")]
+    [InlineData("1-1-1-1")]
+    [InlineData("1-1-x")]
+    [InlineData("1-1-99999999999999")]
     [InlineData("1-99999999999")]
     [InlineData(" 1-1")]
     [InlineData("1-1' OR '1'='1")]
@@ -416,6 +418,7 @@ public class ConversationsTests
         await r.Owner2.PostMessage(r.ProjectId, "Two.");
         var cursor = (await r.Owner1.Read(r.ProjectId, 2)).Cursor;
         var nobody = f.NewPerson();
+        await f.Drained(); // the translation worker stores rows for the posts above; wait for it to finish
         var before = Snapshot(f);
 
         foreach (var person in new[] { r.Burak, r.Owner1, nobody })

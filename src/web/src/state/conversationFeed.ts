@@ -6,6 +6,8 @@
 //   re-reads the conversation list. While the page is hidden it waits, and when the page
 //   comes back it catches up at once.
 // - A message is never shown twice: messages merge by id.
+// - A translation arrives after its message was read: the page's `updated` messages replace
+//   the ones held with the same id, in place. One that is not held is never added.
 // - A finished conversation cannot change, so its messages are not polled again (the list
 //   still is, so a newly started conversation shows up).
 // - A failed round sets `retrying`; the next round tries again and a success clears it.
@@ -78,6 +80,21 @@ export function mergeById(held: RoomMessage[], incoming: RoomMessage[]): RoomMes
     added.push(message)
   }
   return added.length === 0 ? held : [...held, ...added]
+}
+
+// The held messages with those of `updated` that are held (by id) put in their place. Order and
+// length stay; an updated message that is not held is left out.
+export function replaceById(held: RoomMessage[], updated: RoomMessage[]): RoomMessage[] {
+  if (updated.length === 0) return held
+  const byId = new Map(updated.map((message) => [message.id, message]))
+  let changed = false
+  const next = held.map((message) => {
+    const replacement = byId.get(message.id)
+    if (!replacement) return message
+    changed = true
+    return replacement
+  })
+  return changed ? next : held
 }
 
 export function createConversationFeed(options: FeedOptions) {
@@ -160,7 +177,7 @@ export function createConversationFeed(options: FeedOptions) {
             const listedFinished = isFinished()
             const page = await source.readMessages(projectId, number, cursor)
             if (stopped || mine !== epoch) return
-            confirmed = mergeById(confirmed, page.messages)
+            confirmed = replaceById(mergeById(confirmed, page.messages), page.updated ?? [])
             const ids = new Set(page.messages.map((message) => message.id))
             pending = pending.filter((message) => !ids.has(message.id))
             cursor = page.cursor
