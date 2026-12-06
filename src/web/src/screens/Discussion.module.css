@@ -34,6 +34,7 @@
 /* The conversation picker and Burak's finish or start button. */
 
 .bar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -97,6 +98,22 @@
   padding: var(--space-2) var(--space-4);
 }
 
+/* The answer to asking the assistant for a draft: a note over the top of the thread that
+   goes away by itself, so the thread keeps its height. */
+.toast {
+  position: absolute;
+  top: 100%;
+  right: var(--space-4);
+  left: var(--space-4);
+  z-index: 5;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  background: var(--color-paper);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+
 /* Left out on phones so the thread has room. */
 .head p {
   display: none;
@@ -147,7 +164,7 @@
 }
 
 .replyNote {
-  align-self: flex-end;
+  align-self: flex-start;
   font-size: var(--text-sm);
   font-style: italic;
   color: var(--color-muted-strong);

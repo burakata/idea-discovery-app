@@ -25,7 +25,9 @@ export function Switch({ checked, onChange, label }: SwitchProps) {
       className={styles.switch}
       onClick={() => onChange(!checked)}
     >
-      <span className={styles.thumb} />
+      <span className={styles.track}>
+        <span className={styles.thumb} />
+      </span>
     </button>
   )
 }

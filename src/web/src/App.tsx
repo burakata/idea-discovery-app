@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { PublicPage } from './components/PublicPage'
 import { PrototypeBar } from './components/PrototypeBar'
@@ -13,8 +13,10 @@ import Idea from './screens/Idea'
 import People from './screens/People'
 import ProjectForm from './screens/ProjectForm'
 import Projects from './screens/Projects'
+import Queue from './screens/Queue'
 import SignIn from './screens/SignIn'
 import Summary from './screens/Summary'
+import { roomPath } from './state/roomRules'
 import { StoreProvider, useStore } from './state/store'
 import { useT } from './strings'
 
@@ -28,6 +30,14 @@ function SignedInOnly() {
 function ConsultantScreen({ children }: { children: ReactNode }) {
   const { me } = useStore()
   return me?.isConsultant ? <AppShell>{children}</AppShell> : <Navigate to="/" replace />
+}
+
+// Burak's queue: anyone else goes back to the room's idea page.
+function QueueScreen() {
+  const { me } = useStore()
+  const { projectId } = useParams()
+  if (!me?.isConsultant) return <Navigate to={projectId ? roomPath(projectId) : '/'} replace />
+  return <Queue />
 }
 
 function AppRoutes() {
@@ -76,7 +86,8 @@ function AppRoutes() {
           <Route index element={<Idea />} />
           <Route path="discussion" element={<Discussion />} />
           <Route path="summary" element={<Summary />} />
-          {/* The demo's queue and private notes. */}
+          <Route path="queue" element={<QueueScreen />} />
+          {/* The demo's private notes. */}
           {__DEMO__ && demoRoutes}
         </Route>
       </Route>

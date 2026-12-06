@@ -193,7 +193,7 @@ public class LeadDraft
     public string Language { get; set; } = Languages.Default;
     // The text as it stands: the model's, or Burak's edit once approved.
     public string? Text { get; set; }
-    // The model's text, never changed.
+    // The model's text; only the by-hand deletion of a person replaces it with Text.
     public string? OriginalText { get; set; }
     public string? FailureReason { get; set; }
     public int Attempts { get; set; }

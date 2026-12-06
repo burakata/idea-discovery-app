@@ -16,6 +16,8 @@ import { ApiError } from '../api/client'
 import type { ConversationSummary, MessagePage, RoomMessage } from './context'
 
 export const POLL_INTERVAL_MS = 5000
+// The demo's scripted assistant answers within seconds, so its screens look again sooner.
+export const DEMO_POLL_MS = 1000
 
 export interface FeedSource {
   listConversations: (projectId: string) => Promise<ConversationSummary[]>
@@ -55,7 +57,7 @@ export interface FeedOptions {
   visibility?: FeedVisibility
 }
 
-const browserTimers: FeedTimers = {
+export const browserTimers: FeedTimers = {
   set: (run, ms) => setTimeout(run, ms),
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }

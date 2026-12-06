@@ -1,261 +1,270 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import type { Room as RoomView } from '../state/context'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
-import { Card, Empty } from '../components/Card'
-import { Switch, TextArea, TextInput } from '../components/Field'
-import { JobFlowStep } from '../components/JobFlow'
+import { Card, Empty, NoticeBox } from '../components/Card'
+import { TextArea } from '../components/Field'
 import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
-import { scriptLine } from '../demo/script'
-import { otherLang } from '../languages'
-import type { Text } from '../projects/types'
 import { useDemoStore } from '../state/demoStore'
-import type { QueueItem, Source } from '../state/types'
+import type { Draft, Room } from '../state/context'
+import { canReject, newestDraft, queueView, waitingCount } from '../state/draftRules'
+import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
+import { useStore } from '../state/store'
+import { useDrafts, type DraftsView } from '../state/useDraftFeed'
 import { useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
+import { draftError, refusedWith409 } from './draftErrors'
+import { DemoAutoSwitch, DemoProposals, DemoScriptNote } from './QueueDemo'
 import styles from './Queue.module.css'
 
+// Burak's queue: the AI assistant's newest draft, in both builds. Owners have no queue: the
+// route sends them away before this screen, and they have no draft feed.
 export default function Queue() {
-  const shown = useOutletContext<RoomView>()
-  const { state, dispatch } = useDemoStore()
-  const { t, lang, pick, personName, translationOf } = useT()
-  const [editing, setEditing] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [what, setWhat] = useState('')
+  const room = useOutletContext<Room>()
+  const drafts = useDrafts()
+  // The demo's own count also holds its summary and job-flow proposals.
+  const demoCount = __DEMO__ ? useDemoStore().state.rooms[room.id]?.queue.length ?? 0 : 0
 
-  const roomId = shown.id
-  const room = state.rooms[roomId]
-  const scriptDone = !scriptLine(room.scriptIndex)
-
-  const startEdit = (item: QueueItem) => {
-    setEditing(item.id)
-    if (item.kind === 'message') setText(item.text)
-    else if (item.kind === 'statement') setText(pick(item.text).text)
-    else {
-      setText(pick(item.who).text)
-      setWhat(pick(item.what).text)
-    }
-  }
-
-  const source = ({ saidBy, quote }: Source) => (
-    <p className={styles.source}>
-      <span>{c.queue.restsOn}</span> {personName(state.people[saidBy])}: “{quote}”
-    </p>
-  )
-
-  // The other language of a proposal, so Burak can check both before approving.
-  const otherLanguage = (value: Text) => {
-    const other = value[otherLang(lang)]
-    if (pick(value).missing || !other) return undefined
-    // The assistant wrote both versions, so this one is named, not called a translation.
-    return <TranslationLine label={c.languages[otherLang(lang)]} text={other} />
-  }
-
-  const renderItem = (item: QueueItem) => {
-    let label: string
-    let body: ReactNode
-
-    if (item.kind === 'message') {
-      label = c.queue.draftMessage
-      const translation = translationOf(item)
-      body = (
-        <>
-          <p className={styles.meta}>
-            {c.queue.replyTo} {personName(state.people[item.replyTo])}
-          </p>
-          <div className={styles.draft}>
-            <p>{item.text}</p>
-            {translation && <TranslationLine {...translation} />}
-          </div>
-        </>
-      )
-    } else if (item.kind === 'statement') {
-      const replaced = room.statements.find((statement) => statement.id === item.replaces)
-      label = replaced
-        ? replaced.group === 'open' && item.group === 'early'
-          ? c.queue.answeredQuestion
-          : c.queue.rewordedStatement
-        : item.group === 'early'
-          ? c.queue.proposedStatement
-          : c.queue.proposedQuestion
-      body = (
-        <>
-          {replaced && (
-            <>
-              <p className={styles.meta}>{c.queue.now}</p>
-              <p className={styles.current}>{pick(replaced.text).text}</p>
-              <p className={styles.meta}>{c.queue.proposed}</p>
-            </>
-          )}
-          <div className={styles.draft}>
-            <p>{pick(item.text).text}</p>
-            {otherLanguage(item.text)}
-          </div>
-          {source(item.source)}
-        </>
-      )
-    } else {
-      label = c.queue.jobFlowChange
-      const current = room.jobFlow.find((step) => step.id === item.stepId)
-      body = (
-        <>
-          <div className={styles.change}>
-            {current && (
-              <div>
-                <p className={styles.meta}>{c.queue.now}</p>
-                <ul>
-                  <JobFlowStep
-                    step={{ ...current, who: pick(current.who).text, what: pick(current.what).text }}
-                    unknownLabel={t.idea.unknownStep}
-                  />
-                </ul>
-              </div>
-            )}
-            <div>
-              <p className={styles.meta}>{c.queue.proposed}</p>
-              <ul>
-                <JobFlowStep
-                  step={{
-                    id: item.id,
-                    icon: current?.icon ?? 'people',
-                    who: pick(item.who).text,
-                    what: pick(item.what).text,
-                    unknown: item.unknown ?? false,
-                    note: otherLanguage(item.what),
-                  }}
-                  unknownLabel={t.idea.unknownStep}
-                />
-                {item.stillUnknown && (
-                  <JobFlowStep
-                    step={{
-                      id: `${item.id}-unknown`,
-                      icon: current?.icon ?? 'people',
-                      who: pick(item.stillUnknown.who).text,
-                      what: pick(item.stillUnknown.what).text,
-                      unknown: true,
-                    }}
-                    unknownLabel={t.idea.unknownStep}
-                  />
-                )}
-              </ul>
-            </div>
-          </div>
-          {item.source && source(item.source)}
-        </>
-      )
-    }
-
-    return (
-      <li key={item.id}>
-        <Card>
-          <div className={styles.pills}>
-            <Pill>{label}</Pill>
-            {item.kind === 'message' && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
-          </div>
-          {editing === item.id ? (
-            <div className={styles.form}>
-              {item.kind === 'jobFlow' ? (
-                <>
-                  <label htmlFor={`who-${item.id}`}>{c.queue.who}</label>
-                  <TextInput id={`who-${item.id}`} value={text} onChange={(event) => setText(event.target.value)} />
-                  <label htmlFor={`what-${item.id}`}>{c.queue.what}</label>
-                  <TextArea id={`what-${item.id}`} value={what} onChange={(event) => setWhat(event.target.value)} />
-                </>
-              ) : (
-                <TextArea
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  aria-label={label}
-                  rows={3}
-                  autoFocus
-                />
-              )}
-              <div className={styles.actions}>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!text.trim()}
-                  onClick={() => {
-                    dispatch({
-                      type: 'editItem',
-                      roomId,
-                      itemId: item.id,
-                      lang,
-                      text: text.trim(),
-                      what: what.trim(),
-                    })
-                    setEditing(null)
-                  }}
-                >
-                  {c.queue.save}
-                </Button>
-                <Button variant="quiet" size="sm" onClick={() => setEditing(null)}>
-                  {c.queue.cancel}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {body}
-              <div className={styles.actions}>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon="check"
-                  onClick={() => dispatch({ type: 'approve', roomId, itemId: item.id })}
-                >
-                  {c.queue.approve}
-                </Button>
-                <Button size="sm" icon="edit" onClick={() => startEdit(item)}>
-                  {c.queue.edit}
-                </Button>
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  icon="close"
-                  onClick={() => dispatch({ type: 'reject', roomId, itemId: item.id })}
-                >
-                  {c.queue.reject}
-                </Button>
-              </div>
-            </>
-          )}
-        </Card>
-      </li>
-    )
-  }
+  const list = drafts?.drafts ?? []
+  const newest = newestDraft(list)
+  // The demo's summary and job-flow proposals fill the page on their own.
+  const nothingElse = !__DEMO__ || demoCount === 0
 
   return (
     <Page narrow>
       <PageTitle
         title={c.queue.title}
         sub={c.queue.sub}
-        count={{ value: room.queue.length, label: c.nav.waiting }}
+        count={{ value: __DEMO__ ? demoCount : waitingCount(list), label: c.nav.waiting }}
       />
 
-      <Card className={styles.auto}>
-        <div>
-          <strong>{c.queue.autoTitle}</strong>
-          <p>{c.queue.autoBody}</p>
+      {drafts?.retrying && (
+        <div role="status">
+          <NoticeBox tone="amber">{c.errors.network}</NoticeBox>
         </div>
-        <Switch
-          checked={room.autoReply}
-          onChange={(on) => dispatch({ type: 'autoSwitch', roomId, on })}
-          label={c.queue.autoTitle}
-        />
-      </Card>
-
-      {room.queue.length > 0 ? (
-        <ul className={styles.items}>{room.queue.map(renderItem)}</ul>
-      ) : (
-        <Empty>
-          {c.queue.empty} {scriptDone ? demoConsultant.scriptDone : c.queue.emptyHint}
-        </Empty>
       )}
-      {room.queue.length > 0 && scriptDone && <p className={styles.done}>{demoConsultant.scriptDone}</p>}
+
+      <div className={styles.stack}>
+        {!drafts?.loaded ? (
+          <Empty>{c.queue.loading}</Empty>
+        ) : newest && queueView(newest) !== 'empty' ? (
+          // A new draft starts with a clean card: no edit or error left from the one before.
+          <DraftCard key={newest.id} room={room} draft={newest} drafts={drafts} />
+        ) : (
+          nothingElse && (
+            <Empty>
+              {c.queue.empty} {c.queue.emptyHint}
+            </Empty>
+          )
+        )}
+
+        {__DEMO__ && <DemoProposals roomId={room.id} />}
+        {__DEMO__ && <DemoAutoSwitch roomId={room.id} />}
+        {__DEMO__ && <DemoScriptNote roomId={room.id} />}
+      </div>
     </Page>
+  )
+}
+
+function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: DraftsView }) {
+  const store = useStore()
+  const { translationOf } = useT()
+  const [answered, setAnswered] = useState<{
+    name: string
+    text: string
+    translation: ReturnType<typeof translationOf>
+  } | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  // The action went through; the list has not caught up yet, so nothing is pressed twice.
+  const [sent, setSent] = useState(false)
+  const view = queueView(draft)
+
+  // The owner message the draft answers, read from its conversation.
+  useEffect(() => {
+    setAnswered(null)
+    if (!draft.answersMessageId) return
+    let current = true
+    store.readMessages(room.id, draft.conversationNumber).then(
+      (page) => {
+        const message = page.messages.find((entry) => entry.id === draft.answersMessageId)
+        if (current && message) {
+          setAnswered({
+            name: message.authorName || c.queue.formerParticipant,
+            text: message.text,
+            // Shown only when there is one, like beneath a message in the discussion.
+            translation: translationOf({
+              lang: message.language,
+              text: message.text,
+              translation: message.translation ?? undefined,
+            }),
+          })
+        }
+      },
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+    // The store's calls change identity with its state; the draft is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.id, draft.id, draft.answersMessageId, draft.conversationNumber])
+
+  // The list is not read while Burak edits, so a poll cannot reset his text.
+  const { setPaused } = drafts
+  useEffect(() => {
+    setPaused(editing)
+    return () => setPaused(false)
+  }, [editing, setPaused])
+
+  // Runs one action; the list is read again afterwards whatever happened, so a refusal
+  // (the draft was dealt with elsewhere) shows the real state next to its line.
+  const act = async (work: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      await work()
+      setSent(true)
+      setEditing(false)
+    } catch (failure) {
+      setProblem(draftError(failure))
+      if (refusedWith409(failure)) setEditing(false)
+    } finally {
+      setBusy(false)
+      drafts.refresh()
+    }
+  }
+
+  const approve = (edited?: string) => act(() => store.approveDraft(room.id, draft.id, edited))
+  const redraft = () => act(() => store.redraftDraft(room.id, draft.id))
+  const reject = () => act(() => store.rejectDraft(room.id, draft.id))
+
+  const startEdit = () => {
+    setText(draft.text)
+    setProblem(null)
+    setEditing(true)
+  }
+
+  const translation = translationOf({ lang: draft.language, text: draft.text, translation: draft.translation ?? undefined })
+  const off = busy || sent
+  const ready = view === 'ready' || view === 'staleReady'
+
+  return (
+    <Card>
+      <div className={styles.pills}>
+        <Pill>{c.queue.draftMessage}</Pill>
+        {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
+      </div>
+
+      {ready && (
+        <>
+          {answered ? (
+            <>
+              <p className={styles.meta}>
+                {c.queue.replyTo} {answered.name}
+              </p>
+              <blockquote className={styles.quote}>
+                <p>{answered.text}</p>
+                {answered.translation && <TranslationLine {...answered.translation} />}
+              </blockquote>
+            </>
+          ) : (
+            draft.trigger === 'consultant' && <p className={styles.meta}>{c.queue.askedByYou}</p>
+          )}
+          {view === 'staleReady' && (
+            <div className={styles.notice}>
+              <NoticeBox tone="amber">{c.queue.stale}</NoticeBox>
+            </div>
+          )}
+          {editing ? (
+            <div className={styles.form}>
+              <TextArea
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                aria-label={c.queue.editLabel}
+                rows={4}
+                maxLength={MAX_MESSAGE_LENGTH}
+                autoFocus
+              />
+            </div>
+          ) : (
+            <div className={styles.draft}>
+              <p>{draft.text}</p>
+              {translation && <TranslationLine {...translation} />}
+            </div>
+          )}
+        </>
+      )}
+
+      {(view === 'writing' || view === 'noReply') && (
+        <p role="status">{view === 'writing' ? c.queue.writing : c.queue.noReply}</p>
+      )}
+      {view === 'failed' && <p>{c.queue.failed[draft.failureReason ?? 'error']}</p>}
+
+      {problem && (
+        <div className={styles.notice} role="alert">
+          <NoticeBox tone="amber">{problem}</NoticeBox>
+        </div>
+      )}
+
+      <div className={styles.actions}>
+        {view === 'ready' && !editing && (
+          <>
+            <Button variant="primary" size="sm" icon="check" disabled={off} onClick={() => void approve()}>
+              {c.queue.approve}
+            </Button>
+            <Button size="sm" icon="edit" disabled={off} onClick={startEdit}>
+              {c.queue.edit}
+            </Button>
+          </>
+        )}
+        {view === 'ready' && editing && (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              icon="check"
+              disabled={off || !text.trim()}
+              onClick={() => void approve(text)}
+            >
+              {c.queue.approve}
+            </Button>
+            <Button variant="quiet" size="sm" disabled={off} onClick={() => setEditing(false)}>
+              {c.queue.cancel}
+            </Button>
+          </>
+        )}
+        {view === 'staleReady' && (
+          <>
+            <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+              {c.queue.regenerate}
+            </Button>
+            <Button size="sm" icon="check" disabled={off} onClick={() => void approve()}>
+              {c.queue.approveAnyway}
+            </Button>
+          </>
+        )}
+        {view === 'failed' && (
+          <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+            {c.queue.retry}
+          </Button>
+        )}
+        {view === 'noReply' && (
+          <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+            {c.queue.regenerate}
+          </Button>
+        )}
+        {canReject(view) && !editing && (
+          <Button variant="quiet" size="sm" icon="close" disabled={off} onClick={() => void reject()}>
+            {c.queue.reject}
+          </Button>
+        )}
+      </div>
+    </Card>
   )
 }

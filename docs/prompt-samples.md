@@ -13,7 +13,7 @@ Invented sample project (home-cooked meals).
 
 **Elif:** Teslimatı henüz düşünmedik.
 
-**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Elif, yemekleri komşuların sipariş ettiğini söyledi ve aşçıların kendi mutfağında pişirmesini istediklerini belirtti. Teslimat için "henüz düşünmedik" dedi. Böyle mi, Elif?
+**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Yemekleri komşuların sipariş edeceğini, aşçıların da kendi mutfağında pişirmesini istediğinizi söylediniz. Teslimat için "henüz düşünmedik" dediniz. Böyle mi, Elif?
 
 ## 2. English: two views, asked neutrally after they stop talking
 

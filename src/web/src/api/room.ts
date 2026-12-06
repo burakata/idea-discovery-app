@@ -3,7 +3,11 @@
 // content until M3, so every list is empty and nothing is asked for.
 import { DEFAULT_LANG, isLang } from '../languages'
 import type { ConversationSummary, IdeaContent, MessagePage, RoomMessage } from '../state/context'
+import { assistant as assistantPerson } from '../projects/types'
 import { ApiError, type ApiClient } from './client'
+
+// The one writer id the AI assistant has, in both builds.
+const assistantId = assistantPerson.id
 
 type Row = Record<string, unknown>
 
@@ -28,20 +32,27 @@ export function toConversations(rows: unknown): ConversationSummary[] {
   return found
 }
 
-// A row without an id, a writer or text is left out. A role this client does not know is
-// no role, never "consultant"; a language it does not know is the default one. The API sends
-// no translation until M2, and anything but text is none.
+// A row without an id or text is left out, and so is a person's row without a writer. A role this
+// client does not know is no role, never "consultant"; a language it does not know is the default one.
+// The AI assistant's row has no writer: it gets the assistant's id and role, and no name (the
+// screens show the assistant's own). The API sends no translation until M2.
 export function toMessage(row: unknown): RoomMessage | null {
   if (!row || typeof row !== 'object') return null
   const m = row as Row
   if (typeof m.id !== 'string' || m.id === '') return null
-  if (typeof m.authorId !== 'string' || typeof m.text !== 'string') return null
-  const left = m.authorLeft === true
-  const role = m.authorRole === 'consultant' || m.authorRole === 'owner' ? m.authorRole : null
+  if (typeof m.text !== 'string') return null
+  const assistant = m.authorKind === 'assistant'
+  if (!assistant && typeof m.authorId !== 'string') return null
+  const left = !assistant && m.authorLeft === true
+  const role = assistant
+    ? 'assistant'
+    : m.authorRole === 'consultant' || m.authorRole === 'owner'
+      ? m.authorRole
+      : null
   return {
     id: m.id,
-    authorId: m.authorId,
-    authorName: typeof m.authorName === 'string' ? m.authorName : '',
+    authorId: assistant ? assistantId : (m.authorId as string),
+    authorName: !assistant && typeof m.authorName === 'string' ? m.authorName : '',
     // Someone who has left has no role, whatever the row says.
     authorRole: left ? null : role,
     authorLeft: left,

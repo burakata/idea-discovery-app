@@ -1,10 +1,9 @@
-// The demo's own room screens: Burak's queue and private notes. The api build leaves this
+// The demo's own room screens: Burak's private notes. The api build leaves this
 // file out (see App.tsx).
 import type { ReactNode } from 'react'
 import { Navigate, Route, useParams } from 'react-router-dom'
 import { RoomLayout } from './RoomLayout'
 import Notes from './screens/Notes'
-import Queue from './screens/Queue'
 import { useDemoStore } from './state/demoStore'
 import { roomPath } from './state/roomRules'
 
@@ -24,14 +23,6 @@ function ConsultantOnly({ children }: { children: ReactNode }) {
 
 export const demoRoutes = (
   <>
-    <Route
-      path="queue"
-      element={
-        <ConsultantOnly>
-          <Queue />
-        </ConsultantOnly>
-      }
-    />
     <Route
       path="notes"
       element={

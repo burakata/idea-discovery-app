@@ -12,6 +12,9 @@ export function showsHeroImage(imageVersion: string | null, failedVersion: strin
   return imageVersion !== null && imageVersion !== failedVersion
 }
 
+// The API's limit on a message's length, also used for a draft Burak edits.
+export const MAX_MESSAGE_LENGTH = 4000
+
 // The conversation the room's header names: the active one, else the latest.
 export function shownConversation(conversations: ConversationSummary[]): ConversationSummary | undefined {
   const latest = [...conversations].sort((a, b) => b.number - a.number)
@@ -39,6 +42,11 @@ export function participantRows(room: Room): { userId: string; name: string; rol
   return [...rows.filter((row) => row.role === 'consultant'), ...rows.filter((row) => row.role !== 'consultant')]
 }
 
+// The number on the participants button: the people and the AI assistant, which is listed after them.
+export function participantCount(room: Room): number {
+  return participantRows(room).length + 1
+}
+
 // What this person may do in the conversation shown. Anyone in the project writes in the
 // active conversation and nowhere else; only Burak finishes it, and starts the next one
 // when none is active. The server decides again on every call.
@@ -52,4 +60,14 @@ export function conversationControls(
   )
   const noneActive = !room.conversations.some((conversation) => conversation.state === 'active')
   return { canWrite, canFinish: viewer.isConsultant && canWrite, canStart: viewer.isConsultant && noneActive }
+}
+
+// Whether the "a reply may appear later" line shows under the thread: only to an owner, in a
+// conversation they can write in, while their own message is the last one.
+export function showsAfterSend(
+  viewer: { id: string; isConsultant: boolean } | null,
+  canWrite: boolean,
+  last: { authorId: string } | undefined,
+): boolean {
+  return canWrite && viewer !== null && !viewer.isConsultant && last?.authorId === viewer.id
 }
