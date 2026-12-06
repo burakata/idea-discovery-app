@@ -7,6 +7,7 @@ using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -229,6 +230,22 @@ switch (aiSettings.Provider)
 }
 if (aiSettings.Provider != AiProvider.None) builder.Services.AddHostedService<LeadWorker>();
 
+// Translations beneath messages: the translation prompt (refuses to start if the file is
+// missing or empty), its own model (never the Lead's) and the worker that stores them.
+builder.Services.AddSingleton(TranslationPrompt.LoadFromBuildOutput());
+builder.Services.AddSingleton<TranslationQueue>();
+switch (aiSettings.Provider)
+{
+    case AiProvider.Anthropic:
+        builder.Services.AddSingleton<ITranslationModel>(new AnthropicTranslationModel(aiSettings));
+        break;
+    case AiProvider.Fake: // refused by AiSettings outside Development
+        builder.Services.AddSingleton<FakeTranslationModel>();
+        builder.Services.AddSingleton<ITranslationModel>(sp => sp.GetRequiredService<FakeTranslationModel>());
+        break;
+}
+if (aiSettings.Provider != AiProvider.None) builder.Services.AddHostedService<TranslationWorker>();
+
 var app = builder.Build();
 
 DatabaseSetup.Initialise(app.Services);
@@ -236,7 +253,7 @@ DatabaseSetup.Initialise(app.Services);
 if (emailSettings.Provider == EmailProvider.None)
     app.Logger.LogWarning("Email:Provider is not set. Sign-in emails are dropped, not sent.");
 if (aiSettings.Provider == AiProvider.None)
-    app.Logger.LogWarning("Ai:Provider is not set. The Lead makes no drafts.");
+    app.Logger.LogWarning("Ai:Provider is not set. The Lead makes no drafts and messages are not translated.");
 
 // First, so everything after it (path base, authentication, the rate limiter,
 // audit entries) sees the client's address and scheme, not the proxy's.

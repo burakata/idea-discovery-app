@@ -21,7 +21,9 @@ of its database for the server's backups. The app is deployed, for test
 participants only until M2a's release gate is finished (the remaining steps are
 Burak's, in the deployment guide). The API now has the Lead: in Review mode
 it writes drafts that only Burak sees, and nothing reaches the owners until he
-approves it. Burak's queue screen for them works against the API. See the
+approves it. Burak's queue screen for them works against the API. Against the
+real API, a message not in the reader's language now shows a translation
+beneath it, made in the background and stored; the original is never changed. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works

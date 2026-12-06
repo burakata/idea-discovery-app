@@ -74,7 +74,15 @@ export function toMessagePage(body: unknown): MessagePage {
     const message = toMessage(row)
     if (message) messages.push(message)
   }
-  return { messages, cursor: page.cursor }
+  // Messages already read that gained a translation; an answer without the list has none.
+  const updated: RoomMessage[] = []
+  if (Array.isArray(page.updated)) {
+    for (const row of page.updated) {
+      const message = toMessage(row)
+      if (message) updated.push(message)
+    }
+  }
+  return { messages, updated, cursor: page.cursor }
 }
 
 // The discussion's calls. The cursor goes back as `after`, exactly as given.
