@@ -165,3 +165,44 @@ None.
 3. **Tidy the queue's first screen** (3, 4, 5): the draft first with a
    "Proposed reply" label, the later-feature switch moved down, and even gaps
    between cards.
+
+## Confirmation pass (9bb9ecb)
+
+Date: 2026-12-06. Demo build on http://localhost:5173, the queue as Burak and the
+discussion as Burak, Tom (EN) and Elif (TR), at 390px and 1280px. Headless Edge
+shots and browser-pane shots (`browser-*.jpg`, and the 390px `.jpg` shots where
+headless Edge stayed on "Loading…") are in `screenshots/pr3-confirm/`. Every
+image was looked at. The demo was reset afterwards. Nothing was fixed.
+
+<img src="screenshots/pr3-confirm/queue-390-en.jpg" width="180"> <img src="screenshots/pr3-confirm/browser-390-burak-more-menu.jpg" width="180"> <img src="screenshots/pr3-confirm/browser-390-burak-ask-refused.jpg" width="180"> <img src="screenshots/pr3-confirm/discussion-390-en.jpg" width="180">
+
+| # | Finding | Result |
+|---|---|---|
+| 1 | Quoted owner message has no translation | **Not verifiable in the demo.** The quote now renders a translation line when the message has one, but a typed demo message never has one (Elif's new message shows untranslated to Tom too), so the card still shows her Turkish alone ([390](screenshots/pr3-confirm/browser-390-queue-turkish-reply.jpg)). Check against the API. |
+| 2 | Automatic switch under 44px | Fixed: 52x44px. |
+| 3 | Draft card touches the next card | Fixed: 16px between all cards. |
+| 4 | Later feature first on the page | Fixed: the switch is last; Approve is on the first phone screen. |
+| 5 | Quoted message and draft look alike | Fixed: the quote is plain text with a left rule; the draft keeps its box. |
+| 6 | Count and cards do not match | Fixed: badge 3, three cards; a second owner message makes no second draft. |
+| 7 | Burak's phone thread not full-height | Fixed in effect: the answer to an ask is a toast over the thread that goes after 8 seconds, and the thread is 290px (was 216px). The "More" button has its own 53px row rather than sitting beside "Participants" (owners' thread: 403px). |
+| 8 | "Ask the Lead" English beside Turkish | Partly: the menu items are Turkish ("Yapay zekâ yardımcısına sor", "Görüşmeyi bitir"), but both toasts stay English in TR ([sent](screenshots/pr3-confirm/browser-390-tr-burak-ask-sent.jpg)). |
+| 9 | "Lead" on screen | Fixed: "Ask the AI assistant". |
+| 10 | Refusal has no queue link | Fixed: "Waiting for you" link. |
+| 11 | Button stays pale blue | Fixed: "More" returns to normal when the menu closes. |
+| 12 | AI bubble hard to tell apart | Fixed: bluer tint and border, clear at both widths ([390 full](screenshots/pr3-confirm/discussion-390-en-full.png)). |
+| 13 | "Participants 4" lists five | Fixed: "Participants 5" / "Katılımcılar 5", five rows. |
+| 14 | After-send line floats right | Fixed: left-aligned with the composer, both widths and languages ([TR](screenshots/pr3-confirm/browser-390-tr-elif-after-send.jpg)). |
+
+### New
+
+Must fix: none.
+
+Follow-up:
+- The toasts after "Ask the AI assistant" are English in TR (finding 8's remainder):
+  give `consultant.discussion.asked` and the refusal Turkish strings, or keep the
+  menu English too.
+- "Yapay zekâ yardımcısına sor" wraps onto two lines in the menu at both widths
+  ([1280](screenshots/pr3-confirm/browser-1280-tr-burak-more-menu.jpg)). Let the
+  menu grow to its longest item.
+- On Burak's phone, "More" could share the "Active" pill's line under
+  "Participants" to give the thread its 53px back.
