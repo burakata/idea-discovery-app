@@ -3,6 +3,7 @@
 // 401, a failed sign-out or a failed list. apiStore.tsx only connects it to React.
 import { ApiError, createApiClient, type ErrorKey } from '../api/client'
 import { bilingualFrom, createConsultantApi } from '../api/consultant'
+import { createDraftApi } from '../api/drafts'
 import { createJoinApi } from '../api/join'
 import { createPrivacyApi } from '../api/privacy'
 import { createConversationApi, emptyContent, toConversations } from '../api/room'
@@ -124,6 +125,7 @@ export function createApiSession(options: SessionOptions = {}) {
   const joinApi = createJoinApi(api)
   const privacyApi = createPrivacyApi(api)
   const conversationApi = createConversationApi(api)
+  const draftApi = createDraftApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
 
   // Loads can overlap (right after start, or during createProject). Only the newest
@@ -254,6 +256,13 @@ export function createApiSession(options: SessionOptions = {}) {
     postMessage: conversationApi.post,
     finishConversation: conversationApi.finish,
     startConversation: conversationApi.start,
+    // The assistant's drafts, Burak's alone: the server refuses anyone else, and the screens
+    // never ask for an owner.
+    listDrafts: draftApi.list,
+    askLead: draftApi.ask,
+    approveDraft: draftApi.approve,
+    rejectDraft: draftApi.reject,
+    redraftDraft: draftApi.redraft,
     invite: (projectId: string, input: InviteInput) => consultantApi.invite(projectId, input),
     listInvitations: consultantApi.listInvitations,
     revokeInvitation: consultantApi.revokeInvitation,

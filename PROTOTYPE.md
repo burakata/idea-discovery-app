@@ -43,15 +43,19 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   1. Press **Try the demo**, then open "Home-cooked meals" from the project
      list.
   2. Switch View as to Hasan, switch to TR, open the Discussion ("Sohbet")
-     and send a message. You see "Yanıt gelecek." and no reply.
-  3. Switch back to Burak and open "Waiting for you". The draft reply is
-     there. Approve it and it appears in the Discussion. The queue also starts
-     with seeded items: a proposed summary change where two owners disagree,
+     and send a message. You see "Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize
+     gerek yok." and no reply.
+  3. Switch back to Burak and open "Waiting for you". The queue starts with a
+     sample draft reply to Tom; like the real assistant, it keeps one draft
+     waiting per conversation, so Hasan's message gets its own draft only once
+     that one is approved or rejected. Approve it and it appears in the
+     Discussion. The queue also starts with seeded items: a proposed summary change where two owners disagree,
      and a job-flow change that records one owner's view while the step stays
      a question.
   4. Turn on "Send chat replies automatically", switch to an owner and send
      another message. The reply arrives by itself after a moment.
-     In the Discussion, Burak can also press **Finish conversation** (it
+     In the Discussion, Burak's **More** menu has **Ask the AI assistant**
+     and **Finish conversation** (it
      becomes read-only for everyone) and then **Start conversation 2**; the
      picker above the thread opens earlier conversations.
   5. As Tom, open the Shared summary and tap "Not right" on a statement.
@@ -138,8 +142,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   reactions stay attached to the new wording. (Open question 8.)
 - A statement or edit Burak types exists in one language only. (Open
   question 9.)
-- With approval on, an owner sees "A reply will follow." for as long as Burak
-  takes. Nothing tells them when it arrives.
+- With approval on, an owner sees "Sent. A reply may appear here later; there’s no need to
+  wait." for as long as Burak takes. Nothing tells them when it arrives.
 - Burak's own screens (queue, private notes) are always English and
   have no language switch. On the shared summary his controls stay English
   even when he reads the summary in Turkish.

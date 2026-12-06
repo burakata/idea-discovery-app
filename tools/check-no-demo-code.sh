@@ -12,6 +12,7 @@ markers=(
   "Reset demo" "Interactive preview" "Try the demo" "hand-written sample"
   "scripted replies have run out" "Home-cooked meals" "Ev yemekleri"
   "interviewer.md" "idea-discovery-rooms-demo" "Replies here are examples"
+  "Send chat replies automatically" "Scripted example"
 )
 
 failed=0
