@@ -54,6 +54,13 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   try_later: 'tryLater',
   request_not_waiting: 'requestNotWaiting',
   image_not_valid: 'imageNotValid',
+  // The assistant's drafts.
+  conversation_not_active: 'conversationNotActive',
+  draft_open: 'draftOpen',
+  lead_unavailable: 'leadUnavailable',
+  draft_not_ready: 'draftDealtWith',
+  draft_not_open: 'draftDealtWith',
+  draft_not_redraftable: 'draftDealtWith',
 }
 
 export function consultantErrorKey(status: number, code: string | null): ConsultantErrorKey {

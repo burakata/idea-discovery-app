@@ -59,8 +59,9 @@ export interface ConversationSummary {
   finishedAt: string | null
 }
 
-// One message of a conversation, the same in both builds. `assistant` and `tag` come only
-// from the demo's scripted assistant. A writer who has left the project has no role.
+// One message of a conversation, the same in both builds. The AI assistant's messages have
+// the role `assistant` and no name; `tag` comes only from the demo's scripted assistant.
+// A writer who has left the project has no role.
 // `translation` is empty until real translations exist (M2).
 export interface RoomMessage {
   id: string
@@ -161,6 +162,30 @@ export interface JoinRequest {
   nameMatchesMember: boolean
 }
 
+// One draft of the AI assistant's, as Burak sees it in his queue (M2a). Owners never get one.
+// `queued` and `drafting` are being written; `ready` waits for Burak; `no_reply` means the
+// assistant found nothing worth asking; `closed` is a draft a redraft replaced.
+export type DraftState = 'queued' | 'drafting' | 'ready' | 'no_reply' | 'failed' | 'approved' | 'rejected' | 'closed'
+export type DraftFailure = 'cap_reached' | 'error' | 'timeout' | 'invalid_output'
+
+export interface Draft {
+  id: string
+  conversationNumber: number
+  state: DraftState
+  text: string
+  language: Lang
+  // The assistant wrote it for an owner's message, or Burak asked for it.
+  trigger: 'owner_message' | 'consultant'
+  // The message this draft answers; null when Burak asked.
+  answersMessageId: string | null
+  // The discussion has moved on since the draft was written.
+  stale: boolean
+  failureReason: DraftFailure | null
+  // Only the demo's scripted drafts carry the same text in the other language.
+  translation: string | null
+  createdAt: string
+}
+
 // A copied link goes to the clipboard and nowhere else. Only when the clipboard
 // is unavailable does the link come back, once, to be shown in the open dialog.
 export type CopyResult = { copied: true } | { copied: false; link: string }
@@ -249,6 +274,17 @@ export interface Store {
   // Returns the name the person was given.
   approveJoinRequest: (requestId: string, displayName?: string) => Promise<string>
   rejectJoinRequest: (requestId: string) => Promise<void>
+
+  // The AI assistant's drafts, all Burak's (M2a); a refusal throws an ApiError and the screens
+  // show text for its `consultantKey`. The list is newest first and holds the active
+  // conversation's only. After a 409 the screen reads the list again.
+  listDrafts: (projectId: string) => Promise<Draft[]>
+  // Asks for a draft in the conversation. The draft then shows in the list.
+  askLead: (projectId: string, number: number) => Promise<void>
+  // `text` is Burak's edit; without it the draft goes out as written.
+  approveDraft: (projectId: string, draftId: string, text?: string) => Promise<void>
+  rejectDraft: (projectId: string, draftId: string) => Promise<void>
+  redraftDraft: (projectId: string, draftId: string) => Promise<void>
 
   // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
   // when it cannot be read. The demo answers with an invented sample.

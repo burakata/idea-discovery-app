@@ -117,8 +117,9 @@ The client runs as the demo (see PROTOTYPE.md) or against the API. Signing
 in and out, the project list, Burak's project and people screens and
 asking to join work against the API, and so do the room's idea page and
 shared summary, and the discussion (conversations, messages that update
-by polling, Burak finishing and starting conversations, the participants);
-only Burak's queue and private notes are demo-only. The API in `src/api` answers under `/api` (and
+by polling, Burak finishing and starting conversations, the participants), and so
+does Burak's queue of the Lead's drafts (approve, edit, reject, regenerate, and asking the
+Lead for one); only Burak's private notes are demo-only. The API in `src/api` answers under `/api` (and
 at its root) and has deny-by-default access, a health endpoint, the M1 database, sign-in
 with one-time links and server-side sessions (`/auth/*`, `/consultant/*`),
 asking to join (`/join/*`), projects and members (`/projects`,
@@ -133,8 +134,7 @@ and the privacy notice's contact (`GET /privacy/contact`, open to anyone),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
 `.../conversations/{number}/lead` to ask for one, and
 `.../drafts/{draftId}/approve`, `reject` and `redraft`). A background worker writes them
-with the model from `Ai:*`; approving one posts it as the AI assistant's message. The
-client does not use these routes yet (the queue screen is the next step).
+with the model from `Ai:*`; approving one posts it as the AI assistant's message, which everyone in the discussion sees.
 The API also translates every message in the background, into each other language, with
 the same `Ai:*` settings (`prompts/translate.md`, a separate model seam and worker); the
 message read carries `translation` for the reader's language, and a read with a cursor

@@ -39,6 +39,8 @@ type Action =
   | { type: 'language'; lang: Lang }
   | { type: 'send'; roomId: string; text: string }
   | { type: 'autoReply'; roomId: string; replyTo: string }
+  // The next scripted line as a draft for Burak, written for this person's language.
+  | { type: 'draftFor'; roomId: string; replyTo: string }
   | { type: 'react'; roomId: string; statementId: string; kind: 'right' | 'notRight' | null; correction?: string }
   | { type: 'approve'; roomId: string; itemId: string }
   | { type: 'reject'; roomId: string; itemId: string }
@@ -233,8 +235,10 @@ export function reducer(state: AppState, action: Action): AppState {
           if (!roomRules.activeOf(room)) return room
           const next = roomRules.addToActive(room, message)
           const line = scriptLine(room.scriptIndex)
-          // With approval on, an owner's message produces a draft for Burak, not a reply.
-          if (viewer.role !== 'owner' || room.autoReply || !line) return next
+          // With approval on, an owner's message produces a draft for Burak, not a reply. As in
+          // the API, one draft waits at a time: while it does, another message makes no new one.
+          const waiting = room.queue.some((item) => item.kind === 'message')
+          if (viewer.role !== 'owner' || room.autoReply || !line || waiting) return next
           const draft: QueueItem = {
             id: `q${state.seq + 1}`,
             kind: 'message',
@@ -264,6 +268,27 @@ export function reducer(state: AppState, action: Action): AppState {
             ),
             scriptIndex: room.scriptIndex + 1,
           }
+        },
+        1,
+      )
+
+    case 'draftFor':
+      return updateRoom(
+        state,
+        action.roomId,
+        (room) => {
+          const line = scriptLine(room.scriptIndex)
+          const writer = state.people[action.replyTo]
+          if (!line || !roomRules.activeOf(room)) return room
+          const draft: QueueItem = {
+            id: `q${state.seq}`,
+            kind: 'message',
+            replyTo: writer.id,
+            lang: writer.language,
+            text: line[writer.language],
+            translation: line[otherLang(writer.language)],
+          }
+          return { ...room, queue: [...room.queue, draft], scriptIndex: room.scriptIndex + 1 }
         },
         1,
       )
@@ -700,6 +725,42 @@ export function createRoomActions(
   return actions
 }
 
+// The assistant's drafts on the demo data, the same calls as the API's. They are the scripted
+// message drafts in the demo queue; Burak's only, and refused like the API refuses.
+export function createDraftActions(latest: { current: AppState }, dispatch: (action: Action) => void) {
+  const apply = (action: Action) => {
+    latest.current = reducer(latest.current, action)
+    dispatch(action)
+  }
+  const actions: Pick<Store, 'listDrafts' | 'askLead' | 'approveDraft' | 'rejectDraft' | 'redraftDraft'> = {
+    listDrafts: async (projectId) => roomRules.draftsOf(latest.current, projectId),
+    askLead: async (projectId, number) => {
+      roomRules.checkToAsk(latest.current, projectId, number)
+      apply({ type: 'draftFor', roomId: projectId, replyTo: latest.current.viewAs })
+    },
+    approveDraft: async (projectId, draftId, text) => {
+      const draft = roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_ready')
+      const edited = roomRules.checkToApprove(latest.current, projectId, draft, text)
+      if (edited !== undefined) {
+        const lang = latest.current.people[latest.current.viewAs].language
+        apply({ type: 'editItem', roomId: projectId, itemId: draftId, lang, text: edited })
+      }
+      apply({ type: 'approve', roomId: projectId, itemId: draftId })
+    },
+    rejectDraft: async (projectId, draftId) => {
+      roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_open')
+      apply({ type: 'reject', roomId: projectId, itemId: draftId })
+    },
+    redraftDraft: async (projectId, draftId) => {
+      const draft = roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_redraftable')
+      roomRules.checkToRedraft(latest.current, projectId)
+      apply({ type: 'reject', roomId: projectId, itemId: draftId })
+      apply({ type: 'draftFor', roomId: projectId, replyTo: draft.replyTo })
+    },
+  }
+  return actions
+}
+
 export function DemoProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadState)
   // The one message the demo can leave on the list: a room that could not be opened.
@@ -754,6 +815,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     },
 
     ...createRoomActions(latest, dispatch),
+    ...createDraftActions(latest, dispatch),
     ...createConsultantActions(
       latest,
       dispatch,

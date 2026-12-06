@@ -69,7 +69,7 @@ Use these consistently.
 | Your name | Your name | Adınız | Username, Kullanıcı adı |
 | Join | Join discussion | Sohbete katıl | Enter, Giriş yap |
 | Print version | Print version | Yazdırılabilir sürüm | Download PDF |
-| After sending | A reply will follow. | Yanıt gelecek. | Processing |
+| After sending | Sent. A reply may appear here later; there's no need to wait. | Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize gerek yok. | A reply will follow (it may not: in Review mode the assistant can rightly stay silent) |
 
 Burak-only screens (the queue, private notes, room settings) are in English
 and do not need Turkish.
