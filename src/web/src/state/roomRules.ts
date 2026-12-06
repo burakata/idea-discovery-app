@@ -53,3 +53,13 @@ export function conversationControls(
   const noneActive = !room.conversations.some((conversation) => conversation.state === 'active')
   return { canWrite, canFinish: viewer.isConsultant && canWrite, canStart: viewer.isConsultant && noneActive }
 }
+
+// Whether the "someone may reply later" line shows under the thread: only to an owner, in a
+// conversation they can write in, while their own message is the last one.
+export function showsAfterSend(
+  viewer: { id: string; isConsultant: boolean } | null,
+  canWrite: boolean,
+  last: { authorId: string } | undefined,
+): boolean {
+  return canWrite && viewer !== null && !viewer.isConsultant && last?.authorId === viewer.id
+}

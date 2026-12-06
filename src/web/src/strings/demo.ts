@@ -77,6 +77,25 @@ export const demoConsultant = {
   noteSample: 'Sample note',
   noteSimulated:
     'This note is a hand-written sample. In the real app the assistant writes a new one when you ask.',
+  // The queue's summary and job-flow proposals, and the automatic switch, are demo-only
+  // until the real assistant proposes them (a later milestone).
+  queue: {
+    autoTitle: 'Send chat replies automatically',
+    autoBody:
+      'When on, the assistant’s chat replies go out without waiting for you. Summary and job-flow changes always wait.',
+    autoLater: 'A later feature, shown in the demo only.',
+    proposedStatement: 'Summary · Early interpretation',
+    rewordedStatement: 'Summary · Reworded interpretation',
+    answeredQuestion: 'Summary · Answers an open question',
+    proposedQuestion: 'Summary · Open question',
+    jobFlowChange: 'Job-flow change',
+    restsOn: 'Rests on',
+    now: 'Now',
+    proposed: 'Proposed',
+    who: 'Who',
+    what: 'What happens',
+    save: 'Save',
+  },
 }
 
 // Burak's Edit project screen in the demo.

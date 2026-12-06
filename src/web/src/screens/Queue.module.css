@@ -109,3 +109,8 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* A refusal or a warning between the draft and its actions. */
+.notice {
+  margin: var(--space-3) 0;
+}

@@ -10,12 +10,16 @@ import { Icon } from '../components/Icon'
 import { MessageBubble } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import type { ConversationSummary, Room } from '../state/context'
-import { conversationControls, hasDiscussion, participantRows, roomPath, shownConversation } from '../state/roomRules'
+import { conversationControls, hasDiscussion, participantRows, roomPath, shownConversation, showsAfterSend } from '../state/roomRules'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
+import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
+import { useDrafts } from '../state/useDraftFeed'
 import { fill, useT } from '../strings'
+import { consultant as c } from '../strings/consultant'
 import { useDemoT } from '../strings/demo'
+import { draftError } from './draftErrors'
 import styles from './Discussion.module.css'
 
 // The API's limit on a message's length; the text box stops there and a count shows near it.
@@ -25,9 +29,6 @@ const COUNT_FROM = 3500
 // Enter sends on a desktop (a fine pointer or a wide window, the breakpoint the shell uses);
 // on a phone Enter is a new line and the Send button sends.
 const sendsOnEnter = () => window.matchMedia('(pointer: fine), (min-width: 900px)').matches
-
-// The demo's scripted assistant answers within seconds, so its thread looks again sooner.
-const DEMO_POLL_MS = 1000
 
 // The discussion, the same screen in both builds.
 export default function Discussion() {
@@ -69,6 +70,9 @@ function Thread({ room }: { room: Room }) {
   const [finishing, setFinishing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<ErrorKey | null>(null)
+  // Burak asked the Lead for a draft in this conversation: what he is told, or the refusal.
+  const drafts = useDrafts()
+  const [ask, setAsk] = useState<{ number: number; line: string | null } | null>(null)
   const endRef = useRef<HTMLLIElement>(null)
 
   const messages = state?.messages ?? []
@@ -176,6 +180,22 @@ function Thread({ room }: { room: Room }) {
     }
   }
 
+  // Asking is Burak's alone; the draft then waits in his queue, not here.
+  const askLead = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await store.askLead(room.id, number)
+      setAsk({ number, line: null })
+    } catch (failure) {
+      setAsk({ number, line: draftError(failure) })
+    } finally {
+      setBusy(false)
+      // After a refusal the queue may differ from what Burak thinks: read it again.
+      drafts?.refresh()
+    }
+  }
+
   const finish = () =>
     run(
       () => store.finishConversation(room.id),
@@ -202,7 +222,8 @@ function Thread({ room }: { room: Room }) {
 
   if (gone || state?.gone) return <Navigate to="/" replace />
 
-  const waitingForReply = controls.canWrite && !isConsultant && lastMessage?.authorId === me?.id
+  const askShown = isConsultant && ask?.number === number ? ask : null
+  const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
 
   const participants = (
     <>
@@ -215,6 +236,8 @@ function Thread({ room }: { room: Room }) {
             tone={row.userId === me?.id ? 'mine' : row.role}
           />
         ))}
+        {/* The assistant is no member, so it is not in participantRows (the people who can sign in). */}
+        <ParticipantRow name={t.roles.assistant} role={t.discussion.assistantRole} tone="assistant" />
       </ul>
       {demo && <NoticeBox title={demo.discussion.simulatedTitle}>{demo.discussion.simulatedBody}</NoticeBox>}
     </>
@@ -268,6 +291,11 @@ function Thread({ room }: { room: Room }) {
               </div>
             )}
             {controls.canFinish && (
+              <Button size="sm" disabled={busy} onClick={() => void askLead()}>
+                {c.discussion.ask}
+              </Button>
+            )}
+            {controls.canFinish && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -282,6 +310,20 @@ function Thread({ room }: { room: Room }) {
               <Button variant="primary" size="sm" icon="add" disabled={busy} onClick={() => void start()}>
                 {fill(t.discussion.start, { number: String(nextNumber) })}
               </Button>
+            )}
+          </div>
+        )}
+
+        {askShown && (
+          <div className={styles.alert} role="status">
+            {askShown.line ? (
+              <NoticeBox tone="amber">{askShown.line}</NoticeBox>
+            ) : (
+              <p className={styles.asked}>
+                {c.discussion.asked.split('{queue}')[0]}
+                <Link to={roomPath(room.id, 'queue')}>{c.nav.queue}</Link>
+                {c.discussion.asked.split('{queue}')[1]}
+              </p>
             )}
           </div>
         )}
@@ -353,7 +395,7 @@ function Thread({ room }: { room: Room }) {
               />
             )
           })}
-          {waitingForReply && <li className={styles.replyNote}>{t.discussion.replyWillFollow}</li>}
+          {waitingForReply && <li className={styles.replyNote}>{t.discussion.replyMayFollow}</li>}
           <li ref={endRef} aria-hidden="true" />
         </ul>
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationSummary, Room } from './context'
-import { conversationToShow, hasDiscussion, roomPath, shownConversation } from './roomRules'
+import { conversationToShow, hasDiscussion, roomPath, shownConversation, showsAfterSend } from './roomRules'
 
 const conversation = (number: number, state: ConversationSummary['state']): ConversationSummary => ({
   number,
@@ -74,5 +74,23 @@ describe('the conversation the Discussion shows', () => {
   it('is nothing in a room with no conversation', () => {
     expect(conversationToShow([], null)).toBeUndefined()
     expect(conversationToShow([], '1')).toBeUndefined()
+  })
+})
+
+describe('the line shown after an owner sends', () => {
+  const owner = { id: 'u1', isConsultant: false }
+
+  it('shows only to the owner whose message is the last one, in a conversation they can write in', () => {
+    expect(showsAfterSend(owner, true, { authorId: 'u1' })).toBe(true)
+    // Someone else, or the assistant, wrote last: nothing is promised or implied.
+    expect(showsAfterSend(owner, true, { authorId: 'u2' })).toBe(false)
+    expect(showsAfterSend(owner, true, { authorId: 'assistant' })).toBe(false)
+    expect(showsAfterSend(owner, true, undefined)).toBe(false)
+    expect(showsAfterSend(owner, false, { authorId: 'u1' })).toBe(false)
+  })
+
+  it('never shows to Burak or to nobody', () => {
+    expect(showsAfterSend({ id: 'b', isConsultant: true }, true, { authorId: 'b' })).toBe(false)
+    expect(showsAfterSend(null, true, { authorId: 'u1' })).toBe(false)
   })
 })

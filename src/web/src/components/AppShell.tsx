@@ -56,7 +56,7 @@ function DemoNote() {
 interface ShellProps {
   // Without a room, the shell shows the person's project list.
   room?: Room
-  // Burak's waiting count for the room; demo only.
+  // How many drafts wait for Burak in this room.
   queueCount?: number
   children: ReactNode
 }
@@ -80,11 +80,11 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
     : [{ to: '/', icon: 'rooms', label: t.nav.projects, end: true }]
 
   // Burak's own items. People and the project list follow his language setting; the queue and
-  // private notes (English only) are the demo's until the API has them.
+  // private notes are English only, and the notes are the demo's until the API has them.
   const consultantItems: NavItem[] = room
     ? [
         { to: `${base}/people`, icon: 'people', label: t.nav.people, short: t.nav.people },
-        ...(__DEMO__ && hasDiscussion(room)
+        ...(hasDiscussion(room)
           ? [
               {
                 to: `${base}/queue`,
@@ -94,8 +94,10 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
                 count: queueCount,
                 countLabel: c.nav.waiting,
               },
-              { to: `${base}/notes`, icon: 'notes' as const, label: c.nav.notes, short: c.nav.notesShort },
             ]
+          : []),
+        ...(__DEMO__ && hasDiscussion(room)
+          ? [{ to: `${base}/notes`, icon: 'notes' as const, label: c.nav.notes, short: c.nav.notesShort }]
           : []),
         // Back to the list; on the list itself the sections already hold it.
         { to: '/', icon: 'rooms', label: t.nav.projects, short: t.nav.projects, end: true },

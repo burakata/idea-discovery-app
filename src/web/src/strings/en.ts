@@ -167,11 +167,13 @@ const en = {
     messageLabel: 'Message',
     placeholder: 'Write a message',
     send: 'Send',
-    replyWillFollow: 'Sent. A reply will come here, though it may take a while.',
+    replyMayFollow: 'Sent. Someone may reply here later.',
     translated: 'Translated',
     left: 'no longer in this project',
     // Shown as the writer's name when their account was deleted and their messages stayed.
     formerParticipant: 'Former participant',
+    // The AI assistant's line in the participants list.
+    assistantRole: 'Helps with questions',
     retrying: 'Connection lost. New messages will appear when it is back.',
     finishedNote: 'This conversation is finished. You can read it; to write, choose the current conversation above.',
     finishedWaiting: 'This conversation is finished. You can still read it. If there is more to talk about, your consultant will start a new one.',

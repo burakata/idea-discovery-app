@@ -7,19 +7,34 @@ import { AppShell, Page } from './components/AppShell'
 import { NoticeBox } from './components/Card'
 import { PublicPage } from './components/PublicPage'
 import type { Room } from './state/context'
+import { DEMO_POLL_MS } from './state/conversationFeed'
+import { canSeeQueue, waitingCount } from './state/draftRules'
+import { hasDiscussion } from './state/roomRules'
 import { RoomSyncContext, sameConversations } from './state/roomSync'
 import { useStore } from './state/store'
+import { DraftsContext, useDraftFeed } from './state/useDraftFeed'
 import { useT } from './strings'
 
+// `queueCount` is the demo's own count, which also holds its summary and job-flow proposals.
 export function RoomLayout({ queueCount }: { queueCount?: number }) {
   const { projectId = '' } = useParams()
   const { pathname } = useLocation()
-  const { loadRoom, me } = useStore()
+  const store = useStore()
+  const { loadRoom, me } = store
   const { t } = useT()
   const [room, setRoom] = useState<Room | null>(null)
   const [problem, setProblem] = useState<unknown>(null)
   const held = useRef<Room | null>(null)
   held.current = room
+
+  // Burak's drafts, read for his queue and its badge. Owners never ask for them.
+  const shown = room?.id === projectId ? room : null
+  const drafts = useDraftFeed(
+    projectId,
+    canSeeQueue(me) && shown !== null && hasDiscussion(shown),
+    store,
+    __DEMO__ ? DEMO_POLL_MS : undefined,
+  )
 
   // The discussion reports a changed conversation list; the room is loaded again from the store.
   // A failure here is left alone: the next load of the room says what is wrong.
@@ -81,9 +96,11 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   }
 
   return (
-    <AppShell room={room} queueCount={queueCount}>
+    <AppShell room={room} queueCount={queueCount ?? waitingCount(drafts?.drafts ?? [])}>
       <RoomSyncContext.Provider value={syncConversations}>
-        <Outlet context={room} />
+        <DraftsContext.Provider value={drafts}>
+          <Outlet context={room} />
+        </DraftsContext.Provider>
       </RoomSyncContext.Provider>
     </AppShell>
   )

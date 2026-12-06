@@ -3,9 +3,10 @@
 import { ApiError } from '../api/client'
 import { emptyContent } from '../api/room'
 import { findProject } from '../projects'
-import type { ConversationSummary, MessagePage, Room, RoomMessage } from './context'
+import { scriptLine } from '../demo/script'
+import type { ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
 import * as peopleRules from './demoPeople'
-import type { AppState, DemoConversation, Message, Room as DemoRoom } from './types'
+import type { AppState, DemoConversation, Message, MessageDraft, Room as DemoRoom } from './types'
 
 // A sample room's Conversation 1 starts on a fixed day, so the seed stays the same.
 export const SAMPLE_STARTED_AT = '2026-11-12T09:00:00.000Z'
@@ -194,4 +195,76 @@ export function startNext(
     },
     conversation: summaryOf(started),
   }
+}
+
+// The demo's drafts are the message drafts in its queue, all scripted and all ready. The API's
+// codes for a refused call are used, plus one of its own when the scripted lines have run out.
+const messageDrafts = (room: DemoRoom): MessageDraft[] =>
+  room.queue.filter((item): item is MessageDraft => item.kind === 'message')
+
+function toDraft(state: AppState, item: MessageDraft, active: DemoConversation): Draft {
+  const writer = state.people[item.replyTo]
+  const answered =
+    writer.role === 'owner' ? [...active.messages].reverse().find((message) => message.authorId === writer.id) : undefined
+  return {
+    id: item.id,
+    conversationNumber: active.number,
+    state: 'ready',
+    text: item.text,
+    language: item.lang,
+    trigger: writer.role === 'consultant' ? 'consultant' : 'owner_message',
+    answersMessageId: answered?.id ?? null,
+    stale: false,
+    failureReason: null,
+    translation: item.translation ?? null,
+    createdAt: answered?.at ?? active.startedAt,
+  }
+}
+
+// Burak's only, newest first, from the active conversation.
+export function draftsOf(state: AppState, projectId: string): Draft[] {
+  const room = consultantRoom(state, projectId)
+  const active = activeOf(room)
+  if (!active) return []
+  return messageDrafts(room)
+    .map((item) => toDraft(state, item, active))
+    .reverse()
+}
+
+// Whether asking for a draft in this conversation works now; throws the API's refusal when not.
+export function checkToAsk(state: AppState, projectId: string, number: number): void {
+  const room = consultantRoom(state, projectId)
+  if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
+  if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+  if (messageDrafts(room).length > 0) throw new ApiError(409, 'draft_open')
+  if (!scriptLine(room.scriptIndex)) throw new ApiError(409, 'demo_script_done')
+}
+
+// The draft Burak decides on. `missing` is the code for a draft that is no longer there.
+export function openDraft(
+  state: AppState,
+  projectId: string,
+  draftId: string,
+  missing: 'draft_not_ready' | 'draft_not_open' | 'draft_not_redraftable',
+): MessageDraft {
+  const room = consultantRoom(state, projectId)
+  const found = messageDrafts(room).find((item) => item.id === draftId)
+  if (!found) throw new ApiError(409, missing)
+  return found
+}
+
+// Approving posts into the active conversation only, and an edit is checked like a message.
+export function checkToApprove(state: AppState, projectId: string, draft: MessageDraft, text?: string): string | undefined {
+  if (!activeOf(consultantRoom(state, projectId))) throw new ApiError(409, 'conversation_not_active')
+  if (text === undefined) return undefined
+  const clean = text.trim()
+  if (!clean || clean.length > MAX_TEXT_LENGTH) throw new ApiError(400, 'invalid_request')
+  return clean === draft.text ? undefined : clean
+}
+
+// A new scripted draft in place of an old one needs a line left in the script.
+export function checkToRedraft(state: AppState, projectId: string): void {
+  const room = consultantRoom(state, projectId)
+  if (!activeOf(room)) throw new ApiError(409, 'conversation_not_active')
+  if (!scriptLine(room.scriptIndex)) throw new ApiError(409, 'demo_script_done')
 }
