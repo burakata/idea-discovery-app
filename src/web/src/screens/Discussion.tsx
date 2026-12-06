@@ -52,6 +52,7 @@ function Thread({ room }: { room: Room }) {
     params.get('c'),
     store,
     __DEMO__ ? DEMO_POLL_MS : undefined,
+    store.languageSaves,
   )
 
   const [draft, setDraft] = useState('')

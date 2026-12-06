@@ -180,6 +180,9 @@ export interface Store {
   // The language the app shows: the account's when signed in, the visitor's choice otherwise.
   language: Lang
   setLanguage: (lang: Lang) => void
+  // Counts the language changes the server has saved (API build only). The discussion reads
+  // its messages again when it changes, so translations match the new language.
+  languageSaves?: number
   // The projects the signed-in person belongs to; null until they have loaded.
   projects: ProjectCard[] | null
   // Set when the list could not be loaded, so the screen does not claim there are no projects.

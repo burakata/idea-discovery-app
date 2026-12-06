@@ -246,6 +246,12 @@ export function createConversationFeed(options: FeedOptions) {
     show(next: number) {
       if (next === number) return
       number = next
+      feed.reload()
+    },
+
+    // Forgets what is held and reads the shown conversation in full again: after the reader's
+    // language changed, so every message carries the translation for the new language.
+    reload() {
       epoch += 1
       confirmed = []
       pending = []
