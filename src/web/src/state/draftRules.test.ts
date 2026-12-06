@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Draft, DraftState } from './context'
-import { canSeeQueue, newestDraft, queueView, waitingCount } from './draftRules'
+import type { Draft, DraftState, Room } from './context'
+import { canReject, canSeeQueue, draftFeedEnabled, newestDraft, queueView, showsAsk, waitingCount } from './draftRules'
 
 const draft = (state: DraftState, change: Partial<Draft> = {}): Draft => ({
   id: `d-${state}`,
@@ -61,5 +61,41 @@ describe('what the queue shows for the newest draft', () => {
 
   it('shows a stale flag only on a ready draft', () => {
     expect(queueView(draft('failed', { stale: true }))).toBe('failed')
+  })
+})
+
+describe('the draft feed and the Ask button', () => {
+  const room = { conversations: [{ number: 1 }] } as Room
+  const empty = { conversations: [] } as unknown as Room
+  const burak = { isConsultant: true }
+  const owner = { isConsultant: false }
+
+  it('runs the feed for Burak in a room with a discussion, and for nobody else', () => {
+    expect(draftFeedEnabled(burak, room)).toBe(true)
+    expect(draftFeedEnabled(owner, room)).toBe(false)
+    expect(draftFeedEnabled(null, room)).toBe(false)
+    expect(draftFeedEnabled(burak, empty)).toBe(false)
+    expect(draftFeedEnabled(burak, null)).toBe(false)
+  })
+
+  it('shows Ask to Burak where he can finish the conversation, never to an owner', () => {
+    expect(showsAsk(burak, { canFinish: true })).toBe(true)
+    expect(showsAsk(burak, { canFinish: false })).toBe(false)
+    expect(showsAsk(owner, { canFinish: true })).toBe(false)
+    expect(showsAsk(null, { canFinish: true })).toBe(false)
+  })
+})
+
+describe('where Reject is offered', () => {
+  it('is on ready, stale and failed drafts, where the API accepts it', () => {
+    expect(canReject(queueView(draft('ready')))).toBe(true)
+    expect(canReject(queueView(draft('ready', { stale: true })))).toBe(true)
+    expect(canReject(queueView(draft('failed')))).toBe(true)
+  })
+
+  it('is not on a draft being written, without a reply, or already decided', () => {
+    expect(canReject(queueView(draft('drafting')))).toBe(false)
+    expect(canReject(queueView(draft('no_reply')))).toBe(false)
+    expect(canReject(queueView(undefined))).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useOutletContext } from 'react-router-dom'
+import { useOutletContext } from 'react-router-dom'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { Card, Empty, NoticeBox } from '../components/Card'
@@ -8,8 +8,8 @@ import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import { useDemoStore } from '../state/demoStore'
 import type { Draft, Room } from '../state/context'
-import { canSeeQueue, newestDraft, queueView, waitingCount } from '../state/draftRules'
-import { roomPath } from '../state/roomRules'
+import { canReject, newestDraft, queueView, waitingCount } from '../state/draftRules'
+import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useDrafts, type DraftsView } from '../state/useDraftFeed'
 import { useT } from '../strings'
@@ -19,18 +19,13 @@ import { draftError, refusedWith409 } from './draftErrors'
 import { DemoAutoSwitch, DemoProposals, DemoScriptNote } from './QueueDemo'
 import styles from './Queue.module.css'
 
-// The API's limit on a message's length; an edited draft is checked like a message.
-const MAX_LENGTH = 4000
-
-// Burak's queue: the AI assistant's newest draft, in both builds. Owners have no queue.
+// Burak's queue: the AI assistant's newest draft, in both builds. Owners have no queue: the
+// route sends them away before this screen, and they have no draft feed.
 export default function Queue() {
   const room = useOutletContext<Room>()
-  const { me } = useStore()
   const drafts = useDrafts()
   // The demo's own count also holds its summary and job-flow proposals.
   const demoCount = __DEMO__ ? useDemoStore().state.rooms[room.id]?.queue.length ?? 0 : 0
-
-  if (!canSeeQueue(me)) return <Navigate to={roomPath(room.id)} replace />
 
   const list = drafts?.drafts ?? []
   const newest = newestDraft(list)
@@ -45,29 +40,30 @@ export default function Queue() {
         count={{ value: __DEMO__ ? demoCount : waitingCount(list), label: c.nav.waiting }}
       />
 
-      {__DEMO__ && <DemoAutoSwitch roomId={room.id} />}
-
       {drafts?.retrying && (
         <div role="status">
           <NoticeBox tone="amber">{c.errors.network}</NoticeBox>
         </div>
       )}
 
-      {!drafts?.loaded ? (
-        <Empty>{c.queue.loading}</Empty>
-      ) : newest && queueView(newest) !== 'empty' ? (
-        // A new draft starts with a clean card: no edit or error left from the one before.
-        <DraftCard key={newest.id} room={room} draft={newest} drafts={drafts} />
-      ) : (
-        nothingElse && (
-          <Empty>
-            {c.queue.empty} {c.queue.emptyHint}
-          </Empty>
-        )
-      )}
+      <div className={styles.stack}>
+        {!drafts?.loaded ? (
+          <Empty>{c.queue.loading}</Empty>
+        ) : newest && queueView(newest) !== 'empty' ? (
+          // A new draft starts with a clean card: no edit or error left from the one before.
+          <DraftCard key={newest.id} room={room} draft={newest} drafts={drafts} />
+        ) : (
+          nothingElse && (
+            <Empty>
+              {c.queue.empty} {c.queue.emptyHint}
+            </Empty>
+          )
+        )}
 
-      {__DEMO__ && <DemoProposals roomId={room.id} />}
-      {__DEMO__ && <DemoScriptNote roomId={room.id} />}
+        {__DEMO__ && <DemoProposals roomId={room.id} />}
+        {__DEMO__ && <DemoAutoSwitch roomId={room.id} />}
+        {__DEMO__ && <DemoScriptNote roomId={room.id} />}
+      </div>
     </Page>
   )
 }
@@ -75,7 +71,11 @@ export default function Queue() {
 function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: DraftsView }) {
   const store = useStore()
   const { translationOf } = useT()
-  const [answered, setAnswered] = useState<{ name: string; text: string } | null>(null)
+  const [answered, setAnswered] = useState<{
+    name: string
+    text: string
+    translation: ReturnType<typeof translationOf>
+  } | null>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,7 +92,18 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
     store.readMessages(room.id, draft.conversationNumber).then(
       (page) => {
         const message = page.messages.find((entry) => entry.id === draft.answersMessageId)
-        if (current && message) setAnswered({ name: message.authorName || c.queue.formerParticipant, text: message.text })
+        if (current && message) {
+          setAnswered({
+            name: message.authorName || c.queue.formerParticipant,
+            text: message.text,
+            // Shown only when there is one, like beneath a message in the discussion.
+            translation: translationOf({
+              lang: message.language,
+              text: message.text,
+              translation: message.translation ?? undefined,
+            }),
+          })
+        }
       },
       () => {},
     )
@@ -157,7 +168,10 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
               <p className={styles.meta}>
                 {c.queue.replyTo} {answered.name}
               </p>
-              <p className={styles.current}>{answered.text}</p>
+              <blockquote className={styles.quote}>
+                <p>{answered.text}</p>
+                {answered.translation && <TranslationLine {...answered.translation} />}
+              </blockquote>
             </>
           ) : (
             draft.trigger === 'consultant' && <p className={styles.meta}>{c.queue.askedByYou}</p>
@@ -174,7 +188,7 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
                 onChange={(event) => setText(event.target.value)}
                 aria-label={c.queue.editLabel}
                 rows={4}
-                maxLength={MAX_LENGTH}
+                maxLength={MAX_MESSAGE_LENGTH}
                 autoFocus
               />
             </div>
@@ -206,9 +220,6 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
             </Button>
             <Button size="sm" icon="edit" disabled={off} onClick={startEdit}>
               {c.queue.edit}
-            </Button>
-            <Button variant="quiet" size="sm" icon="close" disabled={off} onClick={() => void reject()}>
-              {c.queue.reject}
             </Button>
           </>
         )}
@@ -246,6 +257,11 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
         {view === 'noReply' && (
           <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
             {c.queue.regenerate}
+          </Button>
+        )}
+        {canReject(view) && !editing && (
+          <Button variant="quiet" size="sm" icon="close" disabled={off} onClick={() => void reject()}>
+            {c.queue.reject}
           </Button>
         )}
       </div>

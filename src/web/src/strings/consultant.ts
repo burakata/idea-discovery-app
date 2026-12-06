@@ -42,7 +42,6 @@ export const consultant = {
   },
   // Burak's discussion view.
   discussion: {
-    ask: 'Ask the Lead',
     // {queue} is the link to the queue.
     asked: 'Asked. The draft will appear in {queue}.',
   },

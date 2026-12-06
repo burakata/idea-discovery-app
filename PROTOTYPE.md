@@ -43,7 +43,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   1. Press **Try the demo**, then open "Home-cooked meals" from the project
      list.
   2. Switch View as to Hasan, switch to TR, open the Discussion ("Sohbet")
-     and send a message. You see "Yanıt gelecek." and no reply.
+     and send a message. You see "Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize
+     gerek yok." and no reply.
   3. Switch back to Burak and open "Waiting for you". The draft reply is
      there. Approve it and it appears in the Discussion. The queue also starts
      with seeded items: a proposed summary change where two owners disagree,
@@ -138,8 +139,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   reactions stay attached to the new wording. (Open question 8.)
 - A statement or edit Burak types exists in one language only. (Open
   question 9.)
-- With approval on, an owner sees "A reply will follow." for as long as Burak
-  takes. Nothing tells them when it arrives.
+- With approval on, an owner sees "Sent. A reply may appear here later; there’s no need to
+  wait." for as long as Burak takes. Nothing tells them when it arrives.
 - Burak's own screens (queue, private notes) are always English and
   have no language switch. On the shared summary his controls stay English
   even when he reads the summary in Turkish.

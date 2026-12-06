@@ -1,9 +1,22 @@
+/* The draft and the demo's other cards, one gap between them all. */
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .auto {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-5);
+}
+
+/* The owner's message a draft answers: a plain quotation, unlike the draft's box. */
+.quote {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-3);
+  color: var(--color-muted-strong);
+  border-left: 3px solid var(--color-line-strong);
 }
 
 .auto p {

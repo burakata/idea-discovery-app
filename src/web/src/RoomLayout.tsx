@@ -8,8 +8,7 @@ import { NoticeBox } from './components/Card'
 import { PublicPage } from './components/PublicPage'
 import type { Room } from './state/context'
 import { DEMO_POLL_MS } from './state/conversationFeed'
-import { canSeeQueue, waitingCount } from './state/draftRules'
-import { hasDiscussion } from './state/roomRules'
+import { draftFeedEnabled, waitingCount } from './state/draftRules'
 import { RoomSyncContext, sameConversations } from './state/roomSync'
 import { useStore } from './state/store'
 import { DraftsContext, useDraftFeed } from './state/useDraftFeed'
@@ -31,7 +30,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   const shown = room?.id === projectId ? room : null
   const drafts = useDraftFeed(
     projectId,
-    canSeeQueue(me) && shown !== null && hasDiscussion(shown),
+    draftFeedEnabled(me, shown),
     store,
     __DEMO__ ? DEMO_POLL_MS : undefined,
   )

@@ -18,28 +18,28 @@
   line-height: 1.45;
 }
 
+/* The button is the full touch height; the track is drawn inside it. */
 .switch {
-  --inset: calc((var(--size-switch-height) - var(--size-switch-thumb)) / 2);
   position: relative;
   flex: none;
   width: var(--size-switch-width);
-  height: var(--size-switch-height);
+  height: var(--size-touch);
   padding: 0;
-  background: var(--color-line-strong);
+  background: transparent;
   border: 0;
+}
+
+.track {
+  --inset: calc((var(--size-switch-height) - var(--size-switch-thumb)) / 2);
+  position: absolute;
+  inset: calc((var(--size-touch) - var(--size-switch-height)) / 2) 0;
+  background: var(--color-line-strong);
   border-radius: var(--radius-pill);
   transition: background 0.15s;
 }
 
-.switch[aria-checked='true'] {
+.switch[aria-checked='true'] .track {
   background: var(--color-accent);
-}
-
-/* Extends the tappable area to the full touch height without changing the look. */
-.switch::after {
-  position: absolute;
-  inset: calc((var(--size-switch-height) - var(--size-touch)) / 2) 0;
-  content: '';
 }
 
 .thumb {

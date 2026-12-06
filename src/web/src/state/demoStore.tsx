@@ -235,8 +235,10 @@ export function reducer(state: AppState, action: Action): AppState {
           if (!roomRules.activeOf(room)) return room
           const next = roomRules.addToActive(room, message)
           const line = scriptLine(room.scriptIndex)
-          // With approval on, an owner's message produces a draft for Burak, not a reply.
-          if (viewer.role !== 'owner' || room.autoReply || !line) return next
+          // With approval on, an owner's message produces a draft for Burak, not a reply. As in
+          // the API, one draft waits at a time: while it does, another message makes no new one.
+          const waiting = room.queue.some((item) => item.kind === 'message')
+          if (viewer.role !== 'owner' || room.autoReply || !line || waiting) return next
           const draft: QueueItem = {
             id: `q${state.seq + 1}`,
             kind: 'message',

@@ -224,14 +224,14 @@ app stays down until you add them and run `docker compose up -d`. Set a monthly 
 limit in the Anthropic Console before the first update.
 
 **If anything in `deploy/` changed** since your last update (`update.sh`, `rollback.sh`,
-`lib.sh`, `docker-compose.yml` or `Caddyfile`), copy those files to the server first, from a
+`lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
 checkout of the same commit: the server keeps the copies from step 6 and never refreshes
-them itself. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
+them itself. The Caddyfile is built into the web image, so it never needs copying. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
 inside the existing one). The command names each file, so it works the same from
 PowerShell, and the server's `.env` is never touched:
 
 ```
-scp deploy/update.sh deploy/rollback.sh deploy/lib.sh deploy/docker-compose.yml deploy/Caddyfile deploy/.env.example burak@<server IPv4>:~/idea-discovery/
+scp deploy/update.sh deploy/rollback.sh deploy/lib.sh deploy/docker-compose.yml deploy/.env.example burak@<server IPv4>:~/idea-discovery/
 ssh burak@<server IPv4> 'chmod +x ~/idea-discovery/*.sh'
 ```
 

@@ -6,6 +6,7 @@ import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
 import type { ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
 import * as peopleRules from './demoPeople'
+import { MAX_MESSAGE_LENGTH } from './roomRules'
 import type { AppState, DemoConversation, Message, MessageDraft, Room as DemoRoom } from './types'
 
 // A sample room's Conversation 1 starts on a fixed day, so the seed stays the same.
@@ -128,8 +129,6 @@ export function readMessages(state: AppState, projectId: string, number: number,
   }
 }
 
-const MAX_TEXT_LENGTH = 4000
-
 // Refuses like the API does: an unknown conversation is 404, a bad text is 400 or 413, and a
 // conversation that is not (or no longer) the active one is 409. Returns the text to store.
 export function checkToPost(state: AppState, projectId: string, number: number, text: string): string {
@@ -137,7 +136,7 @@ export function checkToPost(state: AppState, projectId: string, number: number, 
   if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   const clean = text.trim()
   if (!clean) throw new ApiError(400, 'message_not_valid')
-  if (clean.length > MAX_TEXT_LENGTH) throw new ApiError(413, null)
+  if (clean.length > MAX_MESSAGE_LENGTH) throw new ApiError(413, null)
   if (activeOf(room)?.number !== number) throw new ApiError(409, 'no_active_conversation')
   return clean
 }
@@ -258,7 +257,7 @@ export function checkToApprove(state: AppState, projectId: string, draft: Messag
   if (!activeOf(consultantRoom(state, projectId))) throw new ApiError(409, 'conversation_not_active')
   if (text === undefined) return undefined
   const clean = text.trim()
-  if (!clean || clean.length > MAX_TEXT_LENGTH) throw new ApiError(400, 'invalid_request')
+  if (!clean || clean.length > MAX_MESSAGE_LENGTH) throw new ApiError(400, 'invalid_request')
   return clean === draft.text ? undefined : clean
 }
 

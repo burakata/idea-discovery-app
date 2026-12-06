@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
+import { ActionMenu } from '../components/ActionMenu'
 import { ParticipantRow, type AvatarTone } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { Empty, NoticeBox } from '../components/Card'
@@ -10,7 +11,17 @@ import { Icon } from '../components/Icon'
 import { MessageBubble } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import type { ConversationSummary, Room } from '../state/context'
-import { conversationControls, hasDiscussion, participantRows, roomPath, shownConversation, showsAfterSend } from '../state/roomRules'
+import { showsAsk } from '../state/draftRules'
+import {
+  conversationControls,
+  hasDiscussion,
+  MAX_MESSAGE_LENGTH,
+  participantCount,
+  participantRows,
+  roomPath,
+  shownConversation,
+  showsAfterSend,
+} from '../state/roomRules'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
@@ -22,9 +33,10 @@ import { useDemoT } from '../strings/demo'
 import { draftError } from './draftErrors'
 import styles from './Discussion.module.css'
 
-// The API's limit on a message's length; the text box stops there and a count shows near it.
-const MAX_LENGTH = 4000
+// The text box stops at the API's limit and a count shows near it.
 const COUNT_FROM = 3500
+// How long the answer to "Ask the AI assistant" stays on screen.
+const ASK_NOTE_MS = 8000
 
 // Enter sends on a desktop (a fine pointer or a wide window, the breakpoint the shell uses);
 // on a phone Enter is a new line and the Send button sends.
@@ -72,7 +84,8 @@ function Thread({ room }: { room: Room }) {
   const [actionError, setActionError] = useState<ErrorKey | null>(null)
   // Burak asked the Lead for a draft in this conversation: what he is told, or the refusal.
   const drafts = useDrafts()
-  const [ask, setAsk] = useState<{ number: number; line: string | null } | null>(null)
+  // `queued` is a refusal because a draft already waits, so the line links to it.
+  const [ask, setAsk] = useState<{ number: number; line: string | null; queued: boolean } | null>(null)
   const endRef = useRef<HTMLLIElement>(null)
 
   const messages = state?.messages ?? []
@@ -111,6 +124,13 @@ function Thread({ room }: { room: Room }) {
     if (other) setAnnouncement(fill(t.discussion.newMessage, { name: other.authorRole === 'assistant' ? t.roles.assistant : other.authorName || t.discussion.formerParticipant }))
   }, [loaded, messages, me?.id, t])
 
+  // The answer to asking is a short-lived note over the thread, not a row that stays.
+  useEffect(() => {
+    if (!ask) return
+    const timer = setTimeout(() => setAsk(null), ASK_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [ask])
+
   const numberText = (value: number) => fill(t.room.conversation, { number: String(value) })
 
   const entryLabel = (conversation: ConversationSummary) =>
@@ -133,7 +153,7 @@ function Thread({ room }: { room: Room }) {
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     const text = draft.trim()
-    if (!text || sending || !feed || draft.length > MAX_LENGTH) return
+    if (!text || sending || !feed || draft.length > MAX_MESSAGE_LENGTH) return
     setSending(true)
     setSendError(null)
     try {
@@ -186,9 +206,13 @@ function Thread({ room }: { room: Room }) {
     setBusy(true)
     try {
       await store.askLead(room.id, number)
-      setAsk({ number, line: null })
+      setAsk({ number, line: null, queued: false })
     } catch (failure) {
-      setAsk({ number, line: draftError(failure) })
+      setAsk({
+        number,
+        line: draftError(failure),
+        queued: failure instanceof ApiError && failure.consultantKey === 'draftOpen',
+      })
     } finally {
       setBusy(false)
       // After a refusal the queue may differ from what Burak thinks: read it again.
@@ -214,7 +238,7 @@ function Thread({ room }: { room: Room }) {
   const hasDraft = draft.trim() !== ''
   // Only where the text was typed: in another conversation it waits for the writer's return.
   const stranded = hasDraft && draftFrom === number && (!controls.canWrite || refused === number)
-  const tooLong = draft.length > MAX_LENGTH
+  const tooLong = draft.length > MAX_MESSAGE_LENGTH
   const carried = hasDraft && !stranded && draftFrom !== null && draftFrom !== number
   const newer = shownConversation(conversations)
   const newerNumber = newer && newer.state === 'active' && newer.number !== number ? newer.number : null
@@ -266,7 +290,7 @@ function Thread({ room }: { room: Room }) {
           >
             <Icon name="people" />
             <span>{t.discussion.participants}</span>
-            <span className={styles.peopleCount}>{participantRows(room).length}</span>
+            <span className={styles.peopleCount}>{participantCount(room)}</span>
           </button>
         </header>
 
@@ -291,39 +315,47 @@ function Thread({ room }: { room: Room }) {
               </div>
             )}
             {controls.canFinish && (
-              <Button size="sm" disabled={busy} onClick={() => void askLead()}>
-                {c.discussion.ask}
-              </Button>
-            )}
-            {controls.canFinish && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setActionError(null)
-                  setFinishing(true)
-                }}
-              >
-                {t.discussion.finish}
-              </Button>
+              <ActionMenu
+                label={t.discussion.more}
+                items={[
+                  ...(showsAsk(me, controls)
+                    ? [{ label: t.discussion.ask, disabled: busy, onSelect: () => void askLead() }]
+                    : []),
+                  {
+                    label: t.discussion.finish,
+                    onSelect: () => {
+                      setActionError(null)
+                      setFinishing(true)
+                    },
+                  },
+                ]}
+              />
             )}
             {controls.canStart && (
               <Button variant="primary" size="sm" icon="add" disabled={busy} onClick={() => void start()}>
                 {fill(t.discussion.start, { number: String(nextNumber) })}
               </Button>
             )}
-          </div>
-        )}
-
-        {askShown && (
-          <div className={styles.alert} role="status">
-            {askShown.line ? (
-              <NoticeBox tone="amber">{askShown.line}</NoticeBox>
-            ) : (
-              <p className={styles.asked}>
-                {c.discussion.asked.split('{queue}')[0]}
-                <Link to={roomPath(room.id, 'queue')}>{c.nav.queue}</Link>
-                {c.discussion.asked.split('{queue}')[1]}
-              </p>
+            {askShown && (
+              <div className={styles.toast} role="status">
+                {askShown.line ? (
+                  <p>
+                    {askShown.line}
+                    {askShown.queued && (
+                      <>
+                        {' '}
+                        <Link to={roomPath(room.id, 'queue')}>{c.nav.queue}</Link>
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <p>
+                    {c.discussion.asked.split('{queue}')[0]}
+                    <Link to={roomPath(room.id, 'queue')}>{c.nav.queue}</Link>
+                    {c.discussion.asked.split('{queue}')[1]}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -431,7 +463,7 @@ function Thread({ room }: { room: Room }) {
               </div>
             )}
             {draft.length >= COUNT_FROM && (
-              <p className={styles.count}>{fill(t.discussion.charCount, { count: String(draft.length), max: String(MAX_LENGTH) })}</p>
+              <p className={styles.count}>{fill(t.discussion.charCount, { count: String(draft.length), max: String(MAX_MESSAGE_LENGTH) })}</p>
             )}
           </form>
         ) : (

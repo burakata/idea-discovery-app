@@ -90,11 +90,22 @@ describe('the demo discussion: writing', () => {
 
   it('has the scripted assistant answer an owner with a draft for Burak, not a message', async () => {
     const demo = demoAs('elif')
+    // The seed's draft is dealt with first, so nothing is waiting.
+    demo.latest.current = reducer(demo.latest.current, { type: 'reject', roomId: home.id, itemId: 'seed-q1' })
     const queued = demo.latest.current.rooms[home.id].queue.length
     const messages = (await heldBy(demo, 1)).length
     await demo.room.postMessage(home.id, 1, 'Hello')
     expect(demo.latest.current.rooms[home.id].queue.length).toBe(queued + 1)
     expect(await heldBy(demo, 1)).toHaveLength(messages + 1)
+  })
+
+  it('keeps one draft waiting, as the API does: another owner message makes no second one', async () => {
+    const demo = demoAs('elif')
+    const queued = demo.latest.current.rooms[home.id].queue.length
+    expect(demo.latest.current.rooms[home.id].queue.some((item) => item.kind === 'message')).toBe(true)
+    await demo.room.postMessage(home.id, 1, 'Hello')
+    await demo.room.postMessage(home.id, 1, 'And again')
+    expect(demo.latest.current.rooms[home.id].queue.length).toBe(queued)
   })
 })
 

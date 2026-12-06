@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationSummary, Room } from './context'
-import { conversationToShow, hasDiscussion, roomPath, shownConversation, showsAfterSend } from './roomRules'
+import { conversationToShow, hasDiscussion, participantCount, participantRows, roomPath, shownConversation, showsAfterSend } from './roomRules'
 
 const conversation = (number: number, state: ConversationSummary['state']): ConversationSummary => ({
   number,
@@ -92,5 +92,15 @@ describe('the line shown after an owner sends', () => {
   it('never shows to Burak or to nobody', () => {
     expect(showsAfterSend({ id: 'b', isConsultant: true }, true, { authorId: 'b' })).toBe(false)
     expect(showsAfterSend(null, true, { authorId: 'u1' })).toBe(false)
+  })
+})
+
+describe('the number on the participants button', () => {
+  const member = (userId: string, role: 'consultant' | 'owner') => ({ userId, displayName: userId, role })
+  const room = { members: [member('b', 'consultant'), member('e', 'owner'), member('t', 'owner')] } as unknown as Room
+
+  it('counts the people and the AI assistant, as many rows as the list shows', () => {
+    expect(participantRows(room)).toHaveLength(3)
+    expect(participantCount(room)).toBe(4)
   })
 })
