@@ -13,6 +13,8 @@ export function useConversationFeed(
   requested: string | null,
   source: FeedSource,
   intervalMs?: number,
+  // Changes when the server has saved a new reader language: the messages are then read again.
+  languageSaves?: number,
 ) {
   const [feed, setFeed] = useState<ConversationFeed | null>(null)
   const state = useSyncExternalStore(
@@ -48,6 +50,13 @@ export function useConversationFeed(
   useEffect(() => {
     feed?.show(number)
   }, [feed, number])
+
+  const savesSeen = useRef(languageSaves)
+  useEffect(() => {
+    if (savesSeen.current === languageSaves) return
+    savesSeen.current = languageSaves
+    feed?.reload()
+  }, [feed, languageSaves])
 
   return { feed, state, conversations, number }
 }

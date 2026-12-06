@@ -204,13 +204,24 @@ public class LeadDraft
     public Guid? PublishedMessageId { get; set; }
 }
 
+// How one attempt to translate a message into one language ended. A row exists only
+// after an attempt: Done has the text, SameLanguage means the message is already
+// written in that language, Failed has a short reason and is tried again later.
+public enum TranslationState { Done, SameLanguage, Failed }
+
 public class MessageTranslation
 {
     public Guid Id { get; set; }
     public Guid MessageId { get; set; }
     public string Language { get; set; } = Languages.Default;
-    public string Text { get; set; } = "";
+    public TranslationState State { get; set; } = TranslationState.Done;
+    // Only a Done translation has text.
+    public string? Text { get; set; }
+    public int Attempts { get; set; }
+    // A short code (timeout, refusal, invalid_output, ...), never provider text.
+    public string? FailureReason { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }
 
 public class AuditEvent

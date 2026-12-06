@@ -4,6 +4,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
 using IdeaDiscovery.Api.Lead;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
 
@@ -37,7 +38,7 @@ public static partial class ConversationEndpoints
         // The number is parsed after the access check, so an unknown project is
         // 404 whatever the number says.
         app.MapGet("/projects/{projectId:guid}/conversations/{number}/messages", async (
-            Guid projectId, string number, string? after, HttpContext http, AppDbContext db) =>
+            Guid projectId, string number, string? after, HttpContext http, AppDbContext db, TimeProvider clock) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
@@ -47,15 +48,26 @@ public static partial class ConversationEndpoints
             if (conversation is null) return Results.NotFound();
 
             var afterSequence = 0;
-            if (after is not null && !TryParseCursor(after, conversation.Number, out afterSequence))
+            DateTimeOffset? afterTime = null;
+            if (after is not null && !TryParseCursor(after, conversation.Number, out afterSequence, out afterTime))
                 return Results.BadRequest(new { error = "invalid_cursor" });
 
-            var messages = await ReadMessages(db, project.Id, conversation.Id, afterSequence, null);
+            // Taken before the reads, so a translation stored while they run is still seen next time.
+            var readAt = clock.GetUtcNow();
+            var reader = await ReaderLanguage(db, http.User);
+            var messages = await ReadMessages(db, project.Id, conversation.Id, afterSequence, null, reader);
+            // Translations arrive after their message was read: the messages the reader already has
+            // that gained a translation (or a corrected language) since a moment before the last read.
+            var updated = afterTime is { } since
+                ? await ReadMessages(db, project.Id, conversation.Id, 0, null, reader,
+                    upToSequence: afterSequence, changedSince: since.UtcDateTime.AddSeconds(-UpdatedWindowSeconds))
+                : [];
             var last = messages.Count == 0 ? afterSequence : messages[^1].Sequence;
             return Results.Ok(new
             {
                 messages = messages.Select(m => m.Body),
-                cursor = Cursor(conversation.Number, last),
+                updated = updated.Select(m => m.Body),
+                cursor = Cursor(conversation.Number, last, readAt),
             });
         });
 
@@ -64,7 +76,7 @@ public static partial class ConversationEndpoints
         // one while the writer was typing.
         app.MapPost("/projects/{projectId:guid}/conversations/{number}/messages", async (
             Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock,
-            LeadDraftCreator lead) =>
+            LeadDraftCreator lead, TranslationQueue translations) =>
         {
             // Refused before the body is read. The request-size metadata below
             // enforces it for bodies with no declared length.
@@ -105,7 +117,8 @@ public static partial class ConversationEndpoints
                 return stillMember ? Results.Conflict(new { error = "no_active_conversation" }) : Results.NotFound();
             }
 
-            var message = (await ReadMessages(db, project.Id, null, 0, id)).Single();
+            var message = (await ReadMessages(db, project.Id, null, 0, id, language)).Single();
+            translations.Wake();
             // The message is stored and answered whatever happens next: the Lead's draft is a
             // separate step that never throws.
             if (!isConsultant) await lead.AfterOwnerMessageAsync(db, project.Id, n, id);
@@ -188,11 +201,23 @@ public static partial class ConversationEndpoints
 
     internal sealed record Row(int Sequence, object Body);
 
+    // The signed-in person's language, which picks the translation they are shown.
+    internal static async Task<string> ReaderLanguage(AppDbContext db, System.Security.Claims.ClaimsPrincipal user)
+    {
+        var id = SessionValidation.UserId(user)!.Value;
+        return Languages.Resolve(await db.Users.AsNoTracking().Where(u => u.Id == id)
+            .Select(u => u.UiLanguage).SingleOrDefaultAsync());
+    }
+
     // Messages oldest first, by sequence. Either a whole conversation after a
     // sequence, or one message by id; both are scoped to the project. The
     // author's role is read from their membership in this project now.
+    // `translation` is the stored translation into the reader's language, only when the
+    // message is not already in it. With `changedSince`, only messages (up to a sequence)
+    // that have a translation row written since then.
     internal static async Task<List<Row>> ReadMessages(
-        AppDbContext db, Guid projectId, Guid? conversationId, int after, Guid? messageId)
+        AppDbContext db, Guid projectId, Guid? conversationId, int after, Guid? messageId, string readerLanguage,
+        int? upToSequence = null, DateTime? changedSince = null)
     {
         var rows = await (
             from m in db.Messages.AsNoTracking()
@@ -201,16 +226,22 @@ public static partial class ConversationEndpoints
             from author in authors.DefaultIfEmpty()
             join pm in db.ProjectMembers.Where(x => x.ProjectId == projectId) on m.AuthorId equals (Guid?)pm.UserId into members
             from member in members.DefaultIfEmpty()
+            join t in db.MessageTranslations.Where(x => x.Language == readerLanguage && x.State == TranslationState.Done)
+                on m.Id equals t.MessageId into translations
+            from translation in translations.DefaultIfEmpty()
             where c.ProjectId == projectId
                 && (conversationId == null || m.ConversationId == conversationId)
                 && (messageId == null || m.Id == messageId)
                 && m.Sequence > after
+                && (upToSequence == null || m.Sequence <= upToSequence)
+                && (changedSince == null || db.MessageTranslations.Any(x => x.MessageId == m.Id && x.UpdatedAt >= changedSince))
             orderby m.Sequence
             select new
             {
                 m.Id, m.AuthorKind, m.AuthorId, DisplayName = author == null ? null : author.DisplayName,
                 Role = member == null ? (MemberRole?)null : member.Role,
                 m.Text, m.Language, m.CreatedAt, m.Sequence,
+                Translation = translation == null ? null : translation.Text,
             }).ToListAsync();
 
         // The assistant has no author: no id, name or role, and it never "left".
@@ -224,36 +255,47 @@ public static partial class ConversationEndpoints
             authorLeft = r.AuthorKind == MessageAuthorKind.Person && r.Role is null,
             text = r.Text,
             language = r.Language,
-            // Empty until translations arrive (M2).
-            translation = (object?)null,
+            // Null until the translation arrives, and when the message is already in the reader's language.
+            translation = r.Language == readerLanguage ? null : r.Translation,
             createdAt = r.CreatedAt,
         })).ToList();
     }
 
-    // The cursor is opaque to clients: the conversation's number and the last
-    // sequence seen. Sequences are dense and unique per conversation, so the
-    // order is exact even for messages stored in the same instant. A cursor
+    // The cursor is opaque to clients: the conversation's number, the last
+    // sequence seen and the server time of the read (milliseconds since 1970). Sequences
+    // are dense and unique per conversation, so the order is exact even for messages
+    // stored in the same instant. The time says from when to look for translations that
+    // arrived after their message; an older cursor without it is still accepted. A cursor
     // from another conversation is refused rather than skipping messages here.
-    private static string Cursor(int number, int sequence) => $"{number}-{sequence}";
+    private static string Cursor(int number, int sequence, DateTimeOffset readAt) =>
+        $"{number}-{sequence}-{readAt.ToUnixTimeMilliseconds()}";
 
-    private static bool TryParseCursor(string cursor, int number, out int sequence)
+    // How far before the last read translations are looked for again: a duplicate is
+    // harmless, a missed translation is not.
+    private const int UpdatedWindowSeconds = 30;
+
+    private static bool TryParseCursor(string cursor, int number, out int sequence, out DateTimeOffset? time)
     {
         sequence = 0;
+        time = null;
         var match = CursorPattern().Match(cursor);
-        return match.Success
-            && int.Parse(match.Groups[1].Value) == number
-            && int.TryParse(match.Groups[2].Value, out sequence);
+        if (!match.Success
+            || int.Parse(match.Groups[1].Value) != number
+            || !int.TryParse(match.Groups[2].Value, out sequence)) return false;
+        if (match.Groups[3].Success)
+            time = DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(match.Groups[3].Value));
+        return true;
     }
 
-    [GeneratedRegex(@"^([0-9]{1,9})-([0-9]{1,9})$")]
+    [GeneratedRegex(@"^([0-9]{1,9})-([0-9]{1,9})(?:-([0-9]{1,13}))?$")]
     private static partial Regex CursorPattern();
 
-    // The trimmed text when it is 1 to 4000 characters with no control
+    // The trimmed text when it is 1 to 4000 characters (or `maxLength`) with no control
     // characters other than line breaks and tabs, otherwise null.
-    internal static string? Clean(string? raw)
+    internal static string? Clean(string? raw, int maxLength = MaxTextLength)
     {
         var text = raw?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > MaxTextLength) return null;
+        if (string.IsNullOrEmpty(text) || text.Length > maxLength) return null;
         return text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')) ? null : text;
     }
 

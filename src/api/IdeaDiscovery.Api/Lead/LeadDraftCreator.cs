@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using IdeaDiscovery.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
@@ -16,22 +15,15 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
 {
     public const string CapReached = "cap_reached";
 
-    private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
-        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly WakeSignal _signal = new();
 
     public bool Enabled => ai.Provider != AiProvider.None;
 
     // Call after the draft row is committed.
-    public void Wake() => _wake.Writer.TryWrite(true);
+    public void Wake() => _signal.Wake();
 
     // Waits for a wake-up or the poll interval (real time, whatever the app's clock says).
-    public async Task WaitAsync(TimeSpan poll, CancellationToken stop)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        timeout.CancelAfter(poll);
-        try { await _wake.Reader.ReadAsync(timeout.Token); }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { }
-    }
+    public Task WaitAsync(TimeSpan poll, CancellationToken stop) => _signal.WaitAsync(poll, stop);
 
     // After an owner's message was stored and answered. Never throws and never
     // changes that answer: if this fails, the message stands and Burak can ask the Lead.

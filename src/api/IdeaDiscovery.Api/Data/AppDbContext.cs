@@ -158,6 +158,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<MessageTranslation>(e =>
         {
             e.HasIndex(x => new { x.MessageId, x.Language }).IsUnique();
+            e.HasIndex(x => x.UpdatedAt);
+            e.Property(x => x.State).HasConversion<string>();
             e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
 

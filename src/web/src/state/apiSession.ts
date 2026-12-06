@@ -28,6 +28,8 @@ export interface SessionState {
   status: SessionStatus
   me: Me | null
   guestLanguage: Lang
+  // How many language changes the server has saved since the page opened.
+  languageSaves: number
   projects: ProjectCard[] | null
   projectsError: ErrorKey | null
   notice: NoticeKey | null
@@ -81,6 +83,7 @@ export function createApiSession(options: SessionOptions = {}) {
     status: 'checking',
     me: null,
     guestLanguage: saved ?? browserLang(options.browserLanguages ?? []),
+    languageSaves: 0,
     projects: null,
     projectsError: null,
     notice: null,
@@ -191,7 +194,11 @@ export function createApiSession(options: SessionOptions = {}) {
       if (!me) return
       // Saved to the account; the screen changes at once.
       set({ me: { ...me, uiLanguage: lang } })
-      api.put('/me/language', { language: lang }).catch(() => {})
+      // Only once the server has it do reads use the new language, so only then is this announced.
+      api
+        .put('/me/language', { language: lang })
+        .then(() => set({ languageSaves: state.languageSaves + 1 }))
+        .catch(() => {})
     },
 
     // The answer is the same whatever happened, so nothing is passed on.

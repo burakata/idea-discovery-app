@@ -2,6 +2,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
@@ -69,7 +70,8 @@ public static class LeadEndpoints
         });
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/approve", async (
-            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+            Guid projectId, Guid draftId, HttpContext http, AppDbContext db, TimeProvider clock,
+            TranslationQueue translations) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
@@ -139,7 +141,9 @@ public static class LeadEndpoints
 
             var number = await db.Conversations.AsNoTracking().Where(c => c.Id == draft.ConversationId)
                 .Select(c => c.Number).SingleAsync();
-            var message = (await ConversationEndpoints.ReadMessages(db, project.Id, null, 0, messageId)).Single();
+            translations.Wake();
+            var message = (await ConversationEndpoints.ReadMessages(
+                db, project.Id, null, 0, messageId, await ConversationEndpoints.ReaderLanguage(db, http.User))).Single();
             return Results.Created($"/projects/{project.Id}/conversations/{number}/messages/{messageId}", message.Body);
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 

@@ -27,6 +27,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     me: state.me,
     language: state.me ? state.me.uiLanguage : state.guestLanguage,
     setLanguage: session.setLanguage,
+    languageSaves: state.languageSaves,
     projects: state.projects,
     projectsError: state.projectsError,
     notice: state.notice,
