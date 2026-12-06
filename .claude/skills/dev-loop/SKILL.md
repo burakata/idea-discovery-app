@@ -91,13 +91,14 @@ needed. Propose one only if this proves not to be enough.
 
 ## 4. Review
 
-Run these in parallel, as the change requires:
+Run in parallel only the reviewers the change needs. Skip a reviewer whose
+area the change does not touch:
 
 | Reviewer | When |
 |---|---|
 | code-reviewer subagent | Every change. Give it the brief and the range `main...HEAD` |
 | security-reviewer subagent | Changes to `src/api`, sign-in, membership or roles, AI calls, configuration or secrets. Give it the brief and the range `main...HEAD` |
-| owner-tester subagent | Changes to `prompts/`, the idea page content, seeded demo data or the chat flow |
+| owner-tester subagent | Changes to `prompts/`, owner-facing text, the idea page content, seeded demo data or the chat flow |
 | design-review skill | Changes to layout or styling: 390px and 1280px, English and Turkish, with screenshots |
 | scope-guard subagent | Again, if the change grew beyond the approved plan |
 
@@ -106,18 +107,28 @@ Sort the findings:
 - **worth considering;**
 - **noise:** drop it.
 
-## 5. Show before fixing
+## 5. Decide without waiting
 
-- Show Burak the findings before fixing anything: the design-review report
-  with its screenshots, the code review, the owner-tester report.
-- The exception is when Burak asked for fixes up front.
-- Save reports he should keep under docs/design-review/.
+Burak, 2026-12-06: "we need to speed up". Each pull request had taken three
+review rounds, and waited on him after every round, though he always
+answered "fix all". So:
+- **Fix without asking.** The lead fixes the must-fix and the worth-considering
+  findings it agrees with, without stopping for Burak. It lists what it fixed
+  and what it dropped, with a reason, in the pull request description.
+- **Ask only real product or scope decisions.** What owners see the AI do, a
+  new rule, a change to the PRD. Ask one at a time, with a recommendation.
+- Save reports Burak should keep under docs/design-review/, and link them in
+  the pull request.
 
 ## 6. Fix
 
-- Send the fixes Burak chooses to the implementer.
-- Commit each round of fixes as a new commit on the task branch.
-- Run again the reviews those fixes touch.
+- Send the fixes to the implementer, and commit them as a new commit on the
+  task branch.
+- **One confirmation pass, then stop.** Run again only the reviewers whose area
+  the fixes touched, and ask them to check the fixes, not to re-review the
+  whole change. After that pass only must-fix findings block the pull
+  request. Any new polish goes into a "Follow-ups" list in the pull request
+  description, for a later change. Never start a third round for wording.
 
 ## 7. Verify
 
