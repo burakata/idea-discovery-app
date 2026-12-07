@@ -132,7 +132,9 @@ public static class LeadEndpoints
                 edited = ConversationEndpoints.Clean(body.Text);
                 if (edited is null) return Invalid();
             }
-            else if (body is null && http.Request.ContentLength > 0 && http.Request.HasJsonContentType()) return Invalid();
+            // A body that is there but cannot be read (bad JSON, another content type, chunked or not) never
+            // falls back to the unedited draft.
+            else if (body is null && HasBody(http.Request)) return Invalid();
 
             // A finished conversation takes nothing more, whatever the draft says; neither does an Off one.
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
@@ -309,6 +311,11 @@ public static class LeadEndpoints
         catch (System.Text.Json.JsonException) { return null; }
         catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
     }
+
+    private static bool HasBody(HttpRequest request) =>
+        request.ContentLength > 0
+        || request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.TransferEncoding)
+        || request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true;
 
     private static IResult Conflict(string error) => Results.Conflict(new { error });
 

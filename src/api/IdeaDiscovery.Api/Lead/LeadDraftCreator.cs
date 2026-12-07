@@ -120,7 +120,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
 
     // The language of the owner message it answers; when Burak asks, of the latest
     // owner message (the default language if there is none).
-    private static async Task<string> LanguageFor(AppDbContext db, Guid projectId, Guid conversationId, Guid? answersMessageId)
+    internal static async Task<string> LanguageFor(AppDbContext db, Guid projectId, Guid conversationId, Guid? answersMessageId)
     {
         string? language;
         if (answersMessageId is { } id)

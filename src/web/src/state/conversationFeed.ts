@@ -9,7 +9,9 @@
 // - A translation arrives after its message was read: the page's `updated` messages replace
 //   the ones held with the same id, in place. One that is not held is never added.
 // - A finished conversation cannot change, so its messages are not polled again (the list
-//   still is, so a newly started conversation shows up).
+//   still is, so a newly started conversation shows up), except that while a held message still
+//   awaits its translation for this reader it is read again at a slow rhythm, a bounded number
+//   of times when nothing new comes.
 // - A failed round sets `retrying`; the next round tries again and a success clears it.
 // - A 401 already signs the person out (the api client), so the feed only stops. A 404 means
 //   the project or conversation is gone: the feed stops and sets `gone`, and the screen sends
@@ -20,6 +22,12 @@ import type { ConversationSummary, MessagePage, RoomMessage } from './context'
 export const POLL_INTERVAL_MS = 5000
 // The demo's scripted assistant answers within seconds, so its screens look again sooner.
 export const DEMO_POLL_MS = 1000
+// A finished conversation waiting on a translation is read once every this many rounds (6 x the
+// interval): translations take a few seconds to a minute, so a slow look is enough.
+export const TRANSLATION_READ_EVERY = 6
+// ...and given up after this many such reads that bring nothing new: a translation can fail for
+// good (the worker has an attempt limit), and the feed must not read for ever. 10 x 30 s = 5 min.
+export const MAX_IDLE_TRANSLATION_READS = 10
 
 export interface FeedSource {
   listConversations: (projectId: string) => Promise<ConversationSummary[]>
@@ -54,6 +62,9 @@ export interface FeedOptions {
   number: number
   conversations: ConversationSummary[]
   source: FeedSource
+  // The reader's language now. A message in another language with no translation yet awaits one.
+  // Without it, a finished conversation is never read again.
+  language?: () => string
   intervalMs?: number
   timers?: FeedTimers
   visibility?: FeedVisibility
@@ -118,6 +129,9 @@ export function createConversationFeed(options: FeedOptions) {
   let gone = false
   // The shown conversation is finished and the last read after that has succeeded.
   let settled = false
+  // Rounds since the last slow read, and slow reads in a row that brought nothing new.
+  let roundsQuiet = 0
+  let idleReads = 0
 
   let state: FeedState = snapshot()
   const listeners = new Set<() => void>()
@@ -136,6 +150,20 @@ export function createConversationFeed(options: FeedOptions) {
   function publish() {
     state = snapshot()
     listeners.forEach((listener) => listener())
+  }
+
+  const awaitsTranslation = () => {
+    const language = options.language?.()
+    return language !== undefined && confirmed.some((entry) => entry.language !== language && entry.translation === null)
+  }
+
+  // Settled: a read only while a translation is awaited, on every TRANSLATION_READ_EVERY-th round.
+  function slowReadDue() {
+    if (!awaitsTranslation() || idleReads >= MAX_IDLE_TRANSLATION_READS) return false
+    roundsQuiet += 1
+    if (roundsQuiet < TRANSLATION_READ_EVERY) return false
+    roundsQuiet = 0
+    return true
   }
 
   const isFinished = () => conversations.find((entry) => entry.number === number)?.state === 'finished'
@@ -175,10 +203,12 @@ export function createConversationFeed(options: FeedOptions) {
           // A conversation needs no more message reads only once a read has succeeded after
           // the list said it was finished: a message sent just before it finished is then
           // not missed, even if that read failed and has to be tried again.
-          if (!settled) {
+          if (!settled || slowReadDue()) {
             const listedFinished = isFinished()
             const page = await source.readMessages(projectId, number, cursor)
             if (stopped || mine !== epoch) return
+            const news = page.messages.length > 0 || (page.updated?.length ?? 0) > 0
+            if (settled) idleReads = news ? 0 : idleReads + 1
             confirmed = replaceById(mergeById(confirmed, page.messages), page.updated ?? [])
             const ids = new Set(page.messages.map((message) => message.id))
             pending = pending.filter((message) => !ids.has(message.id))
@@ -259,6 +289,8 @@ export function createConversationFeed(options: FeedOptions) {
       pending = []
       cursor = undefined
       settled = false
+      roundsQuiet = 0
+      idleReads = 0
       loaded = false
       retrying = false
       running = false
@@ -270,8 +302,11 @@ export function createConversationFeed(options: FeedOptions) {
       }
     },
 
-    // A message this person has just sent: shown at once, and merged by id when a read returns it.
-    add(message: RoomMessage) {
+    // A message this person has just sent to conversation `to`: shown at once, and merged by id when
+    // a read returns it. Left out when another conversation is shown now (the person moved on while
+    // it was being sent); reading that conversation later shows it.
+    add(to: number, message: RoomMessage) {
+      if (to !== number) return
       if (confirmed.some((entry) => entry.id === message.id) || pending.some((entry) => entry.id === message.id)) return
       pending = [...pending, message]
       publish()

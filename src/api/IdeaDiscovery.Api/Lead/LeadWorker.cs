@@ -111,7 +111,18 @@ public sealed class LeadWorker(
             return;
         }
 
-        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop,
+        // The translation worker may have corrected the message's language since the draft was made:
+        // answer in the language it has now, and let the draft say so.
+        var language = await LeadDraftCreator.LanguageFor(db, draft.ProjectId, draft.ConversationId, draft.AnswersMessageId);
+        if (language != draft.Language)
+        {
+            await Retrying(() => db.LeadDrafts
+                .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.Language, language), stop));
+            draft.Language = language;
+        }
+
+        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
             draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null);
         if (built is null)
         {
@@ -126,7 +137,7 @@ public sealed class LeadWorker(
             limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
             try
             {
-                output = await model.DraftAsync(new LeadModelRequest(prompt.Text, built.Text, draft.Language), limit.Token);
+                output = await model.DraftAsync(new LeadModelRequest(prompt.Text, built.Text, language), limit.Token);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
             catch (OperationCanceledException) { failure = "timeout"; }
