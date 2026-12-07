@@ -186,6 +186,52 @@ export interface Draft {
   createdAt: string
 }
 
+// The shared summary (milestone 3 part 1), the same in both builds. Burak types each statement
+// in every language; nothing is translated by machine. Owners react to Early interpretations
+// only; Burak confirms, edits, removes and adds.
+export type SummaryGroup = 'confirmed' | 'early' | 'open'
+export type SummarySource = 'discussion' | 'inPerson' | 'onPaper'
+export type SummaryKind = 'right' | 'notRight'
+
+// A person named on a statement or a reaction. `left` is true once they are no longer in the project.
+export interface SummaryPerson {
+  id: string
+  name: string
+  left: boolean
+}
+
+export interface SummaryReaction {
+  person: SummaryPerson
+  kind: SummaryKind
+  // Shown as written: its translation comes later.
+  correction: { text: string; language: Lang } | null
+  // The wording this answer was given to, when the statement has been reworded since.
+  earlierText: Bilingual | null
+}
+
+export interface SummaryStatement {
+  id: string
+  group: SummaryGroup
+  text: Bilingual
+  source: SummarySource
+  // The conversation it was added in; null when the project had none.
+  conversationNumber: number | null
+  saidBy: SummaryPerson[]
+  version: number
+  confirmedByName: string | null
+  confirmedAt: string | null
+  reactions: SummaryReaction[]
+}
+
+// What Burak writes when he adds a statement, or changes one. On an edit `group` and `saidBy`
+// may be left out (the statement keeps them); a Confirmed statement never takes a `group`.
+export interface SummaryInput {
+  text: Bilingual
+  group?: 'early' | 'open'
+  source: SummarySource
+  saidBy?: string[]
+}
+
 // A copied link goes to the clipboard and nowhere else. Only when the clipboard
 // is unavailable does the link come back, once, to be shown in the open dialog.
 export type CopyResult = { copied: true } | { copied: false; link: string }
@@ -285,6 +331,23 @@ export interface Store {
   approveDraft: (projectId: string, draftId: string, text?: string) => Promise<void>
   rejectDraft: (projectId: string, draftId: string) => Promise<void>
   redraftDraft: (projectId: string, draftId: string) => Promise<void>
+
+  // The shared summary. A refusal throws an ApiError: the screens show text for its `key` (an
+  // owner) or `consultantKey` (Burak). Every change returns the statement as it now stands.
+  loadSummary: (projectId: string) => Promise<SummaryStatement[]>
+  // Owners only, and only on an Early statement. `correction` goes with "not right" only.
+  reactToStatement: (
+    projectId: string,
+    statementId: string,
+    kind: SummaryKind,
+    correction?: string,
+  ) => Promise<SummaryStatement>
+  clearReaction: (projectId: string, statementId: string) => Promise<SummaryStatement>
+  // Burak only.
+  addStatement: (projectId: string, input: SummaryInput) => Promise<SummaryStatement>
+  confirmStatement: (projectId: string, statementId: string) => Promise<SummaryStatement>
+  editStatement: (projectId: string, statementId: string, input: SummaryInput) => Promise<SummaryStatement>
+  removeStatement: (projectId: string, statementId: string) => Promise<void>
 
   // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
   // when it cannot be read. The demo answers with an invented sample.

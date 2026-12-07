@@ -8,20 +8,30 @@ export interface ReactionView {
   kind: 'right' | 'notRight'
   label: string
   correction?: ReactNode
+  // Said of a person who has left the project, such as "no longer in this project".
+  note?: string
+  // Set when the answer was given to words that have since changed.
+  earlier?: { label: string; text: string }
 }
 
 interface Props {
   text: string
+  // A quiet line under the text: where it came from, and who said it.
+  meta?: string
   // Shown when nobody has reacted yet.
   status?: string
+  // Who confirmed it, and when. Always shown.
+  confirmation?: string
   reactions?: ReactionView[]
   children?: ReactNode
 }
 
-export function StatementCard({ text, status, reactions = [], children }: Props) {
+export function StatementCard({ text, meta, status, confirmation, reactions = [], children }: Props) {
   return (
     <li className={styles.card}>
       <p className={styles.text}>{text}</p>
+      {meta && <p className={styles.meta}>{meta}</p>}
+      {confirmation && <p className={styles.confirmation}>{confirmation}</p>}
       {reactions.length === 0 && status && <p className={styles.status}>{status}</p>}
       {reactions.length > 0 && (
         <ul className={styles.reactions}>
@@ -34,7 +44,13 @@ export function StatementCard({ text, status, reactions = [], children }: Props)
                 <Icon name={reaction.kind === 'right' ? 'check' : 'close'} size={16} />
                 <strong>{reaction.name}</strong>
                 {reaction.label}
+                {reaction.note && <span className={styles.note}>({reaction.note})</span>}
               </span>
+              {reaction.earlier && (
+                <p className={styles.earlier}>
+                  {reaction.earlier.label} <q>{reaction.earlier.text}</q>
+                </p>
+              )}
               {reaction.correction && <div className={styles.correction}>{reaction.correction}</div>}
             </li>
           ))}

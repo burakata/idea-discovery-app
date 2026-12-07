@@ -14,7 +14,7 @@ Turkish.
 the real API, people sign in with email links, the consultant creates
 projects and invites people, people can ask to join, and the room has its
 idea page (with an optional project image), a shared discussion and the
-shared summary's empty state. There is a privacy notice (English and
+shared summary (owners answer Right or Not right; Burak adds, confirms, edits and removes). There is a privacy notice (English and
 Turkish, linked from every page a visitor sees), personal details in sign-in
 records are removed after 30 days, and the API keeps an hourly consistent copy
 of its database for the server's backups. The app is deployed, and M2a's
@@ -86,11 +86,11 @@ npm --prefix src/web run dev:api
 
 The last two run the real client against a local API; sign in with a link
 from the emails saved in `src/api/IdeaDiscovery.Api/emails/`. The room's
-idea page, discussion and Burak's queue of the Lead's drafts use
+idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
-summary's API is built too (statements in three groups, owners' Right and Not
-right, Burak's add, confirm, edit and remove, with their source); its screen
-against the API follows in the next pull request. In
+summary has statements in three groups, owners' Right and Not right (with a
+correction), and Burak's add, confirm, edit and remove, with their source and
+who said them; owners' corrections are translated in the next pull request. In
 Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it

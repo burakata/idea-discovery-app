@@ -16,17 +16,20 @@ import {
   type ProjectCard,
   type ProjectDraft,
   type Store,
+  type SummaryInput,
+  type SummaryKind,
 } from './context'
 import { browserClipboard, copyLink } from './copyLink'
 import * as imageRules from './demoImage'
 import * as joinRules from './demoJoin'
 import * as peopleRules from './demoPeople'
 import * as roomRules from './demoRoom'
+import * as summaryRules from './demoSummary'
 import type { AppState, Message, Person, QueueItem, Room } from './types'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 10
+const VERSION = 11
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -41,15 +44,15 @@ type Action =
   | { type: 'autoReply'; roomId: string; replyTo: string }
   // The next scripted line as a draft for Burak, written for this person's language.
   | { type: 'draftFor'; roomId: string; replyTo: string }
-  | { type: 'react'; roomId: string; statementId: string; kind: 'right' | 'notRight' | null; correction?: string }
+  | { type: 'react'; roomId: string; statementId: string; kind: SummaryKind | null; correction?: string }
   | { type: 'approve'; roomId: string; itemId: string }
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
   | { type: 'autoSwitch'; roomId: string; on: boolean }
-  | { type: 'confirm'; roomId: string; statementId: string }
-  | { type: 'editStatement'; roomId: string; statementId: string; text: string }
+  | { type: 'confirm'; roomId: string; statementId: string; now: string }
+  | { type: 'editStatement'; roomId: string; statementId: string; input: SummaryInput; now: string }
   | { type: 'removeStatement'; roomId: string; statementId: string }
-  | { type: 'addStatement'; roomId: string; group: 'early' | 'open'; text: string }
+  | { type: 'addStatement'; roomId: string; input: SummaryInput }
   | { type: 'finishConversation'; roomId: string; now: string }
   | { type: 'startConversation'; roomId: string; now: string }
   | { type: 'createProject'; id: string; draft: ProjectDraft; now?: string }
@@ -96,6 +99,12 @@ export function createInitialState(): AppState {
         group: seed?.confirmed.includes(statement.id) ? 'confirmed' : statement.group,
         text: statement.text,
         reactions: seed?.reactions[statement.id] ?? [],
+        source: 'discussion' as const,
+        conversationNumber: 1,
+        saidBy: [],
+        version: 1,
+        earlier: {},
+        ...seed?.statements[statement.id],
       })),
       jobFlow: project.jobFlow,
       queue: seed?.queue ?? [],
@@ -294,19 +303,9 @@ export function reducer(state: AppState, action: Action): AppState {
       )
 
     case 'react':
-      return updateRoom(state, action.roomId, (room) => ({
-        ...room,
-        statements: room.statements.map((statement) => {
-          if (statement.id !== action.statementId) return statement
-          const others = statement.reactions.filter((reaction) => reaction.personId !== viewer.id)
-          if (!action.kind) return { ...statement, reactions: others }
-          const correction = action.correction ? { lang: viewer.language, text: action.correction } : undefined
-          return {
-            ...statement,
-            reactions: [...others, { personId: viewer.id, kind: action.kind, correction }],
-          }
-        }),
-      }))
+      return attempt(state, () =>
+        summaryRules.react(state, action.roomId, action.statementId, action.kind, action.correction),
+      )
 
     case 'approve':
       return updateRoom(
@@ -333,9 +332,7 @@ export function reducer(state: AppState, action: Action): AppState {
                 ...room,
                 queue,
                 statements: room.statements.map((statement) =>
-                  statement.id === item.replaces
-                    ? { ...statement, group: item.group, text: item.text }
-                    : statement,
+                  statement.id === item.replaces ? summaryRules.reword(statement, item.text, item.group) : statement,
                 ),
               }
             }
@@ -345,7 +342,7 @@ export function reducer(state: AppState, action: Action): AppState {
               queue,
               statements: [
                 ...room.statements,
-                { id: `s${state.seq}`, group: item.group, text: item.text, reactions: [] },
+                summaryRules.proposed(`s${state.seq}`, room, item.group, item.text),
               ],
             }
           }
@@ -391,47 +388,20 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateRoom(state, action.roomId, (room) => ({ ...room, autoReply: action.on }))
 
     case 'confirm':
-      return updateRoom(state, action.roomId, (room) => ({
-        ...room,
-        statements: room.statements.map((statement) =>
-          statement.id === action.statementId ? { ...statement, group: 'confirmed' } : statement,
-        ),
-      }))
+      return attempt(state, () =>
+        summaryRules.confirm(state, action.roomId, action.statementId, new Date(action.now)),
+      )
 
     case 'editStatement':
-      return updateRoom(state, action.roomId, (room) => ({
-        ...room,
-        statements: room.statements.map((statement) =>
-          statement.id === action.statementId
-            ? { ...statement, text: { [viewer.language]: action.text } }
-            : statement,
-        ),
-      }))
+      return attempt(state, () =>
+        summaryRules.edit(state, action.roomId, action.statementId, action.input, new Date(action.now)),
+      )
 
     case 'removeStatement':
-      return updateRoom(state, action.roomId, (room) => ({
-        ...room,
-        statements: room.statements.filter((statement) => statement.id !== action.statementId),
-      }))
+      return attempt(state, () => summaryRules.remove(state, action.roomId, action.statementId))
 
     case 'addStatement':
-      return updateRoom(
-        state,
-        action.roomId,
-        (room) => ({
-          ...room,
-          statements: [
-            ...room.statements,
-            {
-              id: `s${state.seq}`,
-              group: action.group,
-              text: { [viewer.language]: action.text },
-              reactions: [],
-            },
-          ],
-        }),
-        1,
-      )
+      return attempt(state, () => summaryRules.add(state, action.roomId, action.input))
 
     // The store has already run each of these once and let a refusal through to the
     // screen, so a refusal here cannot happen; the state stays as it was if it does.
@@ -725,6 +695,63 @@ export function createRoomActions(
   return actions
 }
 
+// The shared summary on the demo data, the same calls as the API's: the rules refuse like the
+// API does (demoSummary.ts), and every change answers with the statement as it now stands.
+export function createSummaryActions(
+  latest: { current: AppState },
+  dispatch: (action: Action) => void,
+) {
+  const apply = (action: Action) => {
+    latest.current = reducer(latest.current, action)
+    dispatch(action)
+  }
+  const actions: Pick<
+    Store,
+    | 'loadSummary'
+    | 'reactToStatement'
+    | 'clearReaction'
+    | 'addStatement'
+    | 'confirmStatement'
+    | 'editStatement'
+    | 'removeStatement'
+  > = {
+    loadSummary: async (projectId) => summaryRules.readSummary(latest.current, projectId),
+    reactToStatement: async (projectId, statementId, kind, correction) => {
+      summaryRules.react(latest.current, projectId, statementId, kind, correction)
+      apply({ type: 'react', roomId: projectId, statementId, kind, correction })
+      return summaryRules.readStatement(latest.current, projectId, statementId)
+    },
+    clearReaction: async (projectId, statementId) => {
+      summaryRules.react(latest.current, projectId, statementId, null)
+      apply({ type: 'react', roomId: projectId, statementId, kind: null })
+      return summaryRules.readStatement(latest.current, projectId, statementId)
+    },
+    addStatement: async (projectId, input) => {
+      summaryRules.add(latest.current, projectId, input)
+      const id = `s${latest.current.seq}`
+      apply({ type: 'addStatement', roomId: projectId, input })
+      return summaryRules.readStatement(latest.current, projectId, id)
+    },
+    confirmStatement: async (projectId, statementId) => {
+      const now = new Date()
+      summaryRules.confirm(latest.current, projectId, statementId, now)
+      apply({ type: 'confirm', roomId: projectId, statementId, now: now.toISOString() })
+      return summaryRules.readStatement(latest.current, projectId, statementId)
+    },
+    editStatement: async (projectId, statementId, input) => {
+      const now = new Date()
+      summaryRules.edit(latest.current, projectId, statementId, input, now)
+      apply({ type: 'editStatement', roomId: projectId, statementId, input, now: now.toISOString() })
+      return summaryRules.readStatement(latest.current, projectId, statementId)
+    },
+    removeStatement: async (projectId, statementId) => {
+      summaryRules.remove(latest.current, projectId, statementId)
+      apply({ type: 'removeStatement', roomId: projectId, statementId })
+    },
+  }
+  return actions
+}
+
 // The assistant's drafts on the demo data, the same calls as the API's. They are the scripted
 // message drafts in the demo queue; Burak's only, and refused like the API refuses.
 export function createDraftActions(latest: { current: AppState }, dispatch: (action: Action) => void) {
@@ -816,6 +843,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
     ...createRoomActions(latest, dispatch),
     ...createDraftActions(latest, dispatch),
+    ...createSummaryActions(latest, dispatch),
     ...createConsultantActions(
       latest,
       dispatch,
