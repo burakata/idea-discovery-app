@@ -158,7 +158,7 @@ const tr: Strings = {
     close: 'Kapat',
     messageLabel: 'Mesaj',
     placeholder: 'Mesaj yazın',
-    placeholderAsk: 'Mesaj ya da @Lead ile sorun',
+    placeholderAsk: "Mesaj ya da @Lead'e sorun",
     send: 'Gönder',
     replyMayFollow: 'Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize gerek yok.',
     sentPlain: 'Gönderildi. Diğerleri bir sonraki girişlerinde görecek.',

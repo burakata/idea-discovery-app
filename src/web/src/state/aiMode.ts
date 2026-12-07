@@ -17,8 +17,10 @@ export function switchMode(
   return conversation.aiMode ?? null
 }
 
-// Whether the assistant is off in this conversation, so asking, approving and regenerating are not offered.
-export const isOff = (conversation: ConversationSummary | undefined): boolean => conversation?.aiMode === 'off'
+// Whether the assistant is off in this conversation: Burak's list says the mode, an owner's only that
+// it is paused. One check for both, so asking, approving, the hint and the assistant's row follow it.
+export const isOff = (conversation: ConversationSummary | undefined): boolean =>
+  conversation?.aiMode === 'off' || conversation?.aiPaused === true
 
 // Owners get one quiet line above the message box, and only when the assistant is paused and they can write.
 export function showsPausedLine(

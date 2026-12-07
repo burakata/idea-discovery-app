@@ -305,7 +305,7 @@ function Thread({ room }: { room: Room }) {
           />
         ))}
         {/* The assistant is no member, so it is not in participantRows (the people who can sign in). */}
-        <ParticipantRow name={t.roles.assistant} role={shown?.aiPaused ? t.discussion.assistantPaused : t.discussion.assistantRole} tone="assistant" />
+        <ParticipantRow name={t.roles.assistant} role={off ? t.discussion.assistantPaused : t.discussion.assistantRole} tone="assistant" />
       </ul>
       {demo && <NoticeBox title={demo.discussion.simulatedTitle}>{demo.discussion.simulatedBody}</NoticeBox>}
     </>
@@ -517,7 +517,7 @@ function Thread({ room }: { room: Room }) {
                 setDraftFrom(number)
               }}
               onKeyDown={sendOnEnter}
-              placeholder={shown?.aiPaused ? t.discussion.placeholder : t.discussion.placeholderAsk}
+              placeholder={off ? t.discussion.placeholder : t.discussion.placeholderAsk}
               aria-label={t.discussion.messageLabel}
             />
             <Button variant="primary" type="submit" icon="send" disabled={!draft.trim() || sending || tooLong}>

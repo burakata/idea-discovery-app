@@ -81,6 +81,9 @@ describe('the switch and the lines around it', () => {
     expect(showsPausedLine(owner, conv(), true)).toBe(false)
     expect(showsPausedLine({ isConsultant: true }, conv({ aiPaused: true }), true)).toBe(false)
     expect(isOff(conv({ aiMode: 'off' }))).toBe(true)
+    expect(isOff(conv({ aiPaused: true }))).toBe(true)
+    expect(isOff(conv({ aiMode: 'review' }))).toBe(false)
+    expect(isOff(undefined)).toBe(false)
   })
 
   it('asks before Off only when a draft waits', () => {
