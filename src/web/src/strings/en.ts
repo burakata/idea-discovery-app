@@ -167,7 +167,7 @@ const en = {
     messageLabel: 'Message',
     placeholder: 'Write a message',
     // Shown while the assistant is not paused.
-    placeholderAsk: 'Write a message (type @Lead to ask the AI assistant)',
+    placeholderAsk: 'Message, or ask with @Lead',
     send: 'Send',
     replyMayFollow: 'Sent. A reply may appear here later; there’s no need to wait.',
     // After sending while the assistant is paused: no reply is promised.
