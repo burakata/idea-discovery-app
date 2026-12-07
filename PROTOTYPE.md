@@ -52,8 +52,12 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      Discussion. The queue also starts with seeded items: a proposed summary change where two owners disagree,
      and a job-flow change that records one owner's view while the step stays
      a question.
-  4. Turn on "Send chat replies automatically", switch to an owner and send
-     another message. The reply arrives by itself after a moment.
+  4. In the Discussion, set the AI mode to **Automatic** (Burak's
+     participants panel on desktop, **More** › **AI mode** on phones), switch
+     to an owner and send another message. The reply arrives by itself after
+     a moment. Writing `@Lead` calls the assistant in any mode but Off. Set the
+     mode to **Off** and the owners see a line that the assistant is not
+     replying for now; nothing is drafted.
      In the Discussion, Burak's **More** menu has **Ask the AI assistant**
      and **Finish conversation** (it
      becomes read-only for everyone) and then **Start conversation 2**; the

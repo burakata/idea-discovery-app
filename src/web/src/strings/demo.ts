@@ -80,10 +80,9 @@ export const demoConsultant = {
   // The queue's summary and job-flow proposals, and the automatic switch, are demo-only
   // until the real assistant proposes them (a later milestone).
   queue: {
-    autoTitle: 'Send chat replies automatically',
-    autoBody:
-      'When on, the assistant’s chat replies go out without waiting for you. Summary and job-flow changes always wait.',
-    autoLater: 'A later feature, shown in the demo only.',
+    // The AI mode is chosen in the discussion, as in the real app; only the replies are scripted.
+    modeNote:
+      'In the demo the assistant’s replies are scripted, whichever AI mode you choose. Summary and job-flow changes are samples.',
     proposedStatement: 'Summary · Early interpretation',
     rewordedStatement: 'Summary · Reworded interpretation',
     answeredQuestion: 'Summary · Answers an open question',

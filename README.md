@@ -25,8 +25,8 @@ approves it. Burak's queue screen for them works against the API. From M2b
 each discussion has an AI mode that only Burak changes: Off (the AI stays
 silent), Review (the default, as above) or Automatic (the Lead's chat replies
 go out without approval, and it may choose not to reply). Anyone in the
-discussion can call it by writing `@Lead`; the API has this, and the screens
-for it follow. Against the
+discussion can call it by writing `@Lead`. Burak switches the mode in the
+discussion, and owners see only a line when the assistant is off. Against the
 real API, a message not in the reader's language now shows a translation
 beneath it, made in the background and stored; the original is never changed. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).

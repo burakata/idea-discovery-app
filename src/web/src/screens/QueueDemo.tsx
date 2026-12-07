@@ -1,11 +1,11 @@
-// The demo's own queue pieces: the summary and job-flow proposals, the automatic switch and
-// the note about the scripted lines. They stand in for features that come later (the
-// assistant proposing summary and job-flow changes, automatic chat replies); the api build
+// The demo's own queue pieces: the summary and job-flow proposals and the notes about the
+// scripted lines. They stand in for features that come later (the assistant proposing
+// summary and job-flow changes); the api build
 // leaves this file out (Queue.tsx only uses it behind __DEMO__).
 import { useState, type ReactNode } from 'react'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
-import { Switch, TextArea, TextInput } from '../components/Field'
+import { TextArea, TextInput } from '../components/Field'
 import { JobFlowStep } from '../components/JobFlow'
 import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
@@ -21,22 +21,9 @@ import styles from './Queue.module.css'
 
 const d = demoConsultant.queue
 
-export function DemoAutoSwitch({ roomId }: { roomId: string }) {
-  const { state, dispatch } = useDemoStore()
-  return (
-    <Card className={styles.auto}>
-      <div>
-        <strong>{d.autoTitle}</strong>
-        <p>{d.autoBody}</p>
-        <p>{d.autoLater}</p>
-      </div>
-      <Switch
-        checked={state.rooms[roomId].autoReply}
-        onChange={(on) => dispatch({ type: 'autoSwitch', roomId, on })}
-        label={d.autoTitle}
-      />
-    </Card>
-  )
+// The AI mode is chosen in the discussion, as in the real app; the demo only says its replies are scripted.
+export function DemoModeNote() {
+  return <p className={styles.done}>{d.modeNote}</p>
 }
 
 // Said once the scripted lines are used up, so Burak knows why no new draft comes.
