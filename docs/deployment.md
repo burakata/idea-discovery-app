@@ -10,11 +10,10 @@ HTTPS certificate by itself and passes `/api` to the **API**. The database is
 a file on the server's disk. The images are built and published by CI (see
 [integrations.md](integrations.md)).
 
-**Until Burak has finished Milestone 2a's release gate, this server holds test
-participants and invented data only.** The notice, the retention rules and the
-hourly consistent database copy are in the app; what is left is yours to do by
-hand (Hetzner Backups, one restore test, the Hetzner agreement, the settings
-below). See step 9.
+**Milestone 2a's release gate was passed on 7 December 2026 (build eb8e586), so
+real business owners may now join.** The notice, the retention rules and the
+hourly consistent database copy are in the app; Hetzner Backups, a tested
+restore and the data-processing agreements were done by hand. See step 9.
 
 ## 1. Hetzner: the server
 
@@ -1054,9 +1053,12 @@ id of the blanked account or the request in it, and no name, address or IP addre
 
 ## 9. Before real owners: the release gate
 
-This deployment holds **test participants and invented data only** until you have
-done everything below. Real business owners join at Milestone 2a (see the
-2026-12-02 release-gate row in [decisions.md](decisions.md)).
+**Passed on 7 December 2026** on build eb8e586, with the M2a release check: a
+live draft round trip with translations, the A10 check by hand in both
+languages, a forced AI failure, and every item below. Real business owners may
+join from then (see the 2026-12-02 release-gate row in
+[decisions.md](decisions.md)). Do the items below again on a new server, and
+the restore test after big changes.
 
 **Done in the app:**
 
@@ -1080,9 +1082,10 @@ done everything below. Real business owners join at Milestone 2a (see the
 4. After a few minutes, `docker compose logs api | grep "consistent copy"` shows
    the first copy, and `sudo ls -l /srv/idea-discovery/data/backups` shows
    `latest-consistent.db`.
-5. The AI assistant (the Lead) is in the API, and Burak's queue screen follows. Before
-   real owners are in a room where it is on, the notice's Anthropic section must still match Anthropic's terms (checked
-   2026-12-02, see [integrations.md](integrations.md#claude-api)).
+5. Accept Resend's and Anthropic's data-processing terms, set a monthly spend
+   limit in the Anthropic Console, and check the notice's Anthropic section
+   still matches Anthropic's terms (checked 2026-12-02, see
+   [integrations.md](integrations.md#claude-api)).
 
 Until deletion exists in the app (M4), a request to delete someone's data is
 carried out by hand ("Handling a privacy request").
