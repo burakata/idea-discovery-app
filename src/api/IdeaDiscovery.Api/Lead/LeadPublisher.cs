@@ -28,7 +28,7 @@ public static class LeadPublisher
     public static async Task<Guid?> PublishAsync(AppDbContext db, TimeProvider clock, PublishRequest request)
     {
         var text = request.Text;
-        if (text.Contains(LeadWorker.NoReplyToken, StringComparison.Ordinal)) return null;
+        if (LeadOutput.IsNoReply(text)) return null;
 
         var draft = request.Draft;
         var from = request.From;

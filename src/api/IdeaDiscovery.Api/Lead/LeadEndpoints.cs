@@ -86,36 +86,33 @@ public static class LeadEndpoints
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var now = clock.GetUtcNow().UtcDateTime;
-            // Another change may land between the read and the write; then look again.
-            for (var attempt = 0; attempt < 3; attempt++)
+            var outcome = await Retrying(async () =>
             {
-                var outcome = await Retrying(async () =>
-                {
-                    db.ChangeTracker.Clear(); // a retry must not add the audit row twice
-                    await using var tx = await db.Database.BeginTransactionAsync();
-                    var current = await db.Conversations.AsNoTracking()
-                        .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id)
-                        .Select(c => new { c.State, c.AiMode }).SingleAsync();
-                    if (current.State != ConversationState.Active) return "conversation_not_active";
-                    if (current.AiMode == mode) return "ok";
-                    var from = current.AiMode;
-                    var changed = await db.Conversations
-                        .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id
-                            && c.State == ConversationState.Active && c.AiMode == from)
-                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.AiMode, mode));
-                    if (changed == 0) return "again";
-                    if (mode == AiMode.Off) await LeadDraftCreator.CloseOpenAsync(db, project.Id, conversation.Id, now);
-                    AuditLog.Add(db, clock, "ai_mode_changed", actor, Ip(http), project.Id,
-                        $"conversation:{conversation.Id} {Wire(from.ToString())} -> {Wire(mode.ToString())}");
-                    await db.SaveChangesAsync();
-                    await tx.CommitAsync();
-                    return "ok";
-                });
-                if (outcome == "again") continue;
-                if (outcome != "ok") return Conflict(outcome);
-                return Results.Ok(new { number = conversation.Number, aiMode = Wire(mode.ToString()) });
-            }
-            return Conflict("ai_mode_busy");
+                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // The read and the one conditional update share a transaction (a busy or changed database
+                // is retried), and only an Active conversation still in the old mode changes, so two
+                // changes cannot both log.
+                var current = await db.Conversations.AsNoTracking()
+                    .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id)
+                    .Select(c => new { c.State, c.AiMode }).SingleAsync();
+                if (current.State != ConversationState.Active) return "conversation_not_active";
+                if (current.AiMode == mode) return "ok";
+                var from = current.AiMode;
+                var changed = await db.Conversations
+                    .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id
+                        && c.State == ConversationState.Active && c.AiMode == from)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.AiMode, mode));
+                if (changed == 0) return "ok"; // a parallel change to the same conversation won
+                if (mode == AiMode.Off) await LeadDraftCreator.CloseOpenAsync(db, project.Id, conversation.Id, now);
+                AuditLog.Add(db, clock, "ai_mode_changed", actor, Ip(http), project.Id,
+                    $"conversation:{conversation.Id} {Wire(from.ToString())} -> {Wire(mode.ToString())}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return "ok";
+            });
+            if (outcome != "ok") return Conflict(outcome);
+            return Results.Ok(new { number = conversation.Number, aiMode = Wire(mode.ToString()) });
         });
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/approve", async (
@@ -143,7 +140,7 @@ public static class LeadEndpoints
             if (draft.State != LeadDraftState.Ready) return Conflict("draft_not_ready");
 
             var final = edited ?? draft.Text!;
-            if (final.Contains(LeadWorker.NoReplyToken, StringComparison.Ordinal)) return Invalid();
+            if (LeadOutput.IsNoReply(final)) return Invalid();
             var actor = SessionValidation.UserId(http.User)!.Value;
             var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
                 draft, final, LeadDraftState.Ready, LeadDraftState.Approved,

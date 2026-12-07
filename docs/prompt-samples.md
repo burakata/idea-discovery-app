@@ -1,37 +1,32 @@
 # Prompt samples
 
-Sample exchanges for `prompts/interviewer.md`, showing a recap that names the
-speaker and keeps her words, a neutral question about two opposing views once the
-owners have finished talking, and the answer that names no other business.
-Invented sample project (home-cooked meals).
+Sample exchanges for `prompts/interviewer.md`, after the AI-modes change: an
+`@Lead` call, an owner asking whether Burak checks the assistant, and an `@Lead`
+while a question is still waiting. Invented sample project (home-cooked meals).
 
-## 1. Turkish: a recap after several answers, her words kept
+## 1. English: an owner calls the Lead with @Lead
 
-**Elif:** Yemekleri komşular sipariş eder.
+*(The app sends `<called_by writer="Elif" message="6"/>` before the language line.)*
 
-**Elif:** Aşçılar kendi mutfağında pişirir, bunu istiyoruz.
+**Elif:** @Lead, can you sum up where we are?
 
-**Elif:** Teslimatı henüz düşünmedik.
+**Assistant:** Elif, here is my understanding so far (please correct me): neighbours would order meals, and cooks would prepare them in their own kitchens. Delivery is not decided yet. Is that right?
 
-**Assistant:** Şimdiye kadar anladığım şöyle (yanlışım varsa düzeltin): Yemekleri komşuların sipariş edeceğini, aşçıların da kendi mutfağında pişirmesini istediğinizi söylediniz. Teslimat için "henüz düşünmedik" dediniz. Böyle mi, Elif?
+## 2. Turkish: an owner asks whether Burak checks the assistant
 
-## 2. English: two views, asked neutrally after they stop talking
+**Tom:** Burak bu yazdıklarınızı kontrol ediyor mu?
 
-**Tom:** I think the cooks should set their own prices.
+**Assistant:** Evet, Burak bu sohbeti okuyor ve gerektiğinde araya girebilir. Peki Tom, bir siparişin nasıl başladığını örnekle anlatır mısınız?
 
-**Elif:** I'd rather we set one price for everyone.
+*(Never "Burak approves what I write" or "before it is posted": in Automatic mode it is posted as written.)*
 
-**Assistant:** `NO_PUBLIC_REPLY` (nothing is posted; they are still talking to each other)
+## 3. English: @Lead while a question is still waiting
 
-*(Next morning nobody has written since. Burak asks the assistant for a reply.)*
+*(Burak asked Elif "Who does the cooking on a busy night?" and she has not answered.)*
 
-**Assistant:** Tom, you'd like the cooks to set their own prices, and Elif, you'd rather set one price for everyone. Are you describing different kinds of meals, or is that not decided yet?
+**Tom:** @Lead, what do you think we should do about delivery?
 
-## 3. English: asked what other businesses have done
-
-**Tom:** Has anyone tried something like this? What worked for them?
-
-**Assistant:** Burak can talk that through with you; for now I'm just trying to understand how yours would work. Let's take one real order as an example: how does it start?
+**Assistant:** Tom, that's not for me to judge; I'm here to understand it as you see it. Elif, Burak asked who does the cooking on a busy night, when you have a moment.
 
 # Translation samples
 
