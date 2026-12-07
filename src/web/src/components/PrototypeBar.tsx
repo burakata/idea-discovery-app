@@ -1,22 +1,10 @@
-import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDemoStore } from '../state/demoStore'
 import { useT } from '../strings'
 import { useDemoT } from '../strings/demo'
 import { Icon } from './Icon'
+import { useIsDesktop } from './useIsDesktop'
 import styles from './PrototypeBar.module.css'
-
-const desktop = window.matchMedia('(min-width: 900px)')
-
-function useIsDesktop() {
-  const [matches, setMatches] = useState(desktop.matches)
-  useEffect(() => {
-    const update = () => setMatches(desktop.matches)
-    desktop.addEventListener('change', update)
-    return () => desktop.removeEventListener('change', update)
-  }, [])
-  return matches
-}
 
 // Prototype-only controls. The real app has no "View as": each person has
 // their own device and invite link.

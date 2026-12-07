@@ -13,3 +13,5 @@ emails/
 # Server settings and secrets (only .env.example is committed)
 .env
 deploy/.env
+
+*.tsbuildinfo

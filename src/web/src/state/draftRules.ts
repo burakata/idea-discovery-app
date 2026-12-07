@@ -9,12 +9,24 @@ export function canSeeQueue(viewer: { isConsultant: boolean } | null): boolean {
 }
 
 // The list is newest first. Only the newest draft matters: an older one is decided or replaced.
+// A draft posted automatically needs nothing from Burak, so it never hides one that waits.
 export function newestDraft(drafts: Draft[]): Draft | undefined {
-  return drafts[0]
+  return drafts.find((draft) => draft.state !== 'published')
+}
+
+// The drafts posted automatically, newest first, for the quiet cards under the one that waits.
+export function postedDrafts(drafts: Draft[], limit = 3): Draft[] {
+  return drafts.filter((draft) => draft.state === 'published').slice(0, limit)
+}
+
+// Whether a draft is being written or waits for Burak: what turning the assistant off closes
+// (the server closes queued, drafting and ready drafts; a failed or empty one is left).
+export function hasOpenDraft(drafts: Draft[]): boolean {
+  return drafts.some((draft) => draft.state === 'queued' || draft.state === 'drafting' || draft.state === 'ready')
 }
 
 // What the queue shows for the newest draft.
-export type QueueView = 'ready' | 'staleReady' | 'writing' | 'failed' | 'noReply' | 'empty'
+export type QueueView = 'ready' | 'staleReady' | 'writing' | 'failed' | 'noReply' | 'published' | 'empty'
 
 export function queueView(draft: Draft | undefined): QueueView {
   switch (draft?.state) {
@@ -27,6 +39,8 @@ export function queueView(draft: Draft | undefined): QueueView {
       return 'failed'
     case 'no_reply':
       return 'noReply'
+    case 'published':
+      return 'published'
     default:
       return 'empty'
   }

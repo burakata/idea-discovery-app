@@ -19,6 +19,13 @@ export const consultant = {
     draftMessage: 'Draft message',
     replyTo: 'Replying to',
     askedByYou: 'Asked by you',
+    // Who called the assistant with @Lead; {name} is the writer, or the second line when unknown.
+    calledBy: 'Called by {name}',
+    calledWithLead: 'Called with @Lead',
+    postedAutomatically: 'Posted automatically',
+    postedNote: 'Sent to the owners without waiting for you.',
+    aiOff:
+      'The AI assistant is off in this discussion, so nothing can be approved or regenerated. Turn it back on in the discussion.',
     formerParticipant: 'a former participant',
     stale: 'The discussion has moved on since this was written.',
     writing: 'The assistant is writing a draft…',
@@ -84,6 +91,7 @@ export const consultant = {
     requestNotWaiting: 'This request was already answered or has run out. Refresh the list.',
     conversationNotActive: 'This discussion has finished, so nothing more can be sent to it.',
     draftOpen: 'A draft is already waiting in your queue.',
+    aiOff: 'The AI assistant is off in this discussion. Turn it back on to continue.',
     leadUnavailable: 'The AI assistant isn’t set up on this server.',
     draftDealtWith: 'This draft has already been dealt with.',
     imageNotValid: 'That file is not a PNG, JPEG or WebP image, or it could not be read. Choose another.',
