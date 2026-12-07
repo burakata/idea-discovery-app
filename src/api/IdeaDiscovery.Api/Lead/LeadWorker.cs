@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
 
@@ -9,11 +10,12 @@ namespace IdeaDiscovery.Api.Lead;
 // (the creator's channel only wakes it, and a poll is the fallback), claims one by
 // Queued to Drafting, builds the context from the database at that moment, asks
 // the model within the timeout, and stores the result. Nothing here can change or
-// lose a person's message, and nothing here reaches owners: a draft is only
-// published by Burak's approval. Logs say what happened, never what was in it.
+// lose a person's message. A draft reaches owners only through LeadPublisher: by
+// Burak's approval, or here when it was written in Automatic mode and nothing
+// changed meanwhile. Logs say what happened, never what was in it.
 public sealed class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt,
-    LeadDraftCreator creator, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
@@ -109,7 +111,8 @@ public sealed class LeadWorker(
             return;
         }
 
-        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop);
+        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop,
+            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null);
         if (built is null)
         {
             await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
@@ -141,9 +144,28 @@ public sealed class LeadWorker(
         else if (output!.Contains(NoReplyToken, StringComparison.Ordinal))
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
         else if (ConversationEndpoints.Clean(output) is { } text)
-            await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+        {
+            if (!await TryPublishAutomaticallyAsync(db, draft, text, built.LastSequence))
+                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+        }
         else
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+    }
+
+    // A chat reply written in Automatic mode, for a message (not Burak's Ask or a redraft), is
+    // posted straight from Drafting if the conversation is still Active and Automatic and
+    // nothing newer was written. Otherwise (false) it goes to Burak's queue as Ready.
+    private async Task<bool> TryPublishAutomaticallyAsync(AppDbContext db, LeadDraft draft, string text, int seen)
+    {
+        if (draft.Mode != AiMode.Automatic || draft.Trigger == LeadDraftTrigger.Consultant || draft.RequestedById is not null)
+            return false;
+        var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
+            draft, text, LeadDraftState.Drafting, LeadDraftState.Published,
+            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen));
+        if (messageId is null) return false;
+        translations.Wake();
+        log.LogInformation("Lead draft {DraftId} was posted automatically.", draft.Id);
+        return true;
     }
 
     // Only a row that is still Drafting changes: finishing the conversation may
