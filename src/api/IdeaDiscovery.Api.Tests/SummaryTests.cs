@@ -207,7 +207,7 @@ public class SummaryTests
         Assert.Equal(HttpStatusCode.Conflict, await Status(r.Owner1.React(r.ProjectId, statement, "notRight")));
         Assert.Equal("not_early", await Code(r.Owner2, r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true))));
         Assert.Equal(2, (await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions().Count);
-        Assert.Equal("right", (await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions()[0].GetProperty("kind").GetString());
+        Assert.Equal("right", (await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions().Single(x => x.GetProperty("personId").GetGuid() == r.Id1).GetProperty("kind").GetString());
 
         // Confirming a confirmed statement is refused too.
         Assert.Equal(HttpStatusCode.Conflict, await Status(r.Burak.Post(ConsultantSummaryUrl(r.ProjectId, statement, "confirm"))));
@@ -334,6 +334,47 @@ public class SummaryTests
         var other = (await r.Burak.AddStatement(r.ProjectId)).Id();
         Assert.Equal("cannot_change_group", await Code(r.Burak, r.Burak.Edit(r.ProjectId, other, en, tr, group: "confirmed")));
         Assert.Equal("early", (await r.Burak.StatementOf(r.ProjectId, other)).Group());
+    }
+
+    [Fact]
+    public async Task A_speaker_who_has_left_does_not_block_later_edits_but_cannot_be_newly_named()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f);
+        var statement = (await r.Burak.AddStatement(r.ProjectId, saidBy: [r.Id1, r.Id2])).Id();
+        f.WithDb(db => { db.ProjectMembers.Remove(db.ProjectMembers.Single(m => m.ProjectId == r.ProjectId && m.UserId == r.Id1)); db.SaveChanges(); return 0; });
+
+        // Keeping the one who left, and a change of wording, still works.
+        var kept = await r.Burak.Edit(r.ProjectId, statement, "Reworded.", "Yeniden.", saidBy: [r.Id1, r.Id2]);
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Equal(2, (await r.Burak.Json(kept)).GetProperty("saidBy").GetArrayLength());
+        // Dropping them works; naming them again is refused.
+        Assert.Equal(HttpStatusCode.OK, await Status(r.Burak.Edit(r.ProjectId, statement, "Reworded.", "Yeniden.", saidBy: [r.Id2])));
+        Assert.Equal("unknown_speaker", await Code(r.Burak, r.Burak.Edit(r.ProjectId, statement, "Reworded.", "Yeniden.", saidBy: [r.Id1, r.Id2])));
+        Assert.Equal(r.Id2, Assert.Single((await r.Burak.StatementOf(r.ProjectId, statement)).GetProperty("saidBy").EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task Rewording_a_confirmed_statement_records_Burak_s_new_confirmation()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f);
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+        await r.Burak.Post(ConsultantSummaryUrl(r.ProjectId, statement, "confirm"));
+        var firstAt = (await r.Burak.StatementOf(r.ProjectId, statement)).GetProperty("confirmedAt").GetDateTime();
+
+        f.Clock.Advance(TimeSpan.FromHours(1));
+        await r.Burak.Edit(r.ProjectId, statement, "Reworded.", "Yeniden.");
+        var shown = await r.Burak.StatementOf(r.ProjectId, statement);
+        Assert.Equal("confirmed", shown.Group());
+        Assert.Equal(f.Now, shown.GetProperty("confirmedAt").GetDateTime().ToUniversalTime());
+        Assert.NotEqual(firstAt, shown.GetProperty("confirmedAt").GetDateTime());
+        Assert.Equal(f.ConsultantId(), f.WithDb(db => db.SummaryStatements.Single(x => x.Id == statement).ConfirmedById));
+
+        // A change that is not of wording (same text) leaves the confirmation alone.
+        f.Clock.Advance(TimeSpan.FromHours(1));
+        await r.Burak.Edit(r.ProjectId, statement, "Reworded.", "Yeniden.");
+        Assert.Equal(f.Now.AddHours(-1), (await r.Burak.StatementOf(r.ProjectId, statement)).GetProperty("confirmedAt").GetDateTime().ToUniversalTime());
     }
 
     // ---- Remove and audit ----

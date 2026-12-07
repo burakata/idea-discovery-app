@@ -147,8 +147,6 @@ public static class SummaryEndpoints
             var texts = CleanTexts(body.Text, out var textError);
             if (texts is null) return Invalid(textError!);
             var speakers = body.SaidBy?.Distinct().ToList();
-            if (speakers is not null && !await AllOwnersOf(db, project.Id, speakers)) return Invalid("unknown_speaker");
-
             return await Change(db, http, clock, project.Id, statementId, "summary_statement_edited",
                 async (s, actor, now) =>
                 {
@@ -174,12 +172,16 @@ public static class SummaryEndpoints
                         }
                         db.SummaryStatementVersions.Add(version);
                         changed = true;
+                        // Burak's edit of a confirmed statement is his confirmation of the new wording.
+                        if (s.Group == SummaryGroup.Confirmed) { s.ConfirmedById = actor; s.ConfirmedAt = now; }
                     }
                     if (speakers is not null)
                     {
                         var current = await db.SummaryStatementSpeakers.Where(x => x.StatementId == s.Id).ToListAsync();
                         var gone = current.Where(x => !speakers.Contains(x.UserId)).ToList();
                         var added = speakers.Where(u => current.All(x => x.UserId != u)).ToList();
+                        // Only a newly named person must be an owner now; one who has since left may stay named.
+                        if (!await AllOwnersOf(db, s.ProjectId, added)) return new Outcome(Invalid("unknown_speaker"), false);
                         db.SummaryStatementSpeakers.RemoveRange(gone);
                         db.SummaryStatementSpeakers.AddRange(added.Select(u => new SummaryStatementSpeaker { StatementId = s.Id, UserId = u }));
                         changed |= gone.Count > 0 || added.Count > 0;
@@ -298,10 +300,10 @@ public static class SummaryEndpoints
     {
         var statements = await db.SummaryStatements.AsNoTracking()
             .Where(s => s.ProjectId == projectId && s.RemovedAt == null && (statementId == null || s.Id == statementId))
-            .OrderBy(s => s.CreatedAt).ToListAsync();
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync();
         var ids = statements.Select(s => s.Id).ToList();
         var reactions = await db.SummaryReactions.AsNoTracking()
-            .Where(r => ids.Contains(r.StatementId)).OrderBy(r => r.CreatedAt).ToListAsync();
+            .Where(r => ids.Contains(r.StatementId)).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync();
         var speakers = await db.SummaryStatementSpeakers.AsNoTracking()
             .Where(x => ids.Contains(x.StatementId)).ToListAsync();
         var versions = await db.SummaryStatementVersions.AsNoTracking()

@@ -739,6 +739,12 @@ SELECT 'message' AS what, p.TitleEn AS Project, c.Number AS Conversation, m.Sequ
   WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE ORDER BY m.CreatedAt;
 SELECT 'translation' AS what, t.Language, t.Text, t.CreatedAt FROM MessageTranslations t
   JOIN Messages m ON m.Id = t.MessageId WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'summary reaction' AS what, p.TitleEn AS Project, st.TextEn AS Statement, r.Kind, r.Correction, r.CorrectionLanguage, r.CreatedAt, r.UpdatedAt FROM SummaryReactions r
+  JOIN SummaryStatements st ON st.Id = r.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE r.UserId = '$PERSON_ID' COLLATE NOCASE ORDER BY r.CreatedAt;
+SELECT 'summary statement said by them' AS what, p.TitleEn AS Project, st.TextEn AS Statement, st."Group", st.CreatedAt FROM SummaryStatementSpeakers sp
+  JOIN SummaryStatements st ON st.Id = sp.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE AND st.RemovedAt IS NULL ORDER BY st.CreatedAt;
 SELECT 'invitation' AS what, Email, DisplayName, Language, CreatedAt, ExpiresAt, RevokedAt, AcceptedAt FROM Invitations
   WHERE AcceptedUserId = '$PERSON_ID' COLLATE NOCASE
      OR Email = (SELECT Email FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE) COLLATE NOCASE;
@@ -912,6 +918,16 @@ open on the conversation may not show that one until the page is reloaded.
 
 **Join requests linked to no account** (waiting, rejected or expired) are not touched here:
 do the next task for them too, whether or not the person has an account.
+
+**Before you run it, look at the summary.** The script deletes the person's reactions and
+"said by" links, but the statements Burak wrote, and their earlier wordings, stay, and a
+statement may still carry what the person said. List the statements they are named in, and
+review or reword each one in the app (Burak's edit) before or after the deletion:
+```
+sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT st.Id, p.TitleEn, st.\"Group\", st.Version, st.TextEn FROM SummaryStatementSpeakers sp
+  JOIN SummaryStatements st ON st.Id = sp.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE;"
+```
 
 Find the id as above and run, **first on the trial copy**:
 ```

@@ -86,7 +86,7 @@ npm --prefix src/web run dev:api
 
 The last two run the real client against a local API; sign in with a link
 from the emails saved in `src/api/IdeaDiscovery.Api/emails/`. The room's
-idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
+idea page, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
 summary's API is built too (statements in three groups, owners' Right and Not
 right, Burak's add, confirm, edit and remove, with their source); its screen
