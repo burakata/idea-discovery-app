@@ -106,8 +106,9 @@ Read before planning: the Phase 1 PRD,
   anyone writing or reviewing code: docs/engineering.md.
 - The main session leads and does not write app code; the implementer
   subagent does, and the code-reviewer subagent reviews it.
-- Work in small steps, one pull request each, and wait for Burak's go-ahead
-  before starting the next.
+- Work in small steps, one pull request each. Burak approves each plan; once
+  he has, move on to the plan's next pull request without asking. New plans,
+  product decisions and every merge still wait for his yes.
 - Ask Burak when a requirement is unclear instead of assuming. Put decisions
   to him one at a time, with a recommendation.
 - Record every product or technical decision in docs/decisions.md.
