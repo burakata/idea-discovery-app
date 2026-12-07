@@ -574,6 +574,8 @@ UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND Conversat
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
@@ -737,6 +739,12 @@ SELECT 'message' AS what, p.TitleEn AS Project, c.Number AS Conversation, m.Sequ
   WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE ORDER BY m.CreatedAt;
 SELECT 'translation' AS what, t.Language, t.Text, t.CreatedAt FROM MessageTranslations t
   JOIN Messages m ON m.Id = t.MessageId WHERE m.AuthorId = '$PERSON_ID' COLLATE NOCASE;
+SELECT 'summary reaction' AS what, p.TitleEn AS Project, st.TextEn AS Statement, r.Kind, r.Correction, r.CorrectionLanguage, r.CreatedAt, r.UpdatedAt FROM SummaryReactions r
+  JOIN SummaryStatements st ON st.Id = r.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE r.UserId = '$PERSON_ID' COLLATE NOCASE ORDER BY r.CreatedAt;
+SELECT 'summary statement said by them' AS what, p.TitleEn AS Project, st.TextEn AS Statement, st."Group", st.CreatedAt FROM SummaryStatementSpeakers sp
+  JOIN SummaryStatements st ON st.Id = sp.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE AND st.RemovedAt IS NULL ORDER BY st.CreatedAt;
 SELECT 'invitation' AS what, Email, DisplayName, Language, CreatedAt, ExpiresAt, RevokedAt, AcceptedAt FROM Invitations
   WHERE AcceptedUserId = '$PERSON_ID' COLLATE NOCASE
      OR Email = (SELECT Email FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE) COLLATE NOCASE;
@@ -783,6 +791,10 @@ UNION ALL SELECT 'Conversations', COUNT(*) FROM Conversations
 UNION ALL SELECT 'Messages', COUNT(*) FROM Messages
 UNION ALL SELECT 'MessageTranslations', COUNT(*) FROM MessageTranslations
 UNION ALL SELECT 'LeadDrafts', COUNT(*) FROM LeadDrafts
+UNION ALL SELECT 'SummaryStatements', COUNT(*) FROM SummaryStatements
+UNION ALL SELECT 'SummaryStatementVersions', COUNT(*) FROM SummaryStatementVersions
+UNION ALL SELECT 'SummaryStatementSpeakers', COUNT(*) FROM SummaryStatementSpeakers
+UNION ALL SELECT 'SummaryReactions', COUNT(*) FROM SummaryReactions
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
 ```
@@ -809,6 +821,10 @@ INSERT INTO target SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCA
 CREATE TEMP TABLE one_project (n INTEGER CHECK (n = 1));
 INSERT INTO one_project SELECT COUNT(*) FROM target;
 DELETE FROM LeadDrafts WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM SummaryStatementSpeakers WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM SummaryStatementVersions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
 DELETE FROM Messages WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
@@ -837,7 +853,8 @@ diff <(counts "$before") <(counts "$trial")
    It prints exactly one line, `0|0|0` (from the checkpoint), when it worked; the
    `diff` then lists the tables that changed. `Projects` must be one lower, and the other
    lines only what belonged to that project (`LeadDrafts`: all of the project's drafts, the
-   Lead's private proposals; `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
+   Lead's private proposals; the four `Summary...` tables: the project's summary statements,
+   their versions, who said them and the owners' reactions and corrections; `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
    the differences surprise you, stop here.
 4. **Then the real one**, and the same comparison:
 ```
@@ -865,7 +882,7 @@ delete anything" above first, then:
 
 **What it does by default.** It removes the person's sign-in records, sessions, invitations,
 join requests linked to their account, memberships and the entries in the log of actions
-that they made. Their **messages stay** in the conversation, so the others' conversation
+that they made. Their **summary reactions and corrections** (what they marked Right or Not right, and any correction they typed) and their "said by" links are deleted, whatever is done with the messages; the statements themselves are Burak's and stay. Their **messages stay** in the conversation, so the others' conversation
 still makes sense, but the account row they point at is blanked in place: no name, no
 email address, no language. The discussion shows such a message as written by a "Former
 participant", with the label that the writer has left. This is cleaner than a shared
@@ -902,9 +919,20 @@ open on the conversation may not show that one until the page is reloaded.
 **Join requests linked to no account** (waiting, rejected or expired) are not touched here:
 do the next task for them too, whether or not the person has an account.
 
-Find the id as above and run, **first on the trial copy**:
+**Before you run it, look at the summary.** The script deletes the person's reactions and
+"said by" links, but the statements Burak wrote, and their earlier wordings, stay, and a
+statement may still carry what the person said. List the statements they are named in, and
+review or reword each one in the app (Burak's edit). Do it before the deletion: afterwards the
+"said by" links are gone and the list is empty. Find the id as above:
 ```
 PERSON_ID='paste-the-id-here'
+sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT st.Id, p.TitleEn, st.\"Group\", st.Version, st.TextEn FROM SummaryStatementSpeakers sp
+  JOIN SummaryStatements st ON st.Id = sp.StatementId JOIN Projects p ON p.Id = st.ProjectId
+  WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE;"
+```
+
+Then run, in the same shell, **first on the trial copy**:
+```
 ALSO_DELETE_MESSAGES=no
 MESSAGES=kept
 MESSAGE_SQL=""
@@ -931,6 +959,8 @@ INSERT INTO target_invitation SELECT Id FROM Invitations
 CREATE TEMP TABLE target_request (Id TEXT);
 INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
 $MESSAGE_SQL
+DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
@@ -966,7 +996,8 @@ exactly the person's when they were deleted; `LeadDrafts` is unchanged when the 
 stay and lower by the drafts removed when they were deleted (the ones answering their
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
-what was theirs. Look at the trial's account too:
+what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
+their reactions and "said by" links, and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
