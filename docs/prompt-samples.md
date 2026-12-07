@@ -31,7 +31,7 @@ Invented sample project (home-cooked meals).
 
 **Tom:** Has anyone tried something like this? What worked for them?
 
-**Assistant:** Burak can talk that through with you; for now I'm just trying to understand how yours would work. Imagine a customer wants a meal tomorrow: what happens first?
+**Assistant:** Burak can talk that through with you; for now I'm just trying to understand how yours would work. Let's take one real order as an example: how does it start?
 
 # Translation samples
 
