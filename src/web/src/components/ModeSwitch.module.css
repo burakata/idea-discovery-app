@@ -1,0 +1,85 @@
+.group {
+  display: grid;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-paper);
+  cursor: pointer;
+}
+
+.option + .option {
+  border-top: 1px solid var(--color-line);
+}
+
+.option:hover {
+  background: var(--color-bg-soft);
+}
+
+.selected {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.selected:hover {
+  background: var(--color-accent-tint);
+}
+
+/* Hidden but still the control: focus shows on the whole option. */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.option:has(.input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  font-weight: var(--weight-medium);
+}
+
+.help {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}

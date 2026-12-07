@@ -57,6 +57,8 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   // The assistant's drafts.
   conversation_not_active: 'conversationNotActive',
   draft_open: 'draftOpen',
+  ai_off: 'aiOff',
+  invalid_mode: 'invalidRequest',
   lead_unavailable: 'leadUnavailable',
   draft_not_ready: 'draftDealtWith',
   draft_not_open: 'draftDealtWith',

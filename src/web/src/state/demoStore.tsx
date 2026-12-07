@@ -9,6 +9,7 @@ import { DEFAULT_LANG, isLang, otherLang, type Lang } from '../languages'
 import { ApiError } from '../api/client'
 import {
   StoreContext,
+  type AiMode,
   type InviteInput,
   type JoinInput,
   type Me,
@@ -26,7 +27,7 @@ import type { AppState, Message, Person, QueueItem, Room } from './types'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 10
+const VERSION = 11
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -38,14 +39,15 @@ type Action =
   | { type: 'viewAs'; id: string }
   | { type: 'language'; lang: Lang }
   | { type: 'send'; roomId: string; text: string }
-  | { type: 'autoReply'; roomId: string; replyTo: string }
+  // The scripted reply Automatic mode posts by itself; `mention` when it answers @Lead.
+  | { type: 'autoReply'; roomId: string; replyTo: string; mention: boolean }
   // The next scripted line as a draft for Burak, written for this person's language.
   | { type: 'draftFor'; roomId: string; replyTo: string }
   | { type: 'react'; roomId: string; statementId: string; kind: 'right' | 'notRight' | null; correction?: string }
   | { type: 'approve'; roomId: string; itemId: string }
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
-  | { type: 'autoSwitch'; roomId: string; on: boolean }
+  | { type: 'aiMode'; roomId: string; number: number; mode: AiMode }
   | { type: 'confirm'; roomId: string; statementId: string }
   | { type: 'editStatement'; roomId: string; statementId: string; text: string }
   | { type: 'removeStatement'; roomId: string; statementId: string }
@@ -88,6 +90,7 @@ export function createInitialState(): AppState {
           state: 'active',
           startedAt: roomRules.SAMPLE_STARTED_AT,
           finishedAt: null,
+          aiMode: 'review',
           messages: seed?.messages ?? [],
         },
       ],
@@ -99,7 +102,7 @@ export function createInitialState(): AppState {
       })),
       jobFlow: project.jobFlow,
       queue: seed?.queue ?? [],
-      autoReply: false,
+      posted: [],
       scriptIndex: seed?.scriptIndex ?? 0,
     }
   }
@@ -238,10 +241,15 @@ export function reducer(state: AppState, action: Action): AppState {
           // With approval on, an owner's message produces a draft for Burak, not a reply. As in
           // the API, one draft waits at a time: while it does, another message makes no new one.
           const waiting = room.queue.some((item) => item.kind === 'message')
-          if (viewer.role !== 'owner' || room.autoReply || !line || waiting) return next
+          // Review only: Off does nothing and Automatic answers after a short wait. An owner's
+          // message calls the assistant, and so does @Lead from anyone.
+          const mention = roomRules.mentionsLead(action.text)
+          if (roomRules.activeOf(room)?.aiMode !== 'review' || (viewer.role !== 'owner' && !mention) || !line || waiting)
+            return next
           const draft: QueueItem = {
             id: `q${state.seq + 1}`,
             kind: 'message',
+            ...(mention ? { mention: true } : {}),
             replyTo: viewer.id,
             lang: viewer.language,
             text: line[viewer.language],
@@ -260,12 +268,25 @@ export function reducer(state: AppState, action: Action): AppState {
         (room) => {
           const line = scriptLine(room.scriptIndex)
           const lang = state.people[action.replyTo].language
-          if (!room.autoReply || !line || !roomRules.activeOf(room)) return room
+          const active = roomRules.activeOf(room)
+          // The mode is read again now: Burak may have changed it during the wait.
+          if (active?.aiMode !== 'automatic' || !line) return room
+          const answers = [...active.messages].reverse().find((message) => message.authorId === action.replyTo)
           return {
             ...roomRules.addToActive(
               room,
               assistantMessage(`m${state.seq}`, lang, line[lang], line[otherLang(lang)]),
             ),
+            posted: [
+              ...room.posted,
+              {
+                id: `p${state.seq}`,
+                conversationNumber: active.number,
+                messageId: `m${state.seq}`,
+                answersMessageId: answers?.id ?? null,
+                mention: action.mention,
+              },
+            ],
             scriptIndex: room.scriptIndex + 1,
           }
         },
@@ -386,9 +407,20 @@ export function reducer(state: AppState, action: Action): AppState {
         }),
       }))
 
-    case 'autoSwitch':
-      // Drafts already in the queue stay there.
-      return updateRoom(state, action.roomId, (room) => ({ ...room, autoReply: action.on }))
+    case 'aiMode':
+      // The same mode again changes nothing. Off closes the draft that waits; Review and
+      // Automatic leave it, and drafts already waiting stay in the queue.
+      return updateRoom(state, action.roomId, (room) => {
+        const conversation = room.conversations.find((entry) => entry.number === action.number)
+        if (!conversation || conversation.aiMode === action.mode) return room
+        return {
+          ...room,
+          conversations: room.conversations.map((entry) =>
+            entry === conversation ? { ...entry, aiMode: action.mode } : entry,
+          ),
+          queue: action.mode === 'off' ? room.queue.filter((item) => item.kind !== 'message') : room.queue,
+        }
+      })
 
     case 'confirm':
       return updateRoom(state, action.roomId, (room) => ({
@@ -696,7 +728,7 @@ export function createRoomActions(
   }
   const actions: Pick<
     Store,
-    'listConversations' | 'readMessages' | 'postMessage' | 'finishConversation' | 'startConversation'
+    'listConversations' | 'readMessages' | 'postMessage' | 'finishConversation' | 'startConversation' | 'setAiMode'
   > = {
     listConversations: async (projectId) => roomRules.conversationsOf(latest.current, projectId),
     readMessages: async (projectId, number, cursor) =>
@@ -705,10 +737,19 @@ export function createRoomActions(
       const clean = roomRules.checkToPost(latest.current, projectId, number, text)
       const writer = latest.current.people[latest.current.viewAs]
       apply({ type: 'send', roomId: projectId, text: clean })
-      if (writer.role === 'owner' && latest.current.rooms[projectId].autoReply) {
-        later(() => apply({ type: 'autoReply', roomId: projectId, replyTo: writer.id }), AUTO_REPLY_DELAY_MS)
+      const mention = roomRules.mentionsLead(clean)
+      const active = roomRules.activeOf(latest.current.rooms[projectId])
+      if (active?.aiMode === 'automatic' && (writer.role === 'owner' || mention)) {
+        later(
+          () => apply({ type: 'autoReply', roomId: projectId, replyTo: writer.id, mention }),
+          AUTO_REPLY_DELAY_MS,
+        )
       }
       return roomRules.lastActiveMessage(latest.current, projectId)
+    },
+    setAiMode: async (projectId, number, mode) => {
+      roomRules.checkToSetMode(latest.current, projectId, number, mode)
+      apply({ type: 'aiMode', roomId: projectId, number, mode })
     },
     finishConversation: async (projectId) => {
       const now = new Date()
