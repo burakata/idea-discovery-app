@@ -12,13 +12,12 @@ namespace IdeaDiscovery.Api.Tests;
 public class LeadApproveBodyTests
 {
     // A body of unknown length is sent chunked, with no Content-Length.
-    private sealed class ChunkedContent(string text, string contentType) : HttpContent
+    private sealed class ChunkedContent(string text) : HttpContent
     {
         private readonly byte[] _bytes = Encoding.UTF8.GetBytes(text);
         protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
             stream.WriteAsync(_bytes, 0, _bytes.Length);
         protected override bool TryComputeLength(out long length) { length = -1; return false; }
-        public override string ToString() => contentType;
     }
 
     private static async Task<HttpResponseMessage> PostRaw(Person burak, string url, HttpContent? content, string? contentType)
@@ -49,7 +48,7 @@ public class LeadApproveBodyTests
     {
         using var f = new RoomsFactory();
         var (r, draft) = await ReadyDraft(f);
-        var response = await PostRaw(r.Burak, ApproveUrl(r.ProjectId, draft.Id), new ChunkedContent("{\"text\": ", "application/json"), "application/json");
+        var response = await PostRaw(r.Burak, ApproveUrl(r.ProjectId, draft.Id), new ChunkedContent("{\"text\": "), "application/json");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("invalid_request", await r.Burak.ErrorCode(response));
         AssertNothingPublished(r, f);
@@ -63,6 +62,21 @@ public class LeadApproveBodyTests
         var response = await PostRaw(r.Burak, ApproveUrl(r.ProjectId, draft.Id),
             new StringContent("{\"text\": \"x\"}", Encoding.UTF8), "text/plain");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await r.Burak.ErrorCode(response));
+        AssertNothingPublished(r, f);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{\"txt\":\"edited\"}")]
+    public async Task A_json_body_that_is_not_an_object_with_only_text_is_refused_and_nothing_is_posted(string body)
+    {
+        using var f = new RoomsFactory();
+        var (r, draft) = await ReadyDraft(f);
+        var response = await PostRaw(r.Burak, ApproveUrl(r.ProjectId, draft.Id), new StringContent(body, Encoding.UTF8), "application/json");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await r.Burak.ErrorCode(response));
         AssertNothingPublished(r, f);
     }
 

@@ -41,7 +41,7 @@ export function useConversationFeed(
       number: start.current.number,
       conversations: start.current.conversations,
       intervalMs,
-      language: () => readerLanguage.current ?? '',
+      language: () => readerLanguage.current,
       source: {
         listConversations: (id) => latest.current.listConversations(id),
         readMessages: (id, n, cursor) => latest.current.readMessages(id, n, cursor),

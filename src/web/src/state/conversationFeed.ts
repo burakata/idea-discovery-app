@@ -64,7 +64,7 @@ export interface FeedOptions {
   source: FeedSource
   // The reader's language now. A message in another language with no translation yet awaits one.
   // Without it, a finished conversation is never read again.
-  language?: () => string
+  language?: () => string | undefined
   intervalMs?: number
   timers?: FeedTimers
   visibility?: FeedVisibility
