@@ -59,6 +59,16 @@ describe('a statement from the API', () => {
     })
   })
 
+  it('keeps a correction’s translation when it is text, and drops it when empty or missing', () => {
+    const withTranslation = (translation: unknown) =>
+      toStatement({ ...row, reactions: [{ ...row.reactions[0], correction: { text: 'Not always.', language: 'en', translation } }] })
+        ?.reactions[0].correction
+    expect(withTranslation('Her zaman değil.')).toEqual({ text: 'Not always.', language: 'en', translation: 'Her zaman değil.' })
+    expect(withTranslation('')).toEqual({ text: 'Not always.', language: 'en' })
+    expect(withTranslation(null)).toEqual({ text: 'Not always.', language: 'en' })
+    expect(withTranslation(undefined)).toEqual({ text: 'Not always.', language: 'en' })
+  })
+
   it('has no confirmation and no conversation when the API says none', () => {
     const early = toStatement({ ...row, group: 'early', conversationNumber: null, confirmedAt: null, confirmedByName: null })
     expect(early).toMatchObject({ group: 'early', conversationNumber: null, confirmedAt: null, confirmedByName: null })

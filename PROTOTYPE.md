@@ -103,6 +103,10 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 - The approval rules: AI messages wait for Burak unless the room's switch is
   on; summary and job-flow changes always wait; approved statements become
   early interpretations, never confirmed.
+- When Burak edits a statement owners have already reacted to, their
+  reactions stay, and each shows that it was given to the earlier wording,
+  with those words. Burak types every statement in both languages; the demo
+  never translates one.
 
 ## What is simulated
 
@@ -142,10 +146,6 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 
 ## Questions the prototype raises
 
-- When Burak edits a statement owners have already reacted to, their
-  reactions stay, and each shows that it was given to the earlier wording,
-  with those words. Burak types every statement in both languages; the demo
-  never translates one.
 - With approval on, an owner sees "Sent. A reply may appear here later; there’s no need to
   wait." for as long as Burak takes. Nothing tells them when it arrives.
 - Burak's own screens (queue, private notes) are always English and

@@ -246,7 +246,7 @@ const en = {
     nothingShared: 'Nothing has been shared yet.',
     loading: 'Loading the summary…',
     loadError: 'We could not load the summary. Try again.',
-    takeBack: 'Tap your answer again to take it back.',
+    takeBack: 'Press your answer again to take it back.',
     retry: 'Try again',
     confirmedBy: 'Confirmed by {name}, {date}',
     sourceDiscussion: 'Source: the discussion',

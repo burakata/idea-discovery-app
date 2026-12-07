@@ -55,6 +55,13 @@ describe('the demo’s summary as the API would give it', () => {
     expect(list.find((s) => s.id === 'neighbours-buy')?.reactions.every((r) => r.earlierText === null)).toBe(true)
   })
 
+  it('carries the seeded correction’s translation', async () => {
+    const order = await find(demoAs('elif'), 'order-ahead')
+    const tom = order?.reactions.find((r) => r.person.id === 'tom')
+    expect(tom?.correction?.language).toBe('en')
+    expect(tom?.correction?.translation).toMatch(/^Her zaman bir gün/)
+  })
+
   it('marks a person who has left the project, on a reaction and on a statement', async () => {
     const demo = demoAs('burak')
     demo.leave('tom')

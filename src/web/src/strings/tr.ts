@@ -230,7 +230,7 @@ const tr: Strings = {
     nothingShared: 'Henüz paylaşılan bir şey yok.',
     loading: 'Özet yükleniyor…',
     loadError: 'Özet yüklenemedi. Yeniden deneyin.',
-    takeBack: 'Geri almak için yanıtınıza yeniden dokunun.',
+    takeBack: 'Geri almak için aynı yanıta yeniden basın.',
     retry: 'Yeniden dene',
     confirmedBy: 'Onaylayan: {name}, {date}',
     sourceDiscussion: 'Kaynak: sohbet',
@@ -271,7 +271,7 @@ const tr: Strings = {
       {
         title: 'Neden saklıyoruz',
         paragraphs: [
-          'Adınızı, e-posta adresinizi, mesajlarınızı, ortak özetteki yanıtlarınızı ve düzeltmelerinizi ve projenin içeriğini kullanırız, çünkü danışmandan istediğiniz iş için bunlar gereklidir (AB Genel Veri Koruma Tüzüğü, GDPR, m. 6/1-b).',
+          'Adınızı, e-posta adresinizi, mesajlarınızı, ortak özetteki yanıtlarınızı ve düzeltmelerinizi, projenin içeriğini kullanırız, çünkü danışmandan istediğiniz iş için bunlar gereklidir (AB Genel Veri Koruma Tüzüğü, GDPR, m. 6/1-b).',
           'Giriş kayıtlarını, katılma isteği kayıtlarını ve işlem kaydını (tarayıcı ya da cihaz bilgileri ve IP adresleri dâhil) saklarız, çünkü hesapların güvenliğini sağlamakta meşru bir menfaatimiz vardır (GDPR m. 6/1-f).',
         ],
         points: [],
