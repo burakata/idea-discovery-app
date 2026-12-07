@@ -54,6 +54,7 @@ public static class LeadEndpoints
                 .Where(c => c.ProjectId == project.Id && c.Number == n).SingleOrDefaultAsync();
             if (conversation is null) return Results.NotFound();
             if (conversation.State != ConversationState.Active) return Conflict("conversation_not_active");
+            if (conversation.AiMode == AiMode.Off) return Conflict("ai_off");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var result = await Retrying(() => creator.CreateAsync(
@@ -65,8 +66,53 @@ public static class LeadEndpoints
                     return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
+                case CreateKind.AiOff: return Conflict("ai_off");
                 default: return Conflict("lead_unavailable");
             }
+        });
+
+        // Only Burak changes the mode (this group). Off closes the open drafts in the same
+        // transaction, so nothing written under the old mode can be approved or posted.
+        consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/ai-mode", async (
+            Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            if (!int.TryParse(number, out var n)) return Results.NotFound();
+            var conversation = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == project.Id && c.Number == n).SingleOrDefaultAsync();
+            if (conversation is null) return Results.NotFound();
+            if (await ReadMode(http) is not { } mode) return Results.BadRequest(new { error = "invalid_mode" });
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var now = clock.GetUtcNow().UtcDateTime;
+            var outcome = await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // The read and the one conditional update share a transaction (a busy or changed database
+                // is retried), and only an Active conversation still in the old mode changes, so two
+                // changes cannot both log.
+                var current = await db.Conversations.AsNoTracking()
+                    .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id)
+                    .Select(c => new { c.State, c.AiMode }).SingleAsync();
+                if (current.State != ConversationState.Active) return "conversation_not_active";
+                if (current.AiMode == mode) return "ok";
+                var from = current.AiMode;
+                var changed = await db.Conversations
+                    .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id
+                        && c.State == ConversationState.Active && c.AiMode == from)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.AiMode, mode));
+                if (changed == 0) return "ok"; // a parallel change to the same conversation won
+                if (mode == AiMode.Off) await LeadDraftCreator.CloseOpenAsync(db, project.Id, conversation.Id, now);
+                AuditLog.Add(db, clock, "ai_mode_changed", actor, Ip(http), project.Id,
+                    $"conversation:{conversation.Id} {Wire(from.ToString())} -> {Wire(mode.ToString())}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return "ok";
+            });
+            if (outcome != "ok") return Conflict(outcome);
+            return Results.Ok(new { number = conversation.Number, aiMode = Wire(mode.ToString()) });
         });
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/approve", async (
@@ -88,52 +134,21 @@ public static class LeadEndpoints
             }
             else if (body is null && http.Request.ContentLength > 0 && http.Request.HasJsonContentType()) return Invalid();
 
-            // A finished conversation takes nothing more, whatever the draft says.
+            // A finished conversation takes nothing more, whatever the draft says; neither does an Off one.
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
+            if (await ConversationIsOff(db, project.Id, draft.ConversationId)) return Conflict("ai_off");
             if (draft.State != LeadDraftState.Ready) return Conflict("draft_not_ready");
 
             var final = edited ?? draft.Text!;
+            if (LeadOutput.IsNoReply(final)) return Invalid();
             var actor = SessionValidation.UserId(http.User)!.Value;
-            var now = clock.GetUtcNow().UtcDateTime;
-            var messageId = Guid.NewGuid();
-            var language = draft.Language;
-            var assistant = MessageAuthorKind.Assistant.ToString();
-
-            var outcome = await Retrying(async () =>
-            {
-                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
-                await using var tx = await db.Database.BeginTransactionAsync();
-                // Only a draft that is still Ready in a conversation that is still Active is approved,
-                // so two approvals cannot both win and nothing is posted into a finished conversation.
-                var changed = await db.LeadDrafts
-                    .Where(d => d.Id == draft.Id && d.ProjectId == project.Id && d.State == LeadDraftState.Ready
-                        && db.Conversations.Any(c => c.Id == d.ConversationId && c.ProjectId == project.Id
-                            && c.State == ConversationState.Active))
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(d => d.State, LeadDraftState.Approved)
-                        .SetProperty(d => d.Text, final)
-                        .SetProperty(d => d.DecidedById, (Guid?)actor)
-                        .SetProperty(d => d.DecidedAt, (DateTime?)now)
-                        .SetProperty(d => d.UpdatedAt, now));
-                if (changed == 0) return false;
-
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("Id", "ConversationId", "AuthorKind", "AuthorId", "Text", "Language", "CreatedAt", "Sequence")
-                    SELECT {messageId}, c."Id", {assistant}, NULL, {final}, {language}, {now},
-                           COALESCE((SELECT MAX(m."Sequence") FROM "Messages" m WHERE m."ConversationId" = c."Id"), 0) + 1
-                    FROM "Conversations" c
-                    WHERE c."Id" = {draft.ConversationId} AND c."ProjectId" = {project.Id}
-                    """);
-                await db.LeadDrafts.Where(d => d.Id == draft.Id)
-                    .ExecuteUpdateAsync(s => s.SetProperty(d => d.PublishedMessageId, (Guid?)messageId));
-                AuditLog.Add(db, clock, "lead_draft_approved", actor, Ip(http), project.Id, $"draft:{draft.Id}");
-                await db.SaveChangesAsync();
-                await tx.CommitAsync();
-                return true;
-            });
-            if (!outcome)
+            var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
+                draft, final, LeadDraftState.Ready, LeadDraftState.Approved,
+                "lead_draft_approved", _ => $"draft:{draft.Id}", Ip(http), actor));
+            if (messageId is null)
             {
                 db.ChangeTracker.Clear();
+                if (await ConversationIsOff(db, project.Id, draft.ConversationId)) return Conflict("ai_off");
                 return await ConversationIsActive(db, project.Id, draft.ConversationId)
                     ? Conflict("draft_not_ready")
                     : Conflict("conversation_not_active");
@@ -143,7 +158,7 @@ public static class LeadEndpoints
                 .Select(c => c.Number).SingleAsync();
             translations.Wake();
             var message = (await ConversationEndpoints.ReadMessages(
-                db, project.Id, null, 0, messageId, await ConversationEndpoints.ReaderLanguage(db, http.User))).Single();
+                db, project.Id, null, 0, messageId.Value, await ConversationEndpoints.ReaderLanguage(db, http.User))).Single();
             return Results.Created($"/projects/{project.Id}/conversations/{number}/messages/{messageId}", message.Body);
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
@@ -154,6 +169,7 @@ public static class LeadEndpoints
             if (project is null) return Results.NotFound();
             var draft = await FindDraft(db, project.Id, draftId);
             if (draft is null) return Results.NotFound();
+            if (draft.State == LeadDraftState.Published) return Conflict("draft_not_ready");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var now = clock.GetUtcNow().UtcDateTime;
@@ -188,6 +204,8 @@ public static class LeadEndpoints
             if (draft is null) return Results.NotFound();
 
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
+            if (await ConversationIsOff(db, project.Id, draft.ConversationId)) return Conflict("ai_off");
+            if (draft.State == LeadDraftState.Published) return Conflict("draft_not_ready");
             var latest = await LatestSequence(db, draft.ConversationId);
             var now = clock.GetUtcNow().UtcDateTime;
             var stuckBefore = StuckBefore(now, ai);
@@ -226,6 +244,7 @@ public static class LeadEndpoints
                     return Results.Accepted(null, Describe(result.Draft, number, 0));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
+                case CreateKind.AiOff: return Conflict("ai_off");
                 // The draft changed under us (another request decided it first).
                 default: return Conflict("draft_not_redraftable");
             }
@@ -254,6 +273,10 @@ public static class LeadEndpoints
         db.Conversations.AsNoTracking().AnyAsync(c =>
             c.Id == conversationId && c.ProjectId == projectId && c.State == ConversationState.Active);
 
+    private static Task<bool> ConversationIsOff(AppDbContext db, Guid projectId, Guid conversationId) =>
+        db.Conversations.AsNoTracking().AnyAsync(c =>
+            c.Id == conversationId && c.ProjectId == projectId && c.AiMode == AiMode.Off);
+
     private static async Task<int> LatestSequence(AppDbContext db, Guid conversationId) =>
         await db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId)
             .Select(m => (int?)m.Sequence).MaxAsync() ?? 0;
@@ -267,6 +290,8 @@ public static class LeadEndpoints
         originalText = d.OriginalText,
         language = d.Language,
         trigger = Wire(d.Trigger.ToString()),
+        mode = Wire(d.Mode.ToString()),
+        publishedMessageId = d.PublishedMessageId,
         answersMessageId = d.AnswersMessageId,
         stale = d.State == LeadDraftState.Ready && latestSequence > d.SeenSequence,
         failureReason = d.FailureReason,
@@ -286,6 +311,28 @@ public static class LeadEndpoints
     }
 
     private static IResult Conflict(string error) => Results.Conflict(new { error });
+
+    // The exact lowercase name of a mode in a JSON string; anything else is null.
+    private static async Task<AiMode?> ReadMode(HttpContext http)
+    {
+        try
+        {
+            if (!http.Request.HasJsonContentType()) return null;
+            var body = await http.Request.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            if (body.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !body.TryGetProperty("mode", out var value)
+                || value.ValueKind != System.Text.Json.JsonValueKind.String) return null;
+            return value.GetString() switch
+            {
+                "off" => AiMode.Off,
+                "review" => AiMode.Review,
+                "automatic" => AiMode.Automatic,
+                _ => null,
+            };
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+        catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
+    }
 
     private static IResult Invalid() => Results.BadRequest(new { error = "invalid_request" });
 

@@ -4,7 +4,7 @@ using static IdeaDiscovery.Api.Data.SqliteRetry;
 
 namespace IdeaDiscovery.Api.Lead;
 
-public enum CreateKind { Created, DraftOpen, NotConfigured, ConversationNotActive }
+public enum CreateKind { Created, DraftOpen, NotConfigured, ConversationNotActive, AiOff }
 
 public sealed record CreateResult(CreateKind Kind, LeadDraft? Draft = null);
 
@@ -25,18 +25,24 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
     // Waits for a wake-up or the poll interval (real time, whatever the app's clock says).
     public Task WaitAsync(TimeSpan poll, CancellationToken stop) => _signal.WaitAsync(poll, stop);
 
-    // After an owner's message was stored and answered. Never throws and never
-    // changes that answer: if this fails, the message stands and Burak can ask the Lead.
-    public async Task AfterOwnerMessageAsync(AppDbContext db, Guid projectId, int conversationNumber, Guid messageId)
+    // After a person's message was stored and answered: an owner's message calls the Lead,
+    // and so does any message that mentions it (Burak's included); Burak's others do not.
+    // Never throws and never changes that answer: if this fails, the message stands and
+    // Burak can ask the Lead.
+    public async Task AfterMessageAsync(
+        AppDbContext db, Guid projectId, int conversationNumber, Guid messageId, string text, bool fromConsultant)
     {
         if (!Enabled) return;
+        var mention = LeadMention.Calls(text);
+        if (fromConsultant && !mention) return;
+        var trigger = mention ? LeadDraftTrigger.Mention : LeadDraftTrigger.OwnerMessage;
         try
         {
             var conversationId = await db.Conversations.AsNoTracking()
                 .Where(c => c.ProjectId == projectId && c.Number == conversationNumber)
                 .Select(c => c.Id).SingleAsync();
             var result = await Retrying(() => CreateAsync(
-                db, projectId, conversationId, LeadDraftTrigger.OwnerMessage, messageId, null));
+                db, projectId, conversationId, trigger, messageId, null));
             if (result.Kind == CreateKind.Created && result.Draft!.State == LeadDraftState.Queued) Wake();
         }
         catch (Exception ex)
@@ -47,7 +53,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
     }
 
     // Saves a new draft for the conversation, unless one is open, the provider is
-    // not set or the conversation is not Active. Past a cap the draft is stored
+    // not set, the conversation is not Active or its AI mode is Off. Past a cap the draft is stored
     // Failed. Whoever calls this wakes the worker once their change is committed.
     public async Task<CreateResult> CreateAsync(
         AppDbContext db, Guid projectId, Guid conversationId,
@@ -56,9 +62,11 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         if (!Enabled) return new CreateResult(CreateKind.NotConfigured);
         db.ChangeTracker.Clear(); // a retry must not add the draft twice
 
-        var active = await db.Conversations.AsNoTracking().AnyAsync(c =>
-            c.Id == conversationId && c.ProjectId == projectId && c.State == ConversationState.Active);
-        if (!active) return new CreateResult(CreateKind.ConversationNotActive);
+        var mode = await db.Conversations.AsNoTracking()
+            .Where(c => c.Id == conversationId && c.ProjectId == projectId && c.State == ConversationState.Active)
+            .Select(c => (AiMode?)c.AiMode).SingleOrDefaultAsync();
+        if (mode is null) return new CreateResult(CreateKind.ConversationNotActive);
+        if (mode == AiMode.Off) return new CreateResult(CreateKind.AiOff);
         if (await db.LeadDrafts.AnyAsync(d => d.ConversationId == conversationId
                 && (d.State == LeadDraftState.Queued || d.State == LeadDraftState.Drafting || d.State == LeadDraftState.Ready)))
             return new CreateResult(CreateKind.DraftOpen);
@@ -77,6 +85,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
             ConversationId = conversationId,
             State = capped ? LeadDraftState.Failed : LeadDraftState.Queued,
             Trigger = trigger,
+            Mode = mode.Value,
             AnswersMessageId = answersMessageId,
             RequestedById = requestedById,
             PromptVersion = prompt.Version,

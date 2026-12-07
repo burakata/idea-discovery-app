@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
 
@@ -9,16 +10,17 @@ namespace IdeaDiscovery.Api.Lead;
 // (the creator's channel only wakes it, and a poll is the fallback), claims one by
 // Queued to Drafting, builds the context from the database at that moment, asks
 // the model within the timeout, and stores the result. Nothing here can change or
-// lose a person's message, and nothing here reaches owners: a draft is only
-// published by Burak's approval. Logs say what happened, never what was in it.
+// lose a person's message. A draft reaches owners only through LeadPublisher: by
+// Burak's approval, or here when it was written in Automatic mode and nothing
+// changed meanwhile. Logs say what happened, never what was in it.
 public sealed class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt,
-    LeadDraftCreator creator, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
 
-    public const string NoReplyToken = "NO_PUBLIC_REPLY";
+    public const string NoReplyToken = LeadOutput.NoReplyToken;
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -109,7 +111,8 @@ public sealed class LeadWorker(
             return;
         }
 
-        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop);
+        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, draft.Language, stop,
+            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null);
         if (built is null)
         {
             await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
@@ -138,13 +141,81 @@ public sealed class LeadWorker(
 
         if (failure is not null)
             await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
-        else if (output!.Contains(NoReplyToken, StringComparison.Ordinal))
+        else if (LeadOutput.IsNoReply(output!))
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
         else if (ConversationEndpoints.Clean(output) is { } text)
-            await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+        {
+            if (!await TryPublishAutomaticallyAsync(db, draft, text, built.LastSequence)
+                && !await TryReplaceStaleAsync(db, draft, built.LastSequence))
+                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+        }
         else
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
     }
+
+    // A chat reply written in Automatic mode, for a message (not Burak's Ask or a redraft), is
+    // posted straight from Drafting if the conversation is still Active and Automatic and
+    // nothing newer was written. Otherwise (false) it goes to Burak's queue as Ready.
+    private async Task<bool> TryPublishAutomaticallyAsync(AppDbContext db, LeadDraft draft, string text, int seen)
+    {
+        if (!IsAutomaticEligible(draft)) return false;
+        var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
+            draft, text, LeadDraftState.Drafting, LeadDraftState.Published,
+            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen));
+        if (messageId is null) return false;
+        translations.Wake();
+        log.LogInformation("Lead draft {DraftId} was posted automatically.", draft.Id);
+        return true;
+    }
+
+    // An automatic draft that came back stale, while a newer message called the Lead (an owner's
+    // message, or anyone's @Lead), would leave every later message with "a draft is open". So it
+    // is closed and a fresh draft for the newest such message is queued, through the creator, so
+    // the caps and the one-open-draft rule still hold. Newer messages that call nothing (Burak
+    // without @Lead) change nothing: the draft is held Ready for the queue. False means that.
+    private async Task<bool> TryReplaceStaleAsync(AppDbContext db, LeadDraft draft, int seen)
+    {
+        if (!IsAutomaticEligible(draft)) return false;
+        var newer = await (
+            from m in db.Messages.AsNoTracking()
+            join pm in db.ProjectMembers.Where(x => x.ProjectId == draft.ProjectId) on m.AuthorId equals (Guid?)pm.UserId into members
+            from member in members.DefaultIfEmpty()
+            where m.ConversationId == draft.ConversationId && m.Sequence > seen && m.AuthorKind == MessageAuthorKind.Person
+            orderby m.Sequence
+            select new { m.Id, m.Text, FromOwner = member != null && member.Role == MemberRole.Owner }).ToListAsync();
+        var calling = newer.Select(m => new { m.Id, Mention = LeadMention.Calls(m.Text), m.FromOwner })
+            .Where(m => m.Mention || m.FromOwner).ToList();
+        if (calling.Count == 0) return false;
+        if (!await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == draft.ConversationId
+                && c.ProjectId == draft.ProjectId && c.State == ConversationState.Active && c.AiMode == AiMode.Automatic))
+            return false;
+
+        var anyMention = calling.Any(m => m.Mention);
+        var trigger = anyMention ? LeadDraftTrigger.Mention : LeadDraftTrigger.OwnerMessage;
+        var answers = calling.Last(m => m.Mention == anyMention).Id;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var created = await Retrying(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var closed = await db.LeadDrafts.Where(d => d.Id == draft.Id && d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.State, LeadDraftState.Closed)
+                    .SetProperty(d => d.UpdatedAt, now));
+            if (closed == 0) return null;
+            var result = await creator.CreateAsync(db, draft.ProjectId, draft.ConversationId, trigger, answers, null);
+            if (result.Kind != CreateKind.Created) return null; // not committed: the draft stays Drafting
+            await tx.CommitAsync();
+            return result.Draft;
+        });
+        if (created is null) return false;
+        if (created.State == LeadDraftState.Queued) creator.Wake();
+        log.LogInformation("Lead draft {DraftId} was stale; closed and replaced by {NewId}.", draft.Id, created.Id);
+        return true;
+    }
+
+    private static bool IsAutomaticEligible(LeadDraft draft) =>
+        draft.Mode == AiMode.Automatic && draft.Trigger != LeadDraftTrigger.Consultant && draft.RequestedById is null;
 
     // Only a row that is still Drafting changes: finishing the conversation may
     // have closed it meanwhile, and that wins.

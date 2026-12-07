@@ -21,7 +21,12 @@ of its database for the server's backups. The app is deployed, and M2a's
 release gate was passed on 7 December 2026, so real business owners may join.
 The API now has the Lead: in Review mode
 it writes drafts that only Burak sees, and nothing reaches the owners until he
-approves it. Burak's queue screen for them works against the API. Against the
+approves it. Burak's queue screen for them works against the API. From M2b
+each discussion has an AI mode that only Burak changes: Off (the AI stays
+silent), Review (the default, as above) or Automatic (the Lead's chat replies
+go out without approval, and it may choose not to reply). Anyone in the
+discussion can call it by writing `@Lead`; the API has this, and the screens
+for it follow. Against the
 real API, a message not in the reader's language now shows a translation
 beneath it, made in the background and stored; the original is never changed. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
