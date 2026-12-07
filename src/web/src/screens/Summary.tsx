@@ -4,6 +4,7 @@ import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
 import { TextArea } from '../components/Field'
+import { TranslationLine } from '../components/MessageBubble'
 import { StatementCard, type ReactionView } from '../components/StatementCard'
 import type { Room, SummaryKind, SummaryStatement } from '../state/context'
 import { useStore } from '../state/store'
@@ -168,7 +169,14 @@ function SummaryScreen({ room }: { room: Room }) {
       label: reaction.kind === 'right' ? t.summary.right : t.summary.notRight,
       note: reaction.person.left ? t.discussion.left : undefined,
       // Shown as written, in the language it was written in.
-      correction: reaction.correction && <p lang={reaction.correction.language}>{reaction.correction.text}</p>,
+      correction: reaction.correction && (
+        <>
+          <p lang={reaction.correction.language}>{reaction.correction.text}</p>
+          {reaction.correction.translation && reaction.correction.language !== lang && (
+            <TranslationLine label={t.discussion.translated} text={reaction.correction.translation} />
+          )}
+        </>
+      ),
       earlier: reaction.earlierText ? { label: t.summary.earlier, text: reaction.earlierText[lang] } : undefined,
     }))
     const confirmation =
@@ -211,6 +219,9 @@ function SummaryScreen({ room }: { room: Room }) {
               {t.summary.notRight}
             </Button>
           </>
+        )}
+        {mine && ownerCanReact(statement, isConsultant) && !(open?.kind === 'correct' && open.id === statement.id) && (
+          <p className={styles.takeBack}>{t.summary.takeBack}</p>
         )}
         {open?.kind === 'correct' && open.id === statement.id && (
           <div className={styles.correction}>

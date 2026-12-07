@@ -72,7 +72,7 @@ export function SummaryForm({
       <p className={styles.hint}>{fill(s.textHint, { max: String(MAX_SUMMARY_TEXT) })}</p>
       {textFields().map(({ lang, label }) => (
         <div key={lang} className={styles.field}>
-          <label htmlFor={`${id}-${lang}`}>{fill(s.textIn, { language: label })}</label>
+          <label htmlFor={`${id}-${lang}`}>{label}</label>
           <TextArea
             id={`${id}-${lang}`}
             lang={lang}

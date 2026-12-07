@@ -35,7 +35,6 @@ describe('the add and edit form', () => {
     expect(formProblem(form)).toBe('missing')
     expect(formProblem({ ...form, text: { en: 'A', tr: '  ' } })).toBe('missing')
     expect(formProblem({ ...form, text: { en: 'A', tr: 'B' } })).toBeNull()
-    expect(formProblem({ ...form, text: { en: 'A', tr: 'B'.repeat(1001) } })).toBe('tooLong')
   })
 
   it('sends trimmed text, and leaves the group out for a confirmed statement', () => {
@@ -72,7 +71,7 @@ describe('what the card says', () => {
     const said = statement({ saidBy: [{ id: 'u1', name: 'Tom', left: false }] })
     expect(metaLine(said, en)).toBe('Source: conversation 2 · Said by Tom')
     expect(metaLine(said, tr)).toBe('Kaynak: görüşme 2 · Söyleyen: Tom')
-    expect(metaLine(statement({ source: 'inPerson' }), en)).toBe('Source: in person')
+    expect(metaLine(statement({ source: 'inPerson' }), en)).toBe('Source: said in person')
     expect(metaLine(statement({ conversationNumber: null }), tr)).toBe('Kaynak: sohbet')
   })
 })

@@ -222,7 +222,8 @@ export interface SummaryReaction {
   person: SummaryPerson
   kind: SummaryKind
   // Shown as written: its translation comes later.
-  correction: { text: string; language: Lang } | null
+  // `translation` is in the reader's language, when there is one (the server adds it later).
+  correction: { text: string; language: Lang; translation?: string } | null
   // The wording this answer was given to, when the statement has been reworded since.
   earlierText: Bilingual | null
 }

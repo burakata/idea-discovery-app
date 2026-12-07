@@ -54,7 +54,13 @@ function toReaction(value: unknown): SummaryReaction | null {
     kind: r.kind as SummaryKind,
     correction:
       correction && typeof correction.text === 'string' && correction.text !== ''
-        ? { text: correction.text, language: isLang(correction.language) ? correction.language : DEFAULT_LANG }
+        ? {
+            text: correction.text,
+            language: isLang(correction.language) ? correction.language : DEFAULT_LANG,
+            ...(typeof correction.translation === 'string' && correction.translation !== ''
+              ? { translation: correction.translation }
+              : {}),
+          }
         : null,
     earlierText: toBilingual(r.earlierText),
   }

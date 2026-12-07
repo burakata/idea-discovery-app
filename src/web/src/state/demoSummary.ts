@@ -61,7 +61,13 @@ export function toStatement(state: AppState, projectId: string, statement: State
     reactions: statement.reactions.map((reaction) => ({
       person: personOf(state, projectId, reaction.personId),
       kind: reaction.kind,
-      correction: reaction.correction ? { text: reaction.correction.text, language: reaction.correction.lang } : null,
+      correction: reaction.correction
+        ? {
+            text: reaction.correction.text,
+            language: reaction.correction.lang,
+            ...(reaction.correction.translation ? { translation: reaction.correction.translation } : {}),
+          }
+        : null,
       earlierText:
         reaction.version === statement.version || !statement.earlier[reaction.version]
           ? null
@@ -112,9 +118,8 @@ export function react(
   const viewer = viewerOf(state)
   const clean = correction?.trim()
   if (kind === null && correction !== undefined) throw new ApiError(400, 'invalid_request')
-  if (correction !== undefined && (!clean || clean.length > MAX_SUMMARY_TEXT || kind !== 'notRight')) {
-    throw new ApiError(400, 'invalid_request')
-  }
+  // A blank correction is no correction, as the API treats it.
+  if (clean && (clean.length > MAX_SUMMARY_TEXT || kind !== 'notRight')) throw new ApiError(400, 'invalid_request')
   return change(state, projectId, statementId, (statement) => {
     if (statement.group !== 'early') throw new ApiError(409, 'not_early')
     const others = statement.reactions.filter((reaction) => reaction.personId !== viewer.id)

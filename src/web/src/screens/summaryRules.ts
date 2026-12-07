@@ -2,7 +2,6 @@
 // without React: who may act on a statement, what the add and edit form holds and when it can
 // be sent, which owners can be named, and what the card says about a statement's source.
 import { ApiError, type ErrorKey } from '../api/client'
-import { MAX_SUMMARY_TEXT } from '../api/summary'
 import { LANGS, LANG_LABELS, type Lang } from '../languages'
 import type { Bilingual } from '../projects/types'
 import type { RoomMember, SummaryInput, SummaryPerson, SummarySource, SummaryStatement } from '../state/context'
@@ -76,11 +75,10 @@ export const formOf = (statement: SummaryStatement): StatementForm => ({
   saidBy: statement.saidBy.map((person) => person.id),
 })
 
-// Every language is written, and none is too long.
-export function formProblem(form: StatementForm): 'missing' | 'tooLong' | null {
+// Every language is written (the boxes stop at the limit themselves).
+export function formProblem(form: StatementForm): 'missing' | null {
   const texts = LANGS.map((lang) => form.text[lang].trim())
   if (texts.some((text) => text === '')) return 'missing'
-  if (texts.some((text) => text.length > MAX_SUMMARY_TEXT)) return 'tooLong'
   return null
 }
 

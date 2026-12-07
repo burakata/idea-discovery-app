@@ -18,7 +18,7 @@ interface Props {
   text: string
   // A quiet line under the text: where it came from, and who said it.
   meta?: string
-  // Shown when nobody has reacted yet.
+  // Shown on every early interpretation until it is confirmed, so an answer never looks like a decision.
   status?: string
   // Who confirmed it, and when. Always shown.
   confirmation?: string
@@ -32,7 +32,7 @@ export function StatementCard({ text, meta, status, confirmation, reactions = []
       <p className={styles.text}>{text}</p>
       {meta && <p className={styles.meta}>{meta}</p>}
       {confirmation && <p className={styles.confirmation}>{confirmation}</p>}
-      {reactions.length === 0 && status && <p className={styles.status}>{status}</p>}
+      {status && <p className={styles.status}>{status}</p>}
       {reactions.length > 0 && (
         <ul className={styles.reactions}>
           {reactions.map((reaction) => (

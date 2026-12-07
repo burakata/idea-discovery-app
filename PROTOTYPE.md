@@ -143,9 +143,9 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 ## Questions the prototype raises
 
 - When Burak edits a statement owners have already reacted to, their
-  reactions stay attached to the new wording. (Open question 8.)
-- A statement or edit Burak types exists in one language only. (Open
-  question 9.)
+  reactions stay, and each shows that it was given to the earlier wording,
+  with those words. Burak types every statement in both languages; the demo
+  never translates one.
 - With approval on, an owner sees "Sent. A reply may appear here later; there’s no need to
   wait." for as long as Burak takes. Nothing tells them when it arrives.
 - Burak's own screens (queue, private notes) are always English and

@@ -103,7 +103,9 @@ describe('owners react only to early interpretations', () => {
     const after = await demo.actions.reactToStatement(home.id, 'small-portions', 'notRight', '  Daha çok.  ')
     expect(after.reactions[0].correction).toEqual({ text: 'Daha çok.', language: 'tr' })
     expect((await refusal(demo.actions.reactToStatement(home.id, 'small-portions', 'right', 'No'))).status).toBe(400)
-    expect((await refusal(demo.actions.reactToStatement(home.id, 'small-portions', 'notRight', '   '))).status).toBe(400)
+    // A blank correction is no correction, as in the API.
+    const blank = await demo.actions.reactToStatement(home.id, 'small-portions', 'notRight', '   ')
+    expect(blank.reactions[0]).toMatchObject({ kind: 'notRight', correction: null })
   })
 
   it('changes an answer in place: "right" instead of "not right" drops the correction', async () => {
