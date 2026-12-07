@@ -17,6 +17,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<LeadDraft> LeadDrafts => Set<LeadDraft>();
     public DbSet<MessageTranslation> MessageTranslations => Set<MessageTranslation>();
+    public DbSet<SummaryStatement> SummaryStatements => Set<SummaryStatement>();
+    public DbSet<SummaryStatementVersion> SummaryStatementVersions => Set<SummaryStatementVersion>();
+    public DbSet<SummaryStatementSpeaker> SummaryStatementSpeakers => Set<SummaryStatementSpeaker>();
+    public DbSet<SummaryReaction> SummaryReactions => Set<SummaryReaction>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     // SQLite hands times back with Kind Unspecified. All stored times are UTC,
@@ -163,6 +167,45 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UpdatedAt);
             e.Property(x => x.State).HasConversion<string>();
             e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryStatement>(e =>
+        {
+            e.Property(x => x.Group).HasConversion<string>();
+            e.Property(x => x.Source).HasConversion<string>();
+            e.HasIndex(x => x.ProjectId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ConfirmedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.RemovedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryStatementVersion>(e =>
+        {
+            e.HasIndex(x => new { x.StatementId, x.Version }).IsUnique();
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ChangedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryStatementSpeaker>(e =>
+        {
+            e.HasKey(x => new { x.StatementId, x.UserId });
+            e.HasIndex(x => x.UserId);
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryReaction>(e =>
+        {
+            e.Property(x => x.Kind).HasConversion<string>();
+            e.Property(x => x.Correction).HasMaxLength(1000);
+            e.Property(x => x.CorrectionLanguage).HasMaxLength(16);
+            e.HasIndex(x => new { x.StatementId, x.UserId }).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AuditEvent>(e =>

@@ -7,6 +7,7 @@ using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Summary;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -280,6 +281,7 @@ app.MapConsultant();
 app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
+app.MapSummary();
 app.MapLead();
 app.MapPrivacy();
 

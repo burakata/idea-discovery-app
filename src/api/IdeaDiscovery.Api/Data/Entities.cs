@@ -231,6 +231,82 @@ public class MessageTranslation
     public DateTime UpdatedAt { get; set; }
 }
 
+// The shared summary. Early and Open statements are Burak's proposals; only Burak moves
+// one to Confirmed. Where the words came from is recorded with each statement.
+public enum SummaryGroup { Early, Open, Confirmed }
+
+public enum SummarySource { Discussion, InPerson, OnPaper }
+
+public enum SummaryReactionKind { Right, NotRight }
+
+public class SummaryStatement
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    // The active conversation when it was added, else the project's latest; null when none.
+    public Guid? ConversationId { get; set; }
+    public SummaryGroup Group { get; set; }
+    // Typed by Burak in both languages, never machine-translated. Read through Text.
+    public string TextEn { get; set; } = "";
+    public string TextTr { get; set; } = "";
+    public string Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+    public void SetText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) TextEn = text; else TextTr = text;
+    }
+    public SummarySource Source { get; set; }
+    // 1, then one more for each change of wording.
+    public int Version { get; set; }
+    public Guid CreatedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public Guid? ConfirmedById { get; set; }
+    public DateTime? ConfirmedAt { get; set; }
+    public Guid? RemovedById { get; set; }
+    public DateTime? RemovedAt { get; set; }
+}
+
+// Every wording a statement has had, so a reaction can say which one it was about.
+public class SummaryStatementVersion
+{
+    public Guid Id { get; set; }
+    public Guid StatementId { get; set; }
+    public int Version { get; set; }
+    public string TextEn { get; set; } = "";
+    public string TextTr { get; set; } = "";
+    public string Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+    public void SetText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) TextEn = text; else TextTr = text;
+    }
+    public Guid ChangedById { get; set; }
+    public DateTime ChangedAt { get; set; }
+    public Guid? ConversationId { get; set; }
+}
+
+// "Said by": an owner whose words the statement rests on. Optional.
+public class SummaryStatementSpeaker
+{
+    public Guid StatementId { get; set; }
+    public Guid UserId { get; set; }
+}
+
+public class SummaryReaction
+{
+    public Guid Id { get; set; }
+    public Guid StatementId { get; set; }
+    public Guid UserId { get; set; }
+    public SummaryReactionKind Kind { get; set; }
+    // The owner's own words, stored as written. Only with NotRight.
+    public string? Correction { get; set; }
+    // The author's UI language when they wrote it, as for messages.
+    public string? CorrectionLanguage { get; set; }
+    // The wording of the statement that was reacted to.
+    public int StatementVersion { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
 public class AuditEvent
 {
     public Guid Id { get; set; }
