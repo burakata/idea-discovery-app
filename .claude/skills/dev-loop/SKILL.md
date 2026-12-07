@@ -39,7 +39,9 @@ docs/engineering.md.
   AI, email), so it works in demo mode (docs/engineering.md §14).
 - Run scope-guard on any plan that adds or changes behaviour. Fold its
   verdicts into the plan.
-- Show Burak the plan and wait for approval.
+- Show Burak the plan and wait for approval. A plan may span several pull
+  requests: once he approves it, start each next one as soon as the previous
+  one merges, without asking again (Burak, 2026-12-07).
   - Exception: when Burak names exactly what to fix from something he has
     already seen ("fix everything", "fix seed data"), his request is the
     approval. State the plan in one line and go.
