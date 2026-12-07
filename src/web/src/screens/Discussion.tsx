@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
 import { ActionMenu } from '../components/ActionMenu'
@@ -9,9 +9,11 @@ import { Dialog } from '../components/Dialog'
 import { Select, TextArea } from '../components/Field'
 import { Icon } from '../components/Icon'
 import { MessageBubble } from '../components/MessageBubble'
+import { ModeSwitch } from '../components/ModeSwitch'
 import { Pill } from '../components/Pill'
-import type { ConversationSummary, Room } from '../state/context'
-import { showsAsk } from '../state/draftRules'
+import { isOff, needsOffConfirm, showsPausedLine, switchMode } from '../state/aiMode'
+import type { AiMode, ConversationSummary, Room } from '../state/context'
+import { hasOpenDraft, showsAsk } from '../state/draftRules'
 import {
   conversationControls,
   hasDiscussion,
@@ -48,6 +50,17 @@ export default function Discussion() {
   return hasDiscussion(room) ? <Thread room={room} /> : <Navigate to={roomPath(room.id)} replace />
 }
 
+// The width where the participants panel sits beside the thread (the breakpoint the shell uses).
+const wideQuery = window.matchMedia('(min-width: 900px)')
+const useWide = () =>
+  useSyncExternalStore(
+    (listener) => {
+      wideQuery.addEventListener('change', listener)
+      return () => wideQuery.removeEventListener('change', listener)
+    },
+    () => wideQuery.matches,
+  )
+
 function actionKey(failure: unknown): ErrorKey {
   return failure instanceof ApiError ? failure.key : 'generic'
 }
@@ -81,6 +94,10 @@ function Thread({ room }: { room: Room }) {
   const sync = useRoomSync()
   const [showPeople, setShowPeople] = useState(false)
   const [finishing, setFinishing] = useState(false)
+  // Burak's AI mode on a phone: the dialog with the three options, and the confirmation for Off.
+  const [choosingMode, setChoosingMode] = useState(false)
+  const [confirmingOff, setConfirmingOff] = useState(false)
+  const wide = useWide()
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<ErrorKey | null>(null)
   // Burak asked the Lead for a draft in this conversation: what he is told, or the refusal.
@@ -95,6 +112,8 @@ function Thread({ room }: { room: Room }) {
   const controls = conversationControls({ isConsultant }, { ...room, conversations }, number)
   const shown = conversations.find((conversation) => conversation.number === number)
   const nextNumber = Math.max(...conversations.map((conversation) => conversation.number)) + 1
+  const mode = switchMode({ isConsultant }, shown)
+  const off = isOff(shown)
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
 
   useEffect(() => {
@@ -221,6 +240,28 @@ function Thread({ room }: { room: Room }) {
     }
   }
 
+  // Turning the assistant off closes the draft that waits, so Burak is asked first only then.
+  const changeMode = (next: AiMode) => {
+    if (mode === null || next === mode) return
+    if (needsOffConfirm(next, mode, hasOpenDraft(drafts?.drafts ?? []))) {
+      setActionError(null)
+      setConfirmingOff(true)
+      return
+    }
+    void setMode(next)
+  }
+
+  const setMode = (next: AiMode) =>
+    run(
+      () => store.setAiMode(room.id, number, next),
+      () => {
+        setConfirmingOff(false)
+        setChoosingMode(false)
+        // The queue changes with the mode: read it again.
+        drafts?.refresh()
+      },
+    )
+
   const finish = () =>
     run(
       () => store.finishConversation(room.id),
@@ -249,6 +290,17 @@ function Thread({ room }: { room: Room }) {
 
   const askShown = isConsultant && ask?.number === number ? ask : null
   const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
+  const paused = showsPausedLine(me, shown, controls.canWrite)
+  const modeSwitch = (
+    <ModeSwitch
+      label={t.discussion.aiMode}
+      value={mode ?? 'review'}
+      onChange={changeMode}
+      names={t.discussion.modes}
+      help={t.discussion.modeHelp}
+      disabled={busy}
+    />
+  )
 
   const participants = (
     <>
@@ -320,7 +372,26 @@ function Thread({ room }: { room: Room }) {
                 label={t.discussion.more}
                 items={[
                   ...(showsAsk(me, controls)
-                    ? [{ label: t.discussion.ask, disabled: busy, onSelect: () => void askLead() }]
+                    ? [
+                        {
+                          label: t.discussion.ask,
+                          disabled: busy || off,
+                          hint: off ? t.discussion.askOff : undefined,
+                          onSelect: () => void askLead(),
+                        },
+                      ]
+                    : []),
+                  // On a wide screen the switch sits in the participants panel.
+                  ...(mode !== null && !wide
+                    ? [
+                        {
+                          label: fill(t.discussion.aiModeMenu, { mode: t.discussion.modes[mode] }),
+                          onSelect: () => {
+                            setActionError(null)
+                            setChoosingMode(true)
+                          },
+                        },
+                      ]
                     : []),
                   {
                     label: t.discussion.finish,
@@ -428,12 +499,15 @@ function Thread({ room }: { room: Room }) {
               />
             )
           })}
-          {waitingForReply && <li className={styles.replyNote}>{t.discussion.replyMayFollow}</li>}
+          {waitingForReply && (
+            <li className={styles.replyNote}>{paused ? t.discussion.sentPlain : t.discussion.replyMayFollow}</li>
+          )}
           <li ref={endRef} aria-hidden="true" />
         </ul>
 
         {controls.canWrite && !stranded ? (
           <form className={styles.composer} onSubmit={submit}>
+            {paused && <p className={styles.pausedNote}>{t.discussion.aiPaused}</p>}
             {carried && (
               <div className={styles.sendError}>
                 <NoticeBox tone="amber">{isConsultant ? t.discussion.draftKeptConsultant : t.discussion.draftKept}</NoticeBox>
@@ -490,6 +564,7 @@ function Thread({ room }: { room: Room }) {
       <aside className={styles.side}>
         <h2>{t.discussion.participants}</h2>
         {participants}
+        {mode !== null && wide && modeSwitch}
       </aside>
 
       {showPeople && (
@@ -509,6 +584,40 @@ function Thread({ room }: { room: Room }) {
             {participants}
           </div>
         </div>
+      )}
+
+      {choosingMode && mode !== null && (
+        <Dialog title={t.discussion.aiMode} onClose={() => setChoosingMode(false)} closeLabel={t.discussion.close}>
+          <div className={styles.dialogBody}>
+            {modeSwitch}
+            {actionError && !confirmingOff && (
+              <div role="alert">
+                <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>
+              </div>
+            )}
+          </div>
+        </Dialog>
+      )}
+
+      {confirmingOff && (
+        <Dialog title={t.discussion.modeOffTitle} onClose={() => setConfirmingOff(false)} closeLabel={t.discussion.close}>
+          <div className={styles.dialogBody}>
+            <p>{t.discussion.modeOffBody}</p>
+            {actionError && (
+              <div role="alert">
+                <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>
+              </div>
+            )}
+            <div className={styles.dialogActions}>
+              <Button onClick={() => setConfirmingOff(false)} data-autofocus>
+                {t.discussion.cancel}
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={() => void setMode('off')}>
+                {t.discussion.modeOffConfirm}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
 
       {finishing && (

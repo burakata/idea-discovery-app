@@ -6,6 +6,8 @@ export interface ActionItem {
   label: string
   onSelect: () => void
   disabled?: boolean
+  // A lighter line under the label, such as why the action is not available.
+  hint?: string
 }
 
 // One button that opens a short list of actions, so a row of them takes the room of one.
@@ -49,6 +51,7 @@ export function ActionMenu({ label, items }: { label: string; items: ActionItem[
                 }}
               >
                 {item.label}
+                {item.hint && <span className={styles.hint}>{item.hint}</span>}
               </button>
             </li>
           ))}

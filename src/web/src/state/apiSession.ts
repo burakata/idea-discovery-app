@@ -263,6 +263,7 @@ export function createApiSession(options: SessionOptions = {}) {
     postMessage: conversationApi.post,
     finishConversation: conversationApi.finish,
     startConversation: conversationApi.start,
+    setAiMode: conversationApi.setAiMode,
     // The assistant's drafts, Burak's alone: the server refuses anyone else, and the screens
     // never ask for an owner.
     listDrafts: draftApi.list,

@@ -34,6 +34,12 @@
   background: var(--color-accent-tint);
 }
 
+.hint {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-muted-strong);
+}
+
 .item:disabled {
   opacity: 0.5;
 }

@@ -4,10 +4,11 @@ import { ApiError } from '../api/client'
 import { emptyContent } from '../api/room'
 import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
-import type { ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
+import type { AiMode, ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
+import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
 import { MAX_MESSAGE_LENGTH } from './roomRules'
-import type { AppState, DemoConversation, Message, MessageDraft, Room as DemoRoom } from './types'
+import type { AppState, DemoConversation, Message, MessageDraft, PostedReply, Room as DemoRoom } from './types'
 
 // A sample room's Conversation 1 starts on a fixed day, so the seed stays the same.
 export const SAMPLE_STARTED_AT = '2026-11-12T09:00:00.000Z'
@@ -15,11 +16,11 @@ export const SAMPLE_STARTED_AT = '2026-11-12T09:00:00.000Z'
 // What the API does when Burak creates a project: Conversation 1, active, and nothing else.
 export function newDemoRoom(startedAt: string): DemoRoom {
   return {
-    conversations: [{ number: 1, state: 'active', startedAt, finishedAt: null, messages: [] }],
+    conversations: [{ number: 1, state: 'active', startedAt, finishedAt: null, aiMode: 'review', messages: [] }],
     statements: [],
     jobFlow: [],
     queue: [],
-    autoReply: false,
+    posted: [],
     scriptIndex: 0,
   }
 }
@@ -39,12 +40,22 @@ export function addToActive(room: DemoRoom, message: Message): DemoRoom {
   }
 }
 
-const summaryOf = ({ number, state, startedAt, finishedAt }: DemoConversation): ConversationSummary => ({
-  number,
-  state,
-  startedAt,
-  finishedAt,
-})
+// What the API sends: Burak gets the mode, an owner only whether the assistant is paused.
+const summaryOf =
+  (consultant: boolean) =>
+  ({ number, state, startedAt, finishedAt, aiMode }: DemoConversation): ConversationSummary => ({
+    number,
+    state,
+    startedAt,
+    finishedAt,
+    ...(consultant ? { aiMode } : {}),
+    ...(aiMode === 'off' ? { aiPaused: true as const } : {}),
+  })
+
+const isConsultant = (state: AppState) => state.people[state.viewAs].role === 'consultant'
+
+// `@Lead` as a word, in any case, in anyone's message. Other @names call nothing.
+export const mentionsLead = (text: string): boolean => /(^|[^\p{L}\p{N}_])@lead(?![\p{L}\p{N}_])/iu.test(text)
 
 // Throws a 404 when the project does not exist, or when the viewer is an owner who is not
 // in it: the same answer for both, so a room's existence is not revealed.
@@ -75,7 +86,7 @@ export function roomOf(state: AppState, projectId: string): Room {
     intro: details.intro,
     imageVersion: details.imageVersion,
     members: details.members.map(({ userId, displayName, role }) => ({ userId, displayName, role })),
-    conversations: own ? own.conversations.map(summaryOf) : [],
+    conversations: own ? own.conversations.map(summaryOf(isConsultant(state))) : [],
     content,
   }
 }
@@ -88,7 +99,7 @@ function roomOrRefuse(state: AppState, projectId: string): DemoRoom {
 }
 
 export function conversationsOf(state: AppState, projectId: string): ConversationSummary[] {
-  return roomOrRefuse(state, projectId).conversations.map(summaryOf)
+  return roomOrRefuse(state, projectId).conversations.map(summaryOf(isConsultant(state)))
 }
 
 // A message as the API would give it. Someone who is no longer in the project is marked as
@@ -185,6 +196,7 @@ export function startNext(
     state: 'active',
     startedAt: now.toISOString(),
     finishedAt: null,
+    aiMode: 'review',
     messages: [],
   }
   return {
@@ -192,7 +204,7 @@ export function startNext(
       ...state,
       rooms: { ...state.rooms, [projectId]: { ...room, conversations: [...room.conversations, started] } },
     },
-    conversation: summaryOf(started),
+    conversation: summaryOf(true)(started),
   }
 }
 
@@ -204,14 +216,16 @@ const messageDrafts = (room: DemoRoom): MessageDraft[] =>
 function toDraft(state: AppState, item: MessageDraft, active: DemoConversation): Draft {
   const writer = state.people[item.replyTo]
   const answered =
-    writer.role === 'owner' ? [...active.messages].reverse().find((message) => message.authorId === writer.id) : undefined
+    writer.role === 'owner' || item.mention
+      ? [...active.messages].reverse().find((message) => message.authorId === writer.id)
+      : undefined
   return {
     id: item.id,
     conversationNumber: active.number,
     state: 'ready',
     text: item.text,
     language: item.lang,
-    trigger: writer.role === 'consultant' ? 'consultant' : 'owner_message',
+    trigger: item.mention ? 'mention' : writer.role === 'consultant' ? 'consultant' : 'owner_message',
     answersMessageId: answered?.id ?? null,
     stale: false,
     failureReason: null,
@@ -220,14 +234,50 @@ function toDraft(state: AppState, item: MessageDraft, active: DemoConversation):
   }
 }
 
-// Burak's only, newest first, from the active conversation.
+// A reply the assistant posted by itself, shown as a draft that needs nothing.
+function toPostedDraft(active: DemoConversation, reply: PostedReply): Draft {
+  const message = active.messages.find((entry) => entry.id === reply.messageId)
+  return {
+    id: reply.id,
+    conversationNumber: active.number,
+    state: 'published',
+    text: message?.text ?? '',
+    language: message?.lang ?? 'en',
+    trigger: reply.mention ? 'mention' : 'owner_message',
+    answersMessageId: reply.answersMessageId,
+    stale: false,
+    failureReason: null,
+    translation: message?.translation ?? null,
+    createdAt: message?.at ?? active.startedAt,
+  }
+}
+
+// Burak's only, newest first, from the active conversation. A reply posted automatically is
+// newer than the draft it did not touch, so it comes first.
 export function draftsOf(state: AppState, projectId: string): Draft[] {
   const room = consultantRoom(state, projectId)
   const active = activeOf(room)
   if (!active) return []
-  return messageDrafts(room)
-    .map((item) => toDraft(state, item, active))
-    .reverse()
+  const posted = room.posted.filter((reply) => reply.conversationNumber === active.number)
+  return [
+    ...posted.map((reply) => toPostedDraft(active, reply)).reverse(),
+    ...messageDrafts(room)
+      .map((item) => toDraft(state, item, active))
+      .reverse(),
+  ]
+}
+
+// Only Burak sets the mode, only in the active conversation, only to a mode that exists.
+export function checkToSetMode(state: AppState, projectId: string, number: number, mode: AiMode): void {
+  const room = consultantRoom(state, projectId)
+  if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
+  if (!isAiMode(mode)) throw new ApiError(400, 'invalid_mode')
+  if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+}
+
+// In Off the assistant does nothing: asking, approving and regenerating are refused.
+function refuseWhenOff(room: DemoRoom): void {
+  if (activeOf(room)?.aiMode === 'off') throw new ApiError(409, 'ai_off')
 }
 
 // Whether asking for a draft in this conversation works now; throws the API's refusal when not.
@@ -235,6 +285,7 @@ export function checkToAsk(state: AppState, projectId: string, number: number): 
   const room = consultantRoom(state, projectId)
   if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+  refuseWhenOff(room)
   if (messageDrafts(room).length > 0) throw new ApiError(409, 'draft_open')
   if (!scriptLine(room.scriptIndex)) throw new ApiError(409, 'demo_script_done')
 }
@@ -254,7 +305,9 @@ export function openDraft(
 
 // Approving posts into the active conversation only, and an edit is checked like a message.
 export function checkToApprove(state: AppState, projectId: string, draft: MessageDraft, text?: string): string | undefined {
-  if (!activeOf(consultantRoom(state, projectId))) throw new ApiError(409, 'conversation_not_active')
+  const room = consultantRoom(state, projectId)
+  if (!activeOf(room)) throw new ApiError(409, 'conversation_not_active')
+  refuseWhenOff(room)
   if (text === undefined) return undefined
   const clean = text.trim()
   if (!clean || clean.length > MAX_MESSAGE_LENGTH) throw new ApiError(400, 'invalid_request')
@@ -265,5 +318,6 @@ export function checkToApprove(state: AppState, projectId: string, draft: Messag
 export function checkToRedraft(state: AppState, projectId: string): void {
   const room = consultantRoom(state, projectId)
   if (!activeOf(room)) throw new ApiError(409, 'conversation_not_active')
+  refuseWhenOff(room)
   if (!scriptLine(room.scriptIndex)) throw new ApiError(409, 'demo_script_done')
 }

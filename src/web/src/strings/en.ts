@@ -168,6 +168,10 @@ const en = {
     placeholder: 'Write a message',
     send: 'Send',
     replyMayFollow: 'Sent. A reply may appear here later; there’s no need to wait.',
+    // After sending while the assistant is paused: no reply is promised.
+    sentPlain: 'Sent.',
+    // Owners only, above the message box, while the AI mode is Off.
+    aiPaused: 'The AI assistant is paused in this discussion.',
     translated: 'Translated',
     left: 'no longer in this project',
     // Shown as the writer's name when their account was deleted and their messages stayed.
@@ -177,6 +181,23 @@ const en = {
     // Burak's menu in the discussion: more actions, and asking the assistant for a draft.
     more: 'More',
     ask: 'Ask the AI assistant',
+    askOff: 'Off in this discussion',
+    // Burak's AI mode switch. {mode} is the current mode's name.
+    aiMode: 'AI mode',
+    aiModeMenu: 'AI mode: {mode}',
+    modes: {
+      off: 'Off',
+      review: 'Review',
+      automatic: 'Automatic',
+    },
+    modeHelp: {
+      off: 'The assistant does nothing here. Owners see that it is paused.',
+      review: 'The assistant writes drafts. Nothing goes out until you approve it.',
+      automatic: 'The assistant replies by itself when it has something to say.',
+    },
+    modeOffTitle: 'Turn the AI assistant off?',
+    modeOffBody: 'The draft waiting in your queue will be closed, and owners will see that the assistant is paused.',
+    modeOffConfirm: 'Turn off',
     retrying: 'Connection lost. New messages will appear when it is back.',
     finishedNote: 'This conversation is finished. You can read it; to write, choose the current conversation above.',
     finishedWaiting: 'This conversation is finished. You can still read it. If there is more to talk about, your consultant will start a new one.',

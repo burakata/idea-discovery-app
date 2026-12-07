@@ -163,6 +163,12 @@
   border-bottom: 1px solid var(--color-amber-line);
 }
 
+.pausedNote {
+  flex: 1 0 100%;
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
 .replyNote {
   align-self: flex-start;
   font-size: var(--text-sm);

@@ -15,6 +15,13 @@ export const useRoomSync = (): RoomSync => useContext(RoomSyncContext)
 export function sameConversations(a: ConversationSummary[], b: ConversationSummary[]): boolean {
   return (
     a.length === b.length &&
-    a.every((x, i) => x.number === b[i].number && x.state === b[i].state && x.finishedAt === b[i].finishedAt)
+    a.every(
+      (x, i) =>
+        x.number === b[i].number &&
+        x.state === b[i].state &&
+        x.finishedAt === b[i].finishedAt &&
+        x.aiMode === b[i].aiMode &&
+        x.aiPaused === b[i].aiPaused,
+    )
   )
 }
