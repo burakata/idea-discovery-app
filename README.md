@@ -17,9 +17,9 @@ idea page (with an optional project image), a shared discussion and the
 shared summary's empty state. There is a privacy notice (English and
 Turkish, linked from every page a visitor sees), personal details in sign-in
 records are removed after 30 days, and the API keeps an hourly consistent copy
-of its database for the server's backups. The app is deployed, for test
-participants only until M2a's release gate is finished (the remaining steps are
-Burak's, in the deployment guide). The API now has the Lead: in Review mode
+of its database for the server's backups. The app is deployed, and M2a's
+release gate was passed on 7 December 2026, so real business owners may join.
+The API now has the Lead: in Review mode
 it writes drafts that only Burak sees, and nothing reaches the owners until he
 approves it. Burak's queue screen for them works against the API. Against the
 real API, a message not in the reader's language now shows a translation
@@ -96,7 +96,7 @@ The app runs on one small server behind Caddy, from two Docker images that CI
 builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
 (server, DNS, email, first start, updates and rollback, backups and a tested
 restore, and how to handle a privacy request by hand). It was first deployed
-on 2 December 2026 and holds test participants only until M2a's release gate.
+on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 
 ## What is where
 
