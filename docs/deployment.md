@@ -922,16 +922,17 @@ do the next task for them too, whether or not the person has an account.
 **Before you run it, look at the summary.** The script deletes the person's reactions and
 "said by" links, but the statements Burak wrote, and their earlier wordings, stay, and a
 statement may still carry what the person said. List the statements they are named in, and
-review or reword each one in the app (Burak's edit) before or after the deletion:
+review or reword each one in the app (Burak's edit). Do it before the deletion: afterwards the
+"said by" links are gone and the list is empty. Find the id as above:
 ```
+PERSON_ID='paste-the-id-here'
 sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT st.Id, p.TitleEn, st.\"Group\", st.Version, st.TextEn FROM SummaryStatementSpeakers sp
   JOIN SummaryStatements st ON st.Id = sp.StatementId JOIN Projects p ON p.Id = st.ProjectId
   WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE;"
 ```
 
-Find the id as above and run, **first on the trial copy**:
+Then run, in the same shell, **first on the trial copy**:
 ```
-PERSON_ID='paste-the-id-here'
 ALSO_DELETE_MESSAGES=no
 MESSAGES=kept
 MESSAGE_SQL=""
