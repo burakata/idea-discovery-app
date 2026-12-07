@@ -21,7 +21,12 @@ of its database for the server's backups. The app is deployed, and M2a's
 release gate was passed on 7 December 2026, so real business owners may join.
 The API now has the Lead: in Review mode
 it writes drafts that only Burak sees, and nothing reaches the owners until he
-approves it. Burak's queue screen for them works against the API. Against the
+approves it. Burak's queue screen for them works against the API. From M2b
+each discussion has an AI mode that only Burak changes: Off (the AI stays
+silent), Review (the default, as above) or Automatic (the Lead's chat replies
+go out without approval, and it may choose not to reply). Anyone in the
+discussion can call it by writing `@Lead`. Burak switches the mode in the
+discussion, and owners see only a line when the assistant is off. Against the
 real API, a message not in the reader's language now shows a translation
 beneath it, made in the background and stored; the original is never changed. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
@@ -37,6 +42,42 @@ beneath it, made in the background and stored; the original is never changed. Se
 
 The full scope is in the [Phase 1 PRD](docs/prd/Idea_Discovery_Rooms_Phase_1_PRD.md),
 and every decision in [docs/decisions.md](docs/decisions.md).
+
+## System design
+
+Owners and the consultant use one web app. Only the server talks to the AI
+and the email service; the API key never leaves it.
+
+```mermaid
+flowchart TB
+    owners["Business owners<br/>phone or desktop, EN or TR"] --> web
+    consultant["Consultant<br/>approves AI, confirms"] --> web
+    web["React web app<br/>runs in the browser"] -->|HTTPS| caddy
+    subgraph server["Hetzner server, Helsinki (Docker, daily backups)"]
+        caddy["Caddy<br/>HTTPS, web files"] --> api["API<br/>ASP.NET Core, .NET 10"]
+        api --> db[("SQLite<br/>database")]
+        api --> workers["Background workers<br/>AI drafts, translations, email"]
+        workers --> db
+    end
+    workers --> claude["Claude API<br/>drafts, translations"]
+    workers --> resend["Resend<br/>sign-in emails"]
+    github["GitHub<br/>code, CI, images"] -->|update.sh| caddy
+```
+
+What happens when an owner writes, in Review mode (the default):
+
+```mermaid
+flowchart LR
+    a["Owner writes<br/>a message"] --> b["Saved first,<br/>never lost"]
+    b --> c["Lead worker<br/>asks Claude"]
+    c --> d["Draft waits in<br/>the consultant's queue"]
+    d --> e["Consultant edits<br/>and approves"]
+    e --> f["Posted, then<br/>translated"]
+```
+
+Milestone 2b, in progress, adds an Automatic mode in which chat replies skip
+the queue. Changes to the shared summary always wait for the consultant. The demo build runs the same
+React app with sample data and simulated AI, and never reaches the server.
 
 ## The prototype
 

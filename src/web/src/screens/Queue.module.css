@@ -4,24 +4,12 @@
   gap: var(--space-4);
 }
 
-.auto {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
 /* The owner's message a draft answers: a plain quotation, unlike the draft's box. */
 .quote {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-3);
   color: var(--color-muted-strong);
   border-left: 3px solid var(--color-line-strong);
-}
-
-.auto p {
-  font-size: var(--text-sm);
-  color: var(--color-muted-strong);
 }
 
 .items {

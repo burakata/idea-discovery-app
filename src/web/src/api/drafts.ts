@@ -6,7 +6,7 @@ import type { ApiClient } from './client'
 
 type Row = Record<string, unknown>
 
-const states: readonly DraftState[] = ['queued', 'drafting', 'ready', 'no_reply', 'failed', 'approved', 'rejected', 'closed']
+const states: readonly DraftState[] = ['queued', 'drafting', 'ready', 'no_reply', 'failed', 'approved', 'rejected', 'closed', 'published']
 const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output']
 
 // A row without an id or a state this client knows is left out: it is never shown as something
@@ -23,7 +23,7 @@ export function toDraft(row: unknown): Draft | null {
     state,
     text: typeof d.text === 'string' ? d.text : '',
     language: isLang(d.language) ? d.language : DEFAULT_LANG,
-    trigger: d.trigger === 'consultant' ? 'consultant' : 'owner_message',
+    trigger: d.trigger === 'consultant' || d.trigger === 'mention' ? d.trigger : 'owner_message',
     answersMessageId: typeof d.answersMessageId === 'string' ? d.answersMessageId : null,
     stale: d.stale === true,
     failureReason:

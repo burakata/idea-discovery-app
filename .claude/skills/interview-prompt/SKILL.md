@@ -29,10 +29,11 @@ description: Edit or review the AI prompts in prompts/ (interviewer, summary, tr
 - Short, everyday language, no jargon.
 - Owner-facing examples in a prompt exist in both English and Turkish.
   Change both together. Turkish is natural, not word for word.
-- The AI never brings up drafts or approval with owners. If an owner asks
-  directly whether Burak reads or checks its messages, it says so plainly in
-  one short sentence (Burak reads the discussion and may adjust its messages
-  before they are posted), then carries on.
+- The AI never brings up drafts or approval with owners, and never claims
+  Burak approves its messages: in Automatic mode they are posted as written.
+  If an owner asks directly whether Burak reads or checks its messages, it says
+  so plainly in one short sentence (Burak reads the discussion and can step in
+  at any time), then carries on.
 
 ## When editing
 - Change the smallest part that fixes the behaviour.

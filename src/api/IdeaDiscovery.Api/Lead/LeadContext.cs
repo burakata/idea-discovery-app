@@ -28,7 +28,8 @@ public static class LeadContext
     public sealed record Built(string Text, int LastSequence);
 
     public static async Task<Built?> BuildAsync(
-        AppDbContext db, Guid projectId, Guid conversationId, string language, CancellationToken ct)
+        AppDbContext db, Guid projectId, Guid conversationId, string language, CancellationToken ct,
+        Guid? calledByMessageId = null)
     {
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
@@ -48,7 +49,7 @@ public static class LeadContext
             orderby m.Sequence
             select new
             {
-                m.Sequence, m.AuthorKind, Name = author == null ? null : author.DisplayName,
+                m.Id, m.Sequence, m.AuthorKind, Name = author == null ? null : author.DisplayName,
                 Role = member == null ? (MemberRole?)null : member.Role, m.Language, m.Text,
             }).ToListAsync(ct);
 
@@ -88,6 +89,11 @@ public static class LeadContext
             text.AppendLine(escaped[i]);
             text.AppendLine("</message>");
         }
+        // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
+        // escaped like every other name.
+        var caller = rows.FirstOrDefault(r => r.Id == calledByMessageId && r.AuthorKind == MessageAuthorKind.Person);
+        if (caller is not null)
+            text.AppendLine($"<called_by writer=\"{EscapeAttribute(string.IsNullOrWhiteSpace(caller.Name) ? FormerParticipant : caller.Name)}\" message=\"{caller.Sequence}\"/>");
         text.AppendLine($"Write your reply in the language with the code \"{language}\".");
         return new Built(text.ToString(), rows.Count == 0 ? 0 : rows[^1].Sequence);
     }

@@ -106,8 +106,9 @@ Read before planning: the Phase 1 PRD,
   anyone writing or reviewing code: docs/engineering.md.
 - The main session leads and does not write app code; the implementer
   subagent does, and the code-reviewer subagent reviews it.
-- Work in small steps, one pull request each, and wait for Burak's go-ahead
-  before starting the next.
+- Work in small steps, one pull request each. Burak approves each plan; once
+  he has, move on to the plan's next pull request without asking. New plans,
+  product decisions and every merge still wait for his yes.
 - Ask Burak when a requirement is unclear instead of assuming. Put decisions
   to him one at a time, with a recommendation.
 - Record every product or technical decision in docs/decisions.md.
@@ -137,8 +138,12 @@ and the shared summary (`GET /projects/{id}/summary`, an owner's
 `remove`; no AI yet),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
 `.../conversations/{number}/lead` to ask for one, and
-`.../drafts/{draftId}/approve`, `reject` and `redraft`). A background worker writes them
+`.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode
+(Burak's `.../conversations/{number}/ai-mode`: `off`, `review` (the default) or `automatic`,
+audited; owners' reads carry only `aiPaused`). A background worker writes the drafts
 with the model from `Ai:*`; approving one posts it as the AI assistant's message, which everyone in the discussion sees.
+In `automatic` the worker posts a reply to a message itself unless the discussion moved on;
+`off` writes nothing. `@Lead` in any member's message calls the Lead under the mode.
 The API also translates every message in the background, into each other language, with
 the same `Ai:*` settings (`prompts/translate.md`, a separate model seam and worker); the
 message read carries `translation` for the reader's language, and a read with a cursor

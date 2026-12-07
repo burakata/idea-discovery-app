@@ -2,8 +2,9 @@
 // messages, checked where it comes in (docs/engineering.md section 7). The API has no idea
 // content until M3, so every list is empty and nothing is asked for.
 import { DEFAULT_LANG, isLang } from '../languages'
-import type { ConversationSummary, IdeaContent, MessagePage, RoomMessage } from '../state/context'
+import type { AiMode, ConversationSummary, IdeaContent, MessagePage, RoomMessage } from '../state/context'
 import { assistant as assistantPerson } from '../projects/types'
+import { isAiMode } from '../state/aiMode'
 import { ApiError, type ApiClient } from './client'
 
 // The one writer id the AI assistant has, in both builds.
@@ -27,6 +28,9 @@ export function toConversations(rows: unknown): ConversationSummary[] {
       state: row.state === 'active' ? 'active' : 'finished',
       startedAt: typeof row.startedAt === 'string' ? row.startedAt : '',
       finishedAt: typeof row.finishedAt === 'string' ? row.finishedAt : null,
+      // Only what the server sent: an owner's row has no mode, and nothing is guessed.
+      ...(isAiMode(row.aiMode) ? { aiMode: row.aiMode } : {}),
+      ...(row.aiPaused === true ? { aiPaused: true as const } : {}),
     })
   }
   return found
@@ -112,6 +116,11 @@ export function createConversationApi(api: ApiClient) {
       const message = toMessage(body)
       if (!message) throw new ApiError(502, null)
       return message
+    },
+
+    // Burak's switch. The answer is not read: the list shows the mode.
+    async setAiMode(projectId: string, number: number, mode: AiMode): Promise<void> {
+      await api.post(`/consultant/projects/${id(projectId)}/conversations/${number}/ai-mode`, { mode })
     },
 
     async finish(projectId: string): Promise<void> {

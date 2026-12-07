@@ -32,7 +32,8 @@ public static partial class ConversationEndpoints
             if (project is null) return Results.NotFound();
             var rows = await db.Conversations.AsNoTracking()
                 .Where(c => c.ProjectId == project.Id).OrderBy(c => c.Number).ToListAsync();
-            return Results.Ok(rows.Select(Describe));
+            var isConsultant = ProjectAccess.IsConsultant(http.User);
+            return Results.Ok(rows.Select(c => isConsultant ? DescribeForConsultant(c) : Describe(c)));
         });
 
         // The number is parsed after the access check, so an unknown project is
@@ -121,7 +122,7 @@ public static partial class ConversationEndpoints
             translations.Wake();
             // The message is stored and answered whatever happens next: the Lead's draft is a
             // separate step that never throws.
-            if (!isConsultant) await lead.AfterOwnerMessageAsync(db, project.Id, n, id);
+            await lead.AfterMessageAsync(db, project.Id, n, id, text, isConsultant);
             return Results.Created($"/projects/{project.Id}/conversations/{n}/messages/{id}", message.Body);
         }).RequireRateLimiting(PostRateLimit)
           .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
@@ -187,16 +188,29 @@ public static partial class ConversationEndpoints
                 // A parallel start won: the unique indexes allow one Active conversation and one number.
                 return Conflict("conversation_active");
             }
-            return Results.Created($"/projects/{project.Id}/conversations", Describe(conversation));
+            return Results.Created($"/projects/{project.Id}/conversations", DescribeForConsultant(conversation));
         });
     }
 
+    // What every member reads: owners learn only whether the assistant is paused.
     private static object Describe(Conversation c) => new
     {
         number = c.Number,
         state = c.State.ToString().ToLowerInvariant(),
         startedAt = c.StartedAt,
         finishedAt = c.FinishedAt,
+        aiPaused = c.AiMode == AiMode.Off,
+    };
+
+    // Burak also reads the mode itself; owners' objects never have the property.
+    private static object DescribeForConsultant(Conversation c) => new
+    {
+        number = c.Number,
+        state = c.State.ToString().ToLowerInvariant(),
+        startedAt = c.StartedAt,
+        finishedAt = c.FinishedAt,
+        aiPaused = c.AiMode == AiMode.Off,
+        aiMode = c.AiMode.ToString().ToLowerInvariant(),
     };
 
     internal sealed record Row(int Sequence, object Body);

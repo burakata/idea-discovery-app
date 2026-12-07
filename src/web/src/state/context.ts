@@ -52,11 +52,19 @@ export interface RoomMember {
   role: 'consultant' | 'owner'
 }
 
+// The AI assistant's mode in one conversation. Only Burak is told which; owners are told
+// only whether the assistant is paused (Off).
+export type AiMode = 'off' | 'review' | 'automatic'
+
 export interface ConversationSummary {
   number: number
   state: 'active' | 'finished'
   startedAt: string
   finishedAt: string | null
+  // Burak's list only: the mode. Left out for owners, whatever else is sent.
+  aiMode?: AiMode
+  // True when the assistant is paused here (Off); left out otherwise. Owners see this alone.
+  aiPaused?: true
 }
 
 // One message of a conversation, the same in both builds. The AI assistant's messages have
@@ -165,7 +173,17 @@ export interface JoinRequest {
 // One draft of the AI assistant's, as Burak sees it in his queue (M2a). Owners never get one.
 // `queued` and `drafting` are being written; `ready` waits for Burak; `no_reply` means the
 // assistant found nothing worth asking; `closed` is a draft a redraft replaced.
-export type DraftState = 'queued' | 'drafting' | 'ready' | 'no_reply' | 'failed' | 'approved' | 'rejected' | 'closed'
+// `published` is a draft posted automatically in Automatic mode: it needs nothing from Burak.
+export type DraftState =
+  | 'queued'
+  | 'drafting'
+  | 'ready'
+  | 'no_reply'
+  | 'failed'
+  | 'approved'
+  | 'rejected'
+  | 'closed'
+  | 'published'
 export type DraftFailure = 'cap_reached' | 'error' | 'timeout' | 'invalid_output'
 
 export interface Draft {
@@ -174,8 +192,8 @@ export interface Draft {
   state: DraftState
   text: string
   language: Lang
-  // The assistant wrote it for an owner's message, or Burak asked for it.
-  trigger: 'owner_message' | 'consultant'
+  // The assistant wrote it for an owner's message, Burak asked for it, or someone wrote @Lead.
+  trigger: 'owner_message' | 'consultant' | 'mention'
   // The message this draft answers; null when Burak asked.
   answersMessageId: string | null
   // The discussion has moved on since the draft was written.
@@ -279,6 +297,8 @@ export interface Store {
   postMessage: (projectId: string, number: number, text: string) => Promise<RoomMessage>
   finishConversation: (projectId: string) => Promise<void>
   startConversation: (projectId: string) => Promise<ConversationSummary>
+  // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
+  setAiMode: (projectId: string, number: number, mode: AiMode) => Promise<void>
 
   // Burak's project and people actions (M1 PR 7b). They throw an ApiError when the
   // call is refused; the screens show text for its `consultantKey`. Both

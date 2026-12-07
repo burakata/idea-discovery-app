@@ -47,6 +47,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     postMessage: session.postMessage,
     finishConversation: session.finishConversation,
     startConversation: session.startConversation,
+    setAiMode: session.setAiMode,
     listDrafts: session.listDrafts,
     askLead: session.askLead,
     approveDraft: session.approveDraft,

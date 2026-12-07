@@ -1,5 +1,5 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { Invitation, SignInSession, SummarySource } from './context'
+import type { AiMode, Invitation, SignInSession, SummarySource } from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -56,6 +56,8 @@ export interface MessageDraft extends Written {
   id: string
   kind: 'message'
   replyTo: string
+  // Written for @Lead rather than for an owner's message.
+  mention?: boolean
 }
 
 export interface StatementProposal {
@@ -91,7 +93,17 @@ export interface DemoConversation {
   state: 'active' | 'finished'
   startedAt: string
   finishedAt: string | null
+  aiMode: AiMode
   messages: Message[]
+}
+
+// A reply the demo's assistant posted by itself in Automatic mode: the demo's "published" draft.
+export interface PostedReply {
+  id: string
+  conversationNumber: number
+  messageId: string
+  answersMessageId: string | null
+  mention: boolean
 }
 
 export interface Room {
@@ -100,7 +112,7 @@ export interface Room {
   statements: Statement[]
   jobFlow: JobFlowStep[]
   queue: QueueItem[]
-  autoReply: boolean
+  posted: PostedReply[]
   // Index of the next scripted line.
   scriptIndex: number
 }

@@ -8,15 +8,16 @@ import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import { useDemoStore } from '../state/demoStore'
 import type { Draft, Room } from '../state/context'
-import { canReject, newestDraft, queueView, waitingCount } from '../state/draftRules'
+import { isOff } from '../state/aiMode'
+import { canReject, newestDraft, postedDrafts, queueView, waitingCount } from '../state/draftRules'
 import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useDrafts, type DraftsView } from '../state/useDraftFeed'
-import { useT } from '../strings'
+import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError, refusedWith409 } from './draftErrors'
-import { DemoAutoSwitch, DemoProposals, DemoScriptNote } from './QueueDemo'
+import { DemoModeNote, DemoProposals, DemoScriptNote } from './QueueDemo'
 import styles from './Queue.module.css'
 
 // Burak's queue: the AI assistant's newest draft, in both builds. Owners have no queue: the
@@ -29,6 +30,9 @@ export default function Queue() {
 
   const list = drafts?.drafts ?? []
   const newest = newestDraft(list)
+  const posted = postedDrafts(list)
+  // In Off nothing is asked for, approved or regenerated; the room's list says which mode.
+  const off = isOff(room.conversations.find((conversation) => conversation.state === 'active'))
   // The demo's summary and job-flow proposals fill the page on their own.
   const nothingElse = !__DEMO__ || demoCount === 0
 
@@ -46,29 +50,39 @@ export default function Queue() {
         </div>
       )}
 
+      {off && (
+        <div className={styles.stack}>
+          <NoticeBox>{c.queue.aiOff}</NoticeBox>
+        </div>
+      )}
+
       <div className={styles.stack}>
         {!drafts?.loaded ? (
           <Empty>{c.queue.loading}</Empty>
         ) : newest && queueView(newest) !== 'empty' ? (
           // A new draft starts with a clean card: no edit or error left from the one before.
-          <DraftCard key={newest.id} room={room} draft={newest} drafts={drafts} />
+          <DraftCard key={newest.id} room={room} draft={newest} drafts={drafts} aiOff={off} />
         ) : (
-          nothingElse && (
+          nothingElse &&
+          posted.length === 0 && (
             <Empty>
               {c.queue.empty} {c.queue.emptyHint}
             </Empty>
           )
         )}
 
+        {drafts?.loaded &&
+          posted.map((draft) => <DraftCard key={draft.id} room={room} draft={draft} drafts={drafts} aiOff={off} />)}
+
         {__DEMO__ && <DemoProposals roomId={room.id} />}
-        {__DEMO__ && <DemoAutoSwitch roomId={room.id} />}
+        {__DEMO__ && <DemoModeNote />}
         {__DEMO__ && <DemoScriptNote roomId={room.id} />}
       </div>
     </Page>
   )
 }
 
-function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: DraftsView }) {
+function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; drafts: DraftsView; aiOff: boolean }) {
   const store = useStore()
   const { translationOf } = useT()
   const [answered, setAnswered] = useState<{
@@ -151,22 +165,26 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
   }
 
   const translation = translationOf({ lang: draft.language, text: draft.text, translation: draft.translation ?? undefined })
+  // In Off the assistant does nothing, so only rejecting stays; the server refuses the rest too.
   const off = busy || sent
+  const blocked = off || aiOff
   const ready = view === 'ready' || view === 'staleReady'
+  const posted = view === 'published'
+  const calledBy = answered ? fill(c.queue.calledBy, { name: answered.name }) : c.queue.calledWithLead
 
   return (
     <Card>
       <div className={styles.pills}>
-        <Pill>{c.queue.draftMessage}</Pill>
+        <Pill tone={posted ? 'green' : 'info'}>{posted ? c.queue.postedAutomatically : c.queue.draftMessage}</Pill>
         {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
       </div>
 
-      {ready && (
+      {(ready || posted) && (
         <>
           {answered ? (
             <>
               <p className={styles.meta}>
-                {c.queue.replyTo} {answered.name}
+                {draft.trigger === 'mention' ? calledBy : `${c.queue.replyTo} ${answered.name}`}
               </p>
               <blockquote className={styles.quote}>
                 <p>{answered.text}</p>
@@ -174,8 +192,10 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
               </blockquote>
             </>
           ) : (
-            draft.trigger === 'consultant' && <p className={styles.meta}>{c.queue.askedByYou}</p>
+            (draft.trigger === 'consultant' && <p className={styles.meta}>{c.queue.askedByYou}</p>) ||
+            (draft.trigger === 'mention' && <p className={styles.meta}>{calledBy}</p>)
           )}
+          {posted && <p className={styles.meta}>{c.queue.postedNote}</p>}
           {view === 'staleReady' && (
             <div className={styles.notice}>
               <NoticeBox tone="amber">{c.queue.stale}</NoticeBox>
@@ -215,10 +235,10 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
       <div className={styles.actions}>
         {view === 'ready' && !editing && (
           <>
-            <Button variant="primary" size="sm" icon="check" disabled={off} onClick={() => void approve()}>
+            <Button variant="primary" size="sm" icon="check" disabled={blocked} onClick={() => void approve()}>
               {c.queue.approve}
             </Button>
-            <Button size="sm" icon="edit" disabled={off} onClick={startEdit}>
+            <Button size="sm" icon="edit" disabled={blocked} onClick={startEdit}>
               {c.queue.edit}
             </Button>
           </>
@@ -229,7 +249,7 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
               variant="primary"
               size="sm"
               icon="check"
-              disabled={off || !text.trim()}
+              disabled={blocked || !text.trim()}
               onClick={() => void approve(text)}
             >
               {c.queue.approve}
@@ -241,21 +261,21 @@ function DraftCard({ room, draft, drafts }: { room: Room; draft: Draft; drafts: 
         )}
         {view === 'staleReady' && (
           <>
-            <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+            <Button variant="primary" size="sm" disabled={blocked} onClick={() => void redraft()}>
               {c.queue.regenerate}
             </Button>
-            <Button size="sm" icon="check" disabled={off} onClick={() => void approve()}>
+            <Button size="sm" icon="check" disabled={blocked} onClick={() => void approve()}>
               {c.queue.approveAnyway}
             </Button>
           </>
         )}
         {view === 'failed' && (
-          <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+          <Button variant="primary" size="sm" disabled={blocked} onClick={() => void redraft()}>
             {c.queue.retry}
           </Button>
         )}
         {view === 'noReply' && (
-          <Button variant="primary" size="sm" disabled={off} onClick={() => void redraft()}>
+          <Button variant="primary" size="sm" disabled={blocked} onClick={() => void redraft()}>
             {c.queue.regenerate}
           </Button>
         )}

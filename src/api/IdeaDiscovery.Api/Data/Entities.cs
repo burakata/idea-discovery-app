@@ -10,9 +10,13 @@ public enum TokenPurpose { Invitation, SignIn }
 
 public enum MessageAuthorKind { Person, Assistant }
 
-public enum LeadDraftState { Queued, Drafting, Ready, NoReply, Failed, Approved, Rejected, Closed }
+public enum LeadDraftState { Queued, Drafting, Ready, NoReply, Failed, Approved, Rejected, Closed, Published }
 
-public enum LeadDraftTrigger { OwnerMessage, Consultant }
+// What the Lead may do in a conversation: Off is silent, Review drafts for Burak's
+// approval, Automatic posts its chat replies itself. Only Burak changes it.
+public enum AiMode { Off, Review, Automatic }
+
+public enum LeadDraftTrigger { OwnerMessage, Consultant, Mention }
 
 // Times are UTC DateTime, because SQLite cannot order DateTimeOffset.
 // Languages are the codes in Languages.All.
@@ -156,6 +160,7 @@ public class Conversation
     public Guid StartedById { get; set; }
     public DateTime? FinishedAt { get; set; }
     public Guid? FinishedById { get; set; }
+    public AiMode AiMode { get; set; } = AiMode.Review;
 }
 
 public class Message
@@ -183,6 +188,8 @@ public class LeadDraft
     public Guid ConversationId { get; set; }
     public LeadDraftState State { get; set; }
     public LeadDraftTrigger Trigger { get; set; }
+    // The conversation's AI mode when the draft was created; only Automatic drafts post themselves.
+    public AiMode Mode { get; set; } = AiMode.Review;
     // The owner message that triggered it; null when Burak asked.
     public Guid? AnswersMessageId { get; set; }
     public Guid? RequestedById { get; set; }
