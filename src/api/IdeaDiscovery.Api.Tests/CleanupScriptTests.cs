@@ -1,0 +1,566 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using IdeaDiscovery.Api.Data;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace IdeaDiscovery.Api.Tests;
+
+// Runs the real deploy/cleanup.sh with bash and the sqlite3 command-line tool against
+// database files built by the app's own migrations and filled through its entities, so
+// the tests follow schema changes. The script is the one used on the server for
+// "Delete one person's account" and after a rollback (docs/deployment.md).
+//
+// Skipped where bash or sqlite3 is not installed, unless CLEANUP_SCRIPT_TESTS_REQUIRED=1
+// (set in CI), when a missing tool makes the tests fail instead.
+public sealed class CleanupScriptTests
+{
+    private static readonly DateTime Now = new(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+
+    // ---- delete-person ----
+
+    [CleanupFact]
+    public void Deleting_a_person_keeps_their_messages_and_removes_what_identifies_them()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var drafts = Count(w.Path, "SELECT COUNT(*) FROM LeadDrafts");
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString());
+
+        Assert.True(run.Exit == 0, run.Text);
+        var a = w.A;
+        var b = w.B;
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{b}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SignInTokens WHERE UserId = '{a}' COLLATE NOCASE OR lower(InvitationId) IN ('{w.InvitationAccepted}', '{w.InvitationByEmail}')"));
+        Assert.Equal(2, Count(w.Path, $"SELECT COUNT(*) FROM SignInTokens WHERE UserId = '{b}' COLLATE NOCASE OR InvitationId = '{w.InvitationB}'"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM Invitations WHERE lower(Id) IN ('{w.InvitationAccepted}', '{w.InvitationByEmail}')"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{w.InvitationB}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE UserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE UserId = '{b}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE Details LIKE 'request:{w.JoinRequestA}%'"));
+        Assert.Equal(2, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE Details LIKE 'request:{w.JoinRequestB}%'"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{b}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryReactions WHERE UserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryReactions WHERE UserId = '{b}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryStatementSpeakers WHERE UserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryStatementSpeakers WHERE UserId = '{b}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE ActorUserId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE ActorUserId = '{b}' COLLATE NOCASE"));
+
+        // The drafts stay, but no longer point at the person.
+        Assert.Equal(drafts, Count(w.Path, "SELECT COUNT(*) FROM LeadDrafts"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE RequestedById = '{a}' COLLATE NOCASE OR DecidedById = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE Id = '{w.DraftApproved}' COLLATE NOCASE AND RequestedById IS NULL AND DecidedById IS NULL"));
+
+        // Burak's own entries about the person stay, without the hash of the address.
+        Assert.Equal($"user:{a}", Text(w.Path, $"SELECT Details FROM AuditEvents WHERE Action = 'member_added' AND Details LIKE 'user:{a}%'"));
+        Assert.Equal($"invitation:{w.InvitationByEmail}", Text(w.Path, $"SELECT Details FROM AuditEvents WHERE Action = 'invitation_created' AND Details LIKE 'invitation:{w.InvitationByEmail}%'"));
+        Assert.Equal($"user:{b} to:hashB", Text(w.Path, $"SELECT Details FROM AuditEvents WHERE Action = 'member_added' AND Details LIKE 'user:{b}%'"));
+
+        // The account row is blanked, not removed, and the messages stay.
+        Assert.Equal("1||en", Text(w.Path, $"SELECT (Email IS NULL) || '|' || DisplayName || '|' || UiLanguage FROM Users WHERE Id = '{a}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM Messages WHERE AuthorId = '{a}' COLLATE NOCASE"));
+        Assert.Equal(2, Count(w.Path, "SELECT COUNT(*) FROM MessageTranslations"));
+        Assert.Equal($"user:{a} messages:kept", Text(w.Path, "SELECT Details FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
+        Assert.Equal(1, Count(w.Path, "SELECT COUNT(*) FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
+
+        // The other person in the same project is untouched.
+        Assert.Equal("b@example.test|B|tr", Text(w.Path, $"SELECT Email || '|' || DisplayName || '|' || UiLanguage FROM Users WHERE Id = '{b}' COLLATE NOCASE"));
+        Assert.Equal(2, Count(w.Path, $"SELECT COUNT(*) FROM Messages WHERE AuthorId = '{b}' COLLATE NOCASE"));
+        Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
+    [CleanupFact]
+    public void Deleting_a_person_with_their_messages_removes_the_messages_and_what_quotes_them()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString().ToUpperInvariant(), "--with-messages");
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM Messages WHERE AuthorId = '{w.A}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM MessageTranslations WHERE MessageId = '{w.MessageA}' COLLATE NOCASE"));
+        // The other messages, and their translations, stay.
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM MessageTranslations WHERE MessageId = '{w.MessageB}' COLLATE NOCASE"));
+        Assert.Equal(3, Count(w.Path, "SELECT COUNT(*) FROM Messages"));
+        // The draft that answered the person's message, and the unapproved draft of the
+        // conversation they wrote in, are gone.
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE lower(Id) IN ('{w.DraftAnswering}', '{w.DraftReady}')"));
+        // An approved draft there loses the model's own text.
+        Assert.Equal("published", Text(w.Path, $"SELECT OriginalText FROM LeadDrafts WHERE Id = '{w.DraftApproved}' COLLATE NOCASE"));
+        // A conversation the person did not write in is not touched.
+        Assert.Equal("model text", Text(w.Path, $"SELECT OriginalText FROM LeadDrafts WHERE Id = '{w.DraftOtherConversation}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM Users WHERE Id = '{w.A}' COLLATE NOCASE"));
+        Assert.Equal($"user:{w.A} messages:deleted", Text(w.Path, "SELECT Details FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM Users WHERE Id = '{w.B}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{w.A}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void A_wrong_call_changes_nothing_and_fails()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var before = FileHash(w.Path);
+        var snapshot = Snapshot(w.Path);
+
+        var refused = new (string Why, string[] Args)[]
+        {
+            ("the consultant", ["delete-person", w.Path, w.Consultant.ToString()]),
+            ("an unknown person", ["delete-person", w.Path, Guid.NewGuid().ToString()]),
+            ("a malformed id", ["delete-person", w.Path, "not-an-id"]),
+            ("an id with SQL in it", ["delete-person", w.Path, "' OR 1=1 --"]),
+            ("an unknown flag", ["delete-person", w.Path, w.A.ToString(), "--everything"]),
+            ("no database file", ["delete-person", w.Path + ".missing", w.A.ToString()]),
+            ("a quote in the path", ["delete-person", w.Path + "'", w.A.ToString()]),
+            ("an unknown command", ["wipe", w.Path]),
+        };
+        foreach (var (why, args) in refused)
+        {
+            var run = Cleanup.Run(args);
+
+            Assert.True(run.Exit != 0, why + ": " + run.Text);
+            Assert.Equal(before, FileHash(w.Path));
+            Assert.Equal(snapshot, Snapshot(w.Path));
+        }
+    }
+
+    // ---- replay ----
+
+    [CleanupFact]
+    public void Replaying_repeats_what_was_done_after_the_copy_and_a_second_run_changes_nothing()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var replaced = f.CopyOf(restored, "replaced");
+        var later = Now.AddDays(1);
+
+        // What Burak did on the live database after the copy was taken.
+        f.WithDb(replaced.Path, db =>
+        {
+            // A member removed.
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == restored.RemovedOwner));
+            db.AuditEvents.Add(Audit("member_removed", restored.Consultant, restored.Project, $"user:{restored.RemovedOwner}", later));
+            // A member removed and added again afterwards: must stay a member.
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == restored.ReAddedOwner));
+            db.AuditEvents.Add(Audit("member_removed", restored.Consultant, restored.Project, $"user:{restored.ReAddedOwner}", later));
+            db.ProjectMembers.Add(new ProjectMember { Id = Guid.NewGuid(), ProjectId = restored.Project, UserId = restored.ReAddedOwner, Role = MemberRole.Owner, JoinedAt = later.AddDays(1) });
+            // An invitation revoked, a join request rejected.
+            db.Invitations.Single(i => i.Id == restored.InvitationToRevoke).RevokedAt = later;
+            var rejected = db.JoinRequests.Single(r => r.Id == restored.JoinRequestToReject);
+            rejected.State = JoinRequestState.Rejected;
+            rejected.DecidedAt = later;
+            rejected.DecidedById = restored.Consultant;
+            // A join request linked to no account, deleted by hand as the docs' delete_requests does.
+            db.AuditEvents.RemoveRange(db.AuditEvents.Where(e => e.Details!.StartsWith($"request:{restored.JoinRequestToDelete}")));
+            db.JoinRequests.Remove(db.JoinRequests.Single(r => r.Id == restored.JoinRequestToDelete));
+            db.AuditEvents.Add(Audit("join_request_deleted_by_hand", null, null, $"request:{restored.JoinRequestToDelete}", later));
+            return 0;
+        });
+        // A person deleted by hand, with the script itself.
+        var deleted = Cleanup.Run("delete-person", replaced.Path, restored.A.ToString());
+        Assert.True(deleted.Exit == 0, deleted.Text);
+
+        var first = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(first.Exit == 0, first.Text);
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.RemovedOwner}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.ReAddedOwner}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.B}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{restored.InvitationToRevoke}' COLLATE NOCASE AND RevokedAt IS NOT NULL"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{restored.InvitationB}' COLLATE NOCASE AND RevokedAt IS NULL"));
+        Assert.Equal("Rejected", Text(restored.Path, $"SELECT State FROM JoinRequests WHERE Id = '{restored.JoinRequestToReject}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE Id = '{restored.JoinRequestToReject}' COLLATE NOCASE AND DecidedById = '{restored.Consultant}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE Id = '{restored.JoinRequestToDelete}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE Action = 'join_requested' AND Details LIKE 'request:{restored.JoinRequestToDelete}%'"));
+        Assert.Equal(1, Count(restored.Path, "SELECT COUNT(*) FROM AuditEvents WHERE Action = 'join_request_deleted_by_hand'"));
+        Assert.Equal("Pending", Text(restored.Path, $"SELECT State FROM JoinRequests WHERE Id = '{restored.JoinRequestToKeep}' COLLATE NOCASE"));
+        // The person deleted by hand is gone from the restored database too.
+        Assert.Equal("1||en", Text(restored.Path, $"SELECT (Email IS NULL) || '|' || DisplayName || '|' || UiLanguage FROM Users WHERE Id = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal($"user:{restored.A} messages:kept", Text(restored.Path, "SELECT Details FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Messages WHERE AuthorId = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{restored.B}' COLLATE NOCASE"));
+
+        var afterFirst = Snapshot(restored.Path);
+        var second = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(second.Exit == 0, second.Text);
+        Assert.Equal(afterFirst, Snapshot(restored.Path));
+        Assert.Equal("ok", Text(restored.Path, "PRAGMA integrity_check"));
+    }
+
+    [CleanupFact]
+    public void Replaying_replays_a_person_deleted_with_their_messages()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var replaced = f.CopyOf(restored, "replaced");
+        Assert.True(Cleanup.Run("delete-person", replaced.Path, restored.A.ToString(), "--with-messages").Exit == 0);
+
+        var run = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM Users WHERE Id = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM Messages WHERE AuthorId = '{restored.A}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE lower(Id) IN ('{restored.DraftAnswering}', '{restored.DraftReady}')"));
+        Assert.Equal("published", Text(restored.Path, $"SELECT OriginalText FROM LeadDrafts WHERE Id = '{restored.DraftApproved}' COLLATE NOCASE"));
+        Assert.Equal($"user:{restored.A} messages:deleted", Text(restored.Path, "SELECT Details FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Users WHERE Id = '{restored.B}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void Replaying_lists_what_it_cannot_repeat_and_exits_with_3()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var replaced = f.CopyOf(restored, "replaced");
+        var project = Guid.NewGuid();
+        f.WithDb(replaced.Path, db =>
+        {
+            db.AuditEvents.Add(Audit("project_deleted_by_hand", null, null, $"project:{project}", Now.AddDays(1)));
+            db.AuditEvents.Add(Audit("records_deleted_by_hand", null, null, $"user:{restored.B}", Now.AddDays(2)));
+            // A member removal is still repeated while the list is printed.
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == restored.RemovedOwner));
+            db.AuditEvents.Add(Audit("member_removed", restored.Consultant, restored.Project, $"user:{restored.RemovedOwner}", Now.AddDays(1)));
+            return 0;
+        });
+
+        var run = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.Equal(3, run.Exit);
+        Assert.Contains($"project_deleted_by_hand  project:{project}", run.Text);
+        Assert.Contains($"records_deleted_by_hand  user:{restored.B}", run.Text);
+        // Entries both databases already hold happened before the copy and are not listed.
+        Assert.DoesNotContain(restored.EarlierProject.ToString(), run.Text);
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.RemovedOwner}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void Replaying_with_a_file_that_is_not_a_database_fails_and_changes_nothing()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var notADatabase = Path.Combine(f.Folder, "replaced.db");
+        File.WriteAllText(notADatabase, "this is not a database");
+        var before = FileHash(restored.Path);
+
+        var run = Cleanup.Run("replay", restored.Path, notADatabase);
+
+        Assert.True(run.Exit != 0 && run.Exit != 3, run.Text);
+        Assert.Equal(before, FileHash(restored.Path));
+        Assert.True(Cleanup.Run("replay", restored.Path, restored.Path).Exit != 0);
+        Assert.Equal(before, FileHash(restored.Path));
+    }
+
+    // ---- the data every test starts from ----
+
+    private static AuditEvent Audit(string action, Guid? actor, Guid? project, string? details, DateTime at) => new()
+    {
+        Id = Guid.NewGuid(), Action = action, ActorUserId = actor, ProjectId = project, Details = details, CreatedAt = at,
+    };
+
+    // One project with the consultant, the person to delete (A, who has data of every
+    // kind), a bystander with the same kinds of data (B), and a few more people and
+    // requests for the replay. All ids are kept so the tests can look for them.
+    private sealed class World(string path)
+    {
+        public string Path { get; } = path;
+        public Guid Consultant, Project, A, B, RemovedOwner, ReAddedOwner, EarlierProject;
+        public Guid MessageA, MessageB;
+        public Guid InvitationAccepted, InvitationByEmail, InvitationB, InvitationToRevoke;
+        public Guid JoinRequestA, JoinRequestB, JoinRequestToReject, JoinRequestToDelete, JoinRequestToKeep;
+        public Guid DraftApproved, DraftAnswering, DraftReady, DraftOtherConversation;
+    }
+
+    private sealed class Databases : IDisposable
+    {
+        public string Folder { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "idr-cleanup-" + Guid.NewGuid().ToString("N"));
+
+        public Databases() => Directory.CreateDirectory(Folder);
+
+        public void Dispose()
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(Folder, true);
+        }
+
+        public World Seeded(string name)
+        {
+            var w = new World(System.IO.Path.Combine(Folder, name + ".db"));
+            using (var db = Open(w.Path))
+            {
+                db.Database.Migrate();
+                Fill(db, w);
+            }
+            SqliteConnection.ClearAllPools();
+            return w;
+        }
+
+        // The same database under another name, as a restored copy and the database it replaced.
+        public World CopyOf(World original, string name)
+        {
+            SqliteConnection.ClearAllPools();
+            var path = System.IO.Path.Combine(Folder, name + ".db");
+            File.Copy(original.Path, path);
+            var copy = new World(path);
+            foreach (var field in typeof(World).GetFields())
+                field.SetValue(copy, field.GetValue(original));
+            return copy;
+        }
+
+        public void WithDb(string path, Func<AppDbContext, int> change)
+        {
+            using (var db = Open(path))
+            {
+                change(db);
+                db.SaveChanges();
+            }
+            SqliteConnection.ClearAllPools();
+        }
+
+        private static AppDbContext Open(string path) =>
+            new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={path}").Options);
+
+        private static void Fill(AppDbContext db, World w)
+        {
+            User NewUser(string? email, string name, bool consultant = false) => new()
+            {
+                Id = Guid.NewGuid(), Email = email, DisplayName = name, UiLanguage = "tr", IsConsultant = consultant, CreatedAt = Now.AddDays(-30),
+            };
+            var consultant = NewUser("burak@example.test", "Burak", true);
+            var a = NewUser("a@example.test", "A");
+            var b = NewUser("b@example.test", "B");
+            var removed = NewUser("removed@example.test", "Removed");
+            var readded = NewUser("readded@example.test", "Re-added");
+            db.Users.AddRange(consultant, a, b, removed, readded);
+            w.Consultant = consultant.Id; w.A = a.Id; w.B = b.Id; w.RemovedOwner = removed.Id; w.ReAddedOwner = readded.Id;
+
+            var project = new Project
+            {
+                Id = Guid.NewGuid(), TitleEn = "Meals", TitleTr = "Yemek", IntroEn = "i", IntroTr = "i", Status = "Active",
+                CreatedAt = Now.AddDays(-30), CreatedById = consultant.Id,
+            };
+            db.Projects.Add(project);
+            w.Project = project.Id;
+            foreach (var (user, role) in new[] { (consultant, MemberRole.Consultant), (a, MemberRole.Owner), (b, MemberRole.Owner), (removed, MemberRole.Owner), (readded, MemberRole.Owner) })
+                db.ProjectMembers.Add(new ProjectMember { Id = Guid.NewGuid(), ProjectId = project.Id, UserId = user.Id, Role = role, JoinedAt = Now.AddDays(-20) });
+
+            // Sessions, sign-in links and invitations: two kinds for A (accepted, and one to the same address).
+            foreach (var user in new[] { a, a, b })
+                db.UserSessions.Add(new UserSession
+                {
+                    Id = Guid.NewGuid(), UserId = user.Id, CreatedAt = Now.AddDays(-2), ExpiresAt = Now.AddDays(28), LastSeenAt = Now,
+                    Device = "Phone of " + user.DisplayName, IpAddress = "203.0.113.7",
+                });
+            Invitation Invite(string email, Guid? accepted) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, Email = email, DisplayName = email, CreatedById = consultant.Id,
+                CreatedAt = Now.AddDays(-25), ExpiresAt = Now.AddDays(5), AcceptedAt = accepted is null ? null : Now.AddDays(-24), AcceptedUserId = accepted,
+            };
+            var invAccepted = Invite("a@example.test", a.Id);
+            var invByEmail = Invite("a@example.test", null);
+            var invB = Invite("b@example.test", b.Id);
+            var invRevoke = Invite("later@example.test", null);
+            db.Invitations.AddRange(invAccepted, invByEmail, invB, invRevoke);
+            w.InvitationAccepted = invAccepted.Id; w.InvitationByEmail = invByEmail.Id; w.InvitationB = invB.Id; w.InvitationToRevoke = invRevoke.Id;
+            SignInToken Token(string hash, Guid? user, Guid? invitation) => new()
+            {
+                Id = Guid.NewGuid(), TokenHash = hash, Purpose = user is null ? TokenPurpose.Invitation : TokenPurpose.SignIn,
+                UserId = user, InvitationId = invitation, CreatedAt = Now.AddDays(-2), ExpiresAt = Now.AddDays(1),
+            };
+            db.SignInTokens.AddRange(Token("tok-a", a.Id, null), Token("tok-a-inv", null, invAccepted.Id), Token("tok-b", b.Id, null), Token("tok-b-inv", null, invB.Id));
+
+            // Join requests: A's and B's are linked to their accounts; the others to no account.
+            JoinRequest Request(Guid? user, JoinRequestState state) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, Name = "Typed name", UncheckedEmail = "typed@example.test", SecretHash = "secret-hash",
+                Device = "Browser", IpAddress = "203.0.113.9", CreatedAt = Now.AddDays(-26), ExpiresAt = Now.AddDays(4), State = state, UserId = user,
+                DecidedAt = user is null ? null : Now.AddDays(-25), DecidedById = user is null ? null : consultant.Id,
+            };
+            var requestA = Request(a.Id, JoinRequestState.Approved);
+            var requestB = Request(b.Id, JoinRequestState.Approved);
+            var toReject = Request(null, JoinRequestState.Pending);
+            var toDelete = Request(null, JoinRequestState.Pending);
+            var toKeep = Request(null, JoinRequestState.Pending);
+            db.JoinRequests.AddRange(requestA, requestB, toReject, toDelete, toKeep);
+            w.JoinRequestA = requestA.Id; w.JoinRequestB = requestB.Id; w.JoinRequestToReject = toReject.Id;
+            w.JoinRequestToDelete = toDelete.Id; w.JoinRequestToKeep = toKeep.Id;
+
+            // Conversations, messages and the Lead's drafts.
+            Conversation Talk(int number, ConversationState state) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, Number = number, State = state, StartedAt = Now.AddDays(-10), StartedById = consultant.Id,
+            };
+            var first = Talk(1, ConversationState.Active);
+            var second = Talk(2, ConversationState.Finished);
+            db.Conversations.AddRange(first, second);
+            Message Say(Conversation c, int sequence, Guid? author, string text) => new()
+            {
+                Id = Guid.NewGuid(), ConversationId = c.Id, Sequence = sequence, AuthorId = author, Text = text, CreatedAt = Now.AddDays(-5),
+                AuthorKind = author is null ? MessageAuthorKind.Assistant : MessageAuthorKind.Person,
+            };
+            var messageA = Say(first, 1, a.Id, "A says we sell home meals");
+            var messageB = Say(first, 2, b.Id, "B agrees");
+            var assistant = Say(first, 3, null, "Published reply");
+            var messageB2 = Say(second, 1, b.Id, "B in the old talk");
+            db.Messages.AddRange(messageA, messageB, assistant, messageB2);
+            w.MessageA = messageA.Id; w.MessageB = messageB.Id;
+            foreach (var m in new[] { messageA, messageB })
+                db.MessageTranslations.Add(new MessageTranslation
+                {
+                    Id = Guid.NewGuid(), MessageId = m.Id, Language = "tr", State = TranslationState.Done, Text = "translated " + m.Text,
+                    CreatedAt = Now.AddDays(-5), UpdatedAt = Now.AddDays(-5),
+                });
+            LeadDraft Draft(Conversation c, LeadDraftState state, Guid? answers, string? text, string? original) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, ConversationId = c.Id, State = state, Trigger = LeadDraftTrigger.OwnerMessage,
+                AnswersMessageId = answers, Text = text, OriginalText = original, PromptVersion = "v1", CreatedAt = Now.AddDays(-5), UpdatedAt = Now.AddDays(-5),
+            };
+            // Approved, answering B, published as the assistant's message, with A's name on it as requester and decider.
+            var approved = Draft(first, LeadDraftState.Approved, messageB.Id, "published", "model text quoting A");
+            approved.RequestedById = a.Id; approved.DecidedById = a.Id; approved.PublishedMessageId = assistant.Id;
+            var answering = Draft(first, LeadDraftState.Rejected, messageA.Id, "answer to A", "answer to A");
+            var ready = Draft(first, LeadDraftState.Ready, null, "waiting draft", "waiting draft");
+            var other = Draft(second, LeadDraftState.Ready, null, "text", "model text");
+            db.LeadDrafts.AddRange(approved, answering, ready, other);
+            w.DraftApproved = approved.Id; w.DraftAnswering = answering.Id; w.DraftReady = ready.Id; w.DraftOtherConversation = other.Id;
+
+            // The summary: a statement with a reaction and a "said by" for A and for B.
+            var statement = new SummaryStatement
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, Group = SummaryGroup.Early, TextEn = "They sell meals", TextTr = "Yemek satarlar",
+                Source = SummarySource.Discussion, Version = 1, CreatedById = consultant.Id, CreatedAt = Now.AddDays(-4), UpdatedAt = Now.AddDays(-4),
+            };
+            db.SummaryStatements.Add(statement);
+            foreach (var user in new[] { a, b })
+            {
+                db.SummaryReactions.Add(new SummaryReaction
+                {
+                    Id = Guid.NewGuid(), StatementId = statement.Id, UserId = user.Id, Kind = SummaryReactionKind.NotRight,
+                    Correction = "Correction by " + user.DisplayName, CorrectionLanguage = "en", StatementVersion = 1, CreatedAt = Now.AddDays(-3), UpdatedAt = Now.AddDays(-3),
+                });
+                db.SummaryStatementSpeakers.Add(new SummaryStatementSpeaker { StatementId = statement.Id, UserId = user.Id });
+            }
+
+            // The log of actions: what each person did, what Burak did about them, and the requests' own entries.
+            foreach (var user in new[] { a, b })
+            {
+                db.AuditEvents.Add(Audit("sign_in", user.Id, null, null, Now.AddDays(-2)));
+                db.AuditEvents.Add(Audit("member_added", consultant.Id, project.Id, $"user:{user.Id} to:hash{user.DisplayName}", Now.AddDays(-20)));
+            }
+            db.AuditEvents.Add(Audit("invitation_created", consultant.Id, project.Id, $"invitation:{invByEmail.Id} to:hashA2", Now.AddDays(-25)));
+            foreach (var request in new[] { requestA, requestB, toDelete })
+            {
+                db.AuditEvents.Add(Audit("join_requested", null, project.Id, $"request:{request.Id}", Now.AddDays(-26)));
+                db.AuditEvents.Add(Audit("join_request_approved", consultant.Id, project.Id, $"request:{request.Id} user:{request.UserId}", Now.AddDays(-25)));
+            }
+            // A deletion by hand made before the copy: both databases hold it, so it is never listed.
+            w.EarlierProject = Guid.NewGuid();
+            db.AuditEvents.Add(Audit("project_deleted_by_hand", null, null, $"project:{w.EarlierProject}", Now.AddDays(-3)));
+            db.SaveChanges();
+        }
+    }
+
+    // ---- reading a database and running the script ----
+
+    private static SqliteConnection Connect(string path)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    private static string Text(string path, string sql)
+    {
+        using var connection = Connect(path);
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(command.ExecuteScalar()) ?? "";
+    }
+
+    private static long Count(string path, string sql) => long.Parse(Text(path, sql));
+
+    private static string FileHash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+    // Every row of every table, so "nothing changed" means every value, not only the counts.
+    private static string Snapshot(string path)
+    {
+        using var connection = Connect(path);
+        var tables = new List<string>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) tables.Add(reader.GetString(0));
+        }
+        var text = new StringBuilder();
+        foreach (var table in tables)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT * FROM \"{table}\"";
+            using var reader = command.ExecuteReader();
+            var rows = new List<string>();
+            while (reader.Read())
+            {
+                var cells = new string[reader.FieldCount];
+                for (var i = 0; i < cells.Length; i++)
+                    cells[i] = reader.IsDBNull(i) ? "<null>" : reader.GetValue(i) is byte[] bytes ? Convert.ToHexString(bytes) : Convert.ToString(reader.GetValue(i)) ?? "";
+                rows.Add(string.Join("\u001f", cells));
+            }
+            rows.Sort(StringComparer.Ordinal);
+            text.Append(table).Append(' ').Append(rows.Count).Append('\n').Append(string.Join('\n', rows)).Append('\n');
+        }
+        return text.ToString();
+    }
+
+    private static class Cleanup
+    {
+        public static (int Exit, string Text) Run(params string[] args)
+        {
+            var script = Path.Combine(RepoRoot(), "deploy", "cleanup.sh");
+            var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            start.ArgumentList.Add(script);
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var process = Process.Start(start)!;
+            var error = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return (process.ExitCode, output + error.Result);
+        }
+
+        private static string RepoRoot()
+        {
+            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, "deploy", "cleanup.sh"))) return dir.FullName;
+            throw new InvalidOperationException("deploy/cleanup.sh was not found above " + AppContext.BaseDirectory);
+        }
+    }
+}
+
+// A [Fact] that is skipped when bash or sqlite3 is missing, unless the environment says
+// they are required (CI), when the test runs and fails loudly instead.
+public sealed class CleanupFactAttribute : FactAttribute
+{
+    public CleanupFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("CLEANUP_SCRIPT_TESTS_REQUIRED") == "1") return;
+        var missing = new[] { "bash", "sqlite3" }.Where(tool => !OnPath(tool)).ToArray();
+        if (missing.Length > 0)
+            Skip = $"{string.Join(" and ", missing)} not found on PATH (set CLEANUP_SCRIPT_TESTS_REQUIRED=1 to require them)";
+    }
+
+    private static bool OnPath(string tool)
+    {
+        var names = OperatingSystem.IsWindows() ? new[] { tool + ".exe", tool + ".cmd", tool } : [tool];
+        return (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Any(dir => names.Any(name => File.Exists(Path.Combine(dir, name))));
+    }
+}

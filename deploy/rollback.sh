@@ -13,6 +13,12 @@
 #    are protected with those keys, so every cookie in every browser stops being
 #    readable and everyone must sign in again. (The restored database also no
 #    longer holds the sessions created after the copy.)
+#  - re-applies, with cleanup.sh and before anything starts, what was removed after the
+#    copy: removed members, revoked invitations, rejected join requests and people or
+#    join requests deleted by hand. The restored database would otherwise let a removed
+#    person back in. If something is left that only a person can do (a project or
+#    records deleted by hand), or the re-applying fails, nothing is started and the
+#    site stays closed until Burak has dealt with it and runs docker compose up -d.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./lib.sh
@@ -21,6 +27,8 @@ old_tag="${1:?Usage: ./rollback.sh <previous-commit-sha> [--yes]}"
 require_sha "$old_tag"
 require_env_file
 command -v openssl >/dev/null || fail "openssl is needed to make the new token key."
+command -v sqlite3 >/dev/null || fail "sqlite3 is needed to re-apply removals. Install it once with: sudo apt install -y sqlite3"
+[ -f ./cleanup.sh ] || fail "cleanup.sh must sit next to rollback.sh (copy it from deploy/)."
 
 current_tag="$(get_env IMAGE_TAG)"
 [ -n "$current_tag" ] || fail "IMAGE_TAG is empty in .env."
@@ -46,18 +54,19 @@ echo "  - go back to build $old_tag"
 echo "  - replace the database with that copy (later changes are kept aside, not deleted)"
 echo "  - make every unused sign-in link stop working"
 echo "  - sign everyone out"
-echo "  - bring back access you removed after the copy: removed members, revoked"
-echo "    invitations and rejected join requests all return. Do not tell people to"
-echo "    sign in again until you have re-applied them (see docs/deployment.md)."
+echo "  - re-apply, before the app starts, what you removed after the copy: removed"
+echo "    members, revoked invitations, rejected join requests and people deleted by"
+echo "    hand (it asks for sudo). If something is left that you must do by hand, the"
+echo "    app stays closed until you start it."
 if [ "${2:-}" != "--yes" ]; then
   read -r -p "Type yes to continue: " answer
   [ "$answer" = "yes" ] || fail "Cancelled. Nothing was changed."
 fi
 
-echo "1/5 Stopping the API..."
+echo "1/6 Stopping the API..."
 docker compose stop api
 
-echo "2/5 Restoring the database copy..."
+echo "2/6 Restoring the database copy..."
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 in_data '
   set -e
@@ -81,23 +90,45 @@ in_data '
   done
 ' "$backup" "$stamp"
 
-echo "3/5 Making every unused sign-in link stop working (new Auth__TokenKey)..."
+echo "3/6 Making every unused sign-in link stop working (new Auth__TokenKey)..."
 set_env Auth__TokenKey "$(openssl rand -base64 48 | tr -d '\n')"
 
-echo "4/5 Signing everyone out (deleting the Data Protection keys)..."
+echo "4/6 Signing everyone out (deleting the Data Protection keys)..."
 in_data 'rm -rf /data/keys && mkdir -m 700 /data/keys'
 
-echo "5/5 Starting build $old_tag..."
+echo "5/6 Re-applying what was removed after the copy (the app is still stopped)..."
+# From now on a later docker compose up -d starts the old build, never the bad one on
+# the restored database.
 set_env IMAGE_TAG "$old_tag"
+data_dir="$(get_env DATA_DIR)"
+data_dir="${data_dir:-/srv/idea-discovery/data}"
+replay_status=0
+sudo ./cleanup.sh replay "$data_dir/idea-discovery.db" "$data_dir/backups/rolled-back-$stamp.db" || replay_status=$?
+if [ "$replay_status" -ne 0 ]; then
+  # The API is already stopped. Close the site too, then leave both stopped.
+  docker compose stop web
+  echo >&2
+  if [ "$replay_status" -eq 3 ]; then
+    echo "NOT STARTED. The removals were re-applied, but the entries listed above must be" >&2
+    echo "done by hand first: follow docs/deployment.md ('Roll back', then the matching task" >&2
+    echo "under 'Handling a privacy request'). The replaced database is" >&2
+    echo "$data_dir/backups/rolled-back-$stamp.db." >&2
+  else
+    echo "NOT STARTED. Re-applying the removals failed (nothing was changed in the restored" >&2
+    echo "database). Re-apply them by hand as docs/deployment.md, 'Restore for real' step 4," >&2
+    echo "explains, using $data_dir/backups/rolled-back-$stamp.db." >&2
+  fi
+  echo "The new token key is set and everyone is signed out. When you are done, start the" >&2
+  echo "site with: docker compose up -d" >&2
+  exit 1
+fi
+
+echo "6/6 Starting build $old_tag..."
 docker compose up -d
 wait_healthy || fail "The API did not become healthy after the rollback."
 
 echo
 echo "Done. The server runs $old_tag with the database copy $backup."
-echo "All sign-in links made before now are dead and everyone is signed out."
-echo
-echo "BEFORE telling anyone to sign in again: the restored database may bring back"
-echo "access removed after the copy (removed members, revoked invitations, rejected"
-echo "join requests). Re-apply them first. The replaced database lists them in its"
-echo "audit log; docs/deployment.md, 'Roll back', shows how to read it."
-echo "Then ask people to request a new link; Burak can copy links on the People screen."
+echo "All sign-in links made before now are dead and everyone is signed out, and what you"
+echo "removed after the copy was re-applied before the app started."
+echo "Now ask people to request a new link; Burak can copy links on the People screen."

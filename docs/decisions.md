@@ -189,6 +189,10 @@ PRD disagree, the PRD wins.
 | 2026-12-07 | The Lead's prompt is true in every mode: what it writes may be posted as it stands. Asked whether Burak checks it, it says "Yes, Burak reads this discussion and can step in at any time" ("Evet, Burak bu sohbeti okuyor ve gerektiğinde araya girebilir"), replacing the 2026-12-05 answer, which said he may adjust its messages before they are posted, untrue in Automatic. When called with `@Lead` it replies briefly unless it was only mentioned in passing or Burak asked for no reply, and adds no new question while one is waiting. Written to another `@name`, it says only that it sees this discussion and that it is one for Burak | Code review and owner-tester; Burak approved the new answer, 2026-12-07 | Decided |
 | 2026-12-07 | Once Burak approves a plan, sessions move on to its next pull request without asking again. New plans, product decisions and every merge still wait for his yes (CLAUDE.md "Working style", dev-loop step 2) | Sessions stopped after each merged pull request of an approved plan only to ask whether to start the next. Burak: "Yes, continue" | Decided |
 | 2026-12-07 | Milestone 2a's release check passed on the deployed build eb8e586. Burak ran a live draft round trip with translations (Turkish test owner, draft edited and approved), the A10 example by hand in both languages, and a forced AI failure (a wrong `Ai__Model` showed Failed with Retry and Reject, and the owner's message stood). The §10 items that are his were done: privacy notice, Hetzner Backups and agreement, a restore test, the copy and retention logs, Resend and Anthropic terms, and a spend limit. A05 (#32), A10 (#37) and A12 (#39) are closed. Real owners may join | M2a exit (PRD §11); the 2026-12-02 release-gate row | Decided |
+| 2026-12-07 | The shared summary is built alongside Milestone 2b, not after it, in two parts: part 1 without AI (owners' reactions, Burak's confirm, edit, remove and add, with the source), part 2 the AI's proposals once part 1 and M2b have both merged | The pilot needs the confirmed understanding now; Burak writes it himself until the AI proposes changes. Part 2 touches the Lead's draft worker and Burak's queue, which M2b is changing | Decided · PRD §11 (0.9.2) |
+| 2026-12-07 | Burak types each summary statement in English and Turkish, as he does a project's title and introduction; no machine translation of statements. Owners' corrections are translated like messages | Statements are the confirmed record: a machine translation would put words into it that Burak never approved. Corrections are owners' own words, like messages (R10) | Decided · PRD §5.5 |
+| 2026-12-07 | On the shared summary: owners react Right or Not right to early interpretations, one reaction each, with an optional correction; after confirmation the reactions stay visible and can no longer change. Burak's edit keeps every earlier wording and the reactions, marked as given to an earlier wording; an edit can turn an open question into an early interpretation and back; editing a confirmed statement keeps it confirmed, since only Burak confirms. Each statement records its source (the discussion, in person or on paper), optionally who said it, and the conversation it was added in. A removed statement is hidden, kept for the audit log. A removed member's reactions stay under their name | PRD §4.3, §4.4, R12, R13, R22, R27; scope-guard's check of the plan | Decided |
+| 2026-12-07 | A rollback re-applies, before anything starts, what was removed after the database copy: `rollback.sh` runs `cleanup.sh replay` with the API stopped, and starts the app only when nothing is left; when a project or records deleted by hand must be redone, or the replay fails, the app stays closed (the web server is stopped too) until Burak has done them and runs `docker compose up -d`. Deleting a person by hand and the restore replay call the same script (`deploy/cleanup.sh`), whose person-deletion statements exist once; API tests run it with the real `sqlite3` tool in CI. The server needs `sqlite3` installed once | External review of `6ecd5bd`: rollback started the app before removals were re-applied, so a removed person could request a link; and the deletion SQL existed twice, by hand and untested | Decided |
 
 ## Open questions
 
@@ -215,14 +219,12 @@ Move each to the table once decided.
    Germany, a small monthly cost, a subdomain of Burak's own domain; the
    location became Helsinki, Finland, on 2026-12-02 (see the table).
 7. **How long are rooms kept?** Decided 2026-11-20 (see the table).
-8. **Editing a statement owners already reacted to.** In the prototype the
-   reactions stay attached when Burak rewrites a statement. Should they be
-   cleared, so nobody is shown as agreeing with words they never saw? Not in
-   the PRD.
-9. **Text Burak types.** A statement or edit Burak writes exists in one
-   language. Who supplies the other: the AI, with or without approval? Not
-   settled by the PRD: §5.5 covers translating messages, not Burak's
-   statements.
+8. **Editing a statement owners already reacted to.** Decided 2026-12-07:
+   the reactions stay, marked as given to an earlier wording, and every
+   earlier wording is kept (see the table).
+9. **Text Burak types.** Decided 2026-12-07: Burak types each statement in
+   English and Turkish; statements are never machine-translated (see the
+   table).
 10. **Reviewer from another vendor.** Should code-reviewer, or a second
     reviewer, run on another company's model? It would catch different
     mistakes, but it sends the code to that company and needs its command-line
@@ -242,6 +244,3 @@ Move each to the table once decided.
     actually signed in), and a fourth link request within an hour is dropped
     without a sign, by design, so the page never reveals who has an account.
     Found in the M1 deployment checks.
-| 2026-12-07 | The shared summary is built alongside Milestone 2b, not after it, in two parts: part 1 without AI (owners' reactions, Burak's confirm, edit, remove and add, with the source), part 2 the AI's proposals once part 1 and M2b have both merged | The pilot needs the confirmed understanding now; Burak writes it himself until the AI proposes changes. Part 2 touches the Lead's draft worker and Burak's queue, which M2b is changing | Decided · PRD §11 (0.9.2) |
-| 2026-12-07 | Burak types each summary statement in English and Turkish, as he does a project's title and introduction; no machine translation of statements. Owners' corrections are translated like messages | Statements are the confirmed record: a machine translation would put words into it that Burak never approved. Corrections are owners' own words, like messages (R10) | Decided · PRD §5.5 |
-| 2026-12-07 | On the shared summary: owners react Right or Not right to early interpretations, one reaction each, with an optional correction; after confirmation the reactions stay visible and can no longer change. Burak's edit keeps every earlier wording and the reactions, marked as given to an earlier wording; an edit can turn an open question into an early interpretation and back; editing a confirmed statement keeps it confirmed, since only Burak confirms. Each statement records its source (the discussion, in person or on paper), optionally who said it, and the conversation it was added in. A removed statement is hidden, kept for the audit log. A removed member's reactions stay under their name | PRD §4.3, §4.4, R12, R13, R22, R27; scope-guard's check of the plan | Decided |

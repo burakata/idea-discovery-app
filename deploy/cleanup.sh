@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# Removes a person's data from the database by hand, and repeats removals after a restore.
+# Run it with the sqlite3 command-line tool installed, on the database files you name,
+# with the API stopped (the API must not write while it runs). Use sudo on the server.
+#
+# Usage (from this folder):
+#   ./cleanup.sh delete-person <db> <person-id> [--with-messages]
+#       Deletes one person's account (docs/deployment.md, "Delete one person's account").
+#       Without --with-messages their messages stay and the account row is blanked.
+#   ./cleanup.sh replay <restored-db> <replaced-db>
+#       After a restore: repeats, on the restored database, what was done by hand and in
+#       the app after the copy was made and is read from the replaced database: member
+#       removals (unless the person was added again later), invitation revocations, join
+#       rejections, join requests and people deleted by hand. Running it twice changes
+#       nothing. It lists the entries it cannot repeat (a project or records deleted by
+#       hand) and then exits with 3.
+#
+# Exit codes: 0 = done, nothing left to do. 3 = replay finished, but the listed entries
+# must be done by hand. 1 = failed, nothing was changed. 2 = wrong call.
+#
+# All the SQL of one run is a single transaction. Any error stops it and nothing is
+# changed. After the commit VACUUM and the checkpoint rewrite the file and empty its
+# log, so deleted rows are not left readable in free pages or in the log.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage:
+  ./cleanup.sh delete-person <db> <person-id> [--with-messages]
+  ./cleanup.sh replay <restored-db> <replaced-db>
+USAGE
+  exit 2
+}
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+# A database path goes into ATTACH '...', so it must exist and hold no single quote.
+check_db() {
+  case "$1" in
+    *"'"*) fail "The path '$1' contains a single quote." ;;
+    -*) fail "The path '$1' starts with a dash." ;;
+  esac
+  [ -f "$1" ] || fail "There is no database file at '$1'."
+}
+
+# After a run under sudo, a -wal or -shm file SQLite made must belong to whoever owns
+# the database, or the API cannot open it. Absent files are fine.
+give_back_ownership() {
+  local db="$1" extra
+  for extra in "$db-wal" "$db-shm"; do
+    chown --reference="$db" "$extra" 2>/dev/null || true
+  done
+}
+
+# The person-deletion statements, written once. They work on the temp table
+# target (Id, WithMessages), which the caller has filled. WithMessages = 1 also deletes
+# the person's messages; otherwise the messages stay and the account row is blanked.
+person_sql() {
+  cat <<'SQL'
+CREATE TEMP TABLE target_email (Email TEXT);
+INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
+CREATE TEMP TABLE target_invitation (Id TEXT);
+INSERT INTO target_invitation SELECT Id FROM Invitations
+  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
+CREATE TEMP TABLE target_request (Id TEXT);
+INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
+-- Drafts never published may quote the person: remove them in every conversation the person wrote in.
+DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- An approved draft keeps the model's unedited text, which may quote the person: set it to the published text.
+UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM LeadDrafts WHERE AnswersMessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
+UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
+DELETE FROM MessageTranslations WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
+DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
+UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
+  WHERE instr(Details, ' to:') > 0
+    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
+      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
+DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
+  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
+DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
+DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
+DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
+  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
+UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
+SQL
+}
+
+# The end of every run: the database must have no broken reference. The temp table makes
+# a problem an error (an error stops the script), because the pragma alone only prints.
+check_sql() {
+  cat <<'SQL'
+CREATE TEMP TABLE fk_ok (n INTEGER CHECK (n = 0));
+INSERT INTO fk_ok SELECT COUNT(*) FROM pragma_foreign_key_check;
+PRAGMA foreign_key_check;
+SQL
+}
+
+cmd_delete_person() {
+  [ $# -ge 2 ] && [ $# -le 3 ] || usage
+  local db="$1" person="$2" with=0
+  if [ $# -eq 3 ]; then
+    [ "$3" = "--with-messages" ] || usage
+    with=1
+  fi
+  [[ "$person" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
+    || fail "'$person' is not a person id (36 characters: hex digits and dashes)."
+  check_db "$db"
+
+  local messages=kept
+  [ "$with" = 1 ] && messages=deleted
+
+  local status=0
+  {
+    echo ".bail on"
+    echo "PRAGMA foreign_keys = ON;"
+    echo "BEGIN IMMEDIATE;"
+    echo "CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);"
+    echo "INSERT INTO target SELECT Id, $with FROM Users WHERE Id = '$person' COLLATE NOCASE AND IsConsultant = 0;"
+    # Stops the script unless exactly one account matches (never the consultant).
+    echo "CREATE TEMP TABLE one_person (n INTEGER CHECK (n = 1));"
+    echo "INSERT INTO one_person SELECT COUNT(*) FROM target;"
+    person_sql
+    echo "INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)"
+    echo "  SELECT lower(hex(randomblob(16))), 'person_deleted_by_hand', NULL, NULL, 'user:' || lower(Id) || ' messages:$messages', NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;"
+    check_sql
+    echo "COMMIT;"
+    echo "VACUUM;"
+    echo "PRAGMA wal_checkpoint(TRUNCATE);"
+  } | sqlite3 "$db" || status=$?
+  give_back_ownership "$db"
+  [ "$status" -eq 0 ] || fail "The deletion failed and nothing was changed."
+}
+
+cmd_replay() {
+  [ $# -eq 2 ] || usage
+  local restored="$1" replaced="$2"
+  check_db "$restored"
+  check_db "$replaced"
+  [ "$restored" -ef "$replaced" ] && fail "The restored and the replaced database are the same file."
+
+  # What the replaced database logged after the copy and this script cannot repeat.
+  local pending
+  pending="$(sqlite3 -readonly "$restored" "
+ATTACH DATABASE '$replaced' AS old;
+SELECT a.CreatedAt || '  ' || a.Action || '  ' || COALESCE(a.Details, '') FROM old.AuditEvents a
+  WHERE a.Action IN ('project_deleted_by_hand', 'records_deleted_by_hand')
+    AND lower(a.Id) NOT IN (SELECT lower(Id) FROM main.AuditEvents)
+  ORDER BY a.CreatedAt;")" || { give_back_ownership "$restored"; give_back_ownership "$replaced"; fail "Could not read the logs. Nothing was changed."; }
+
+  local status=0
+  {
+    echo ".bail on"
+    echo "PRAGMA foreign_keys = ON;"
+    echo "ATTACH DATABASE '$replaced' AS old;"
+    echo "BEGIN IMMEDIATE;"
+    cat <<'SQL'
+-- A member removal is repeated only if the person was not added to that project again later.
+DELETE FROM ProjectMembers WHERE EXISTS
+  (SELECT 1 FROM old.AuditEvents a WHERE a.Action = 'member_removed'
+     AND lower(a.ProjectId) = lower(ProjectMembers.ProjectId) AND a.Details = 'user:' || lower(ProjectMembers.UserId)
+     AND NOT EXISTS (SELECT 1 FROM old.ProjectMembers o WHERE o.ProjectId = ProjectMembers.ProjectId
+       AND o.UserId = ProjectMembers.UserId AND julianday(o.JoinedAt) > julianday(a.CreatedAt)));
+UPDATE Invitations SET RevokedAt = (SELECT o.RevokedAt FROM old.Invitations o WHERE o.Id = Invitations.Id)
+  WHERE RevokedAt IS NULL AND AcceptedAt IS NULL AND Id IN (SELECT Id FROM old.Invitations WHERE RevokedAt IS NOT NULL);
+UPDATE JoinRequests SET State = 'Rejected',
+    DecidedAt = (SELECT o.DecidedAt FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id),
+    DecidedById = (SELECT o.DecidedById FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id)
+  WHERE State = 'Pending' AND Id IN (SELECT Id FROM old.JoinRequests WHERE State = 'Rejected');
+-- Join requests deleted by hand (linked to no account).
+CREATE TEMP TABLE gone_request (Id TEXT);
+INSERT INTO gone_request SELECT r.Id FROM old.AuditEvents a JOIN JoinRequests r ON lower(r.Id) = substr(a.Details, 9, 36)
+  WHERE a.Action = 'join_request_deleted_by_hand' AND a.Details LIKE 'request:%' AND r.UserId IS NULL;
+DELETE FROM AuditEvents WHERE EXISTS (SELECT 1 FROM gone_request g WHERE AuditEvents.Details LIKE 'request:' || lower(g.Id) || '%');
+DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM gone_request);
+-- People deleted by hand: the same statements as delete-person, driven by the log.
+CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);
+INSERT INTO target SELECT u.Id, a.Details LIKE '% messages:deleted' FROM old.AuditEvents a
+  JOIN Users u ON lower(u.Id) = substr(a.Details, 6, 36)
+  WHERE a.Action = 'person_deleted_by_hand' AND a.Details LIKE 'user:%' AND u.IsConsultant = 0;
+SQL
+    person_sql
+    cat <<'SQL'
+-- Keep the record that these deletions were made.
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
+  SELECT Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt FROM old.AuditEvents
+  WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
+SQL
+    check_sql
+    echo "COMMIT;"
+    echo "DETACH DATABASE old;"
+    echo "VACUUM;"
+    echo "PRAGMA wal_checkpoint(TRUNCATE);"
+  } | sqlite3 "$restored" || status=$?
+  give_back_ownership "$restored"
+  give_back_ownership "$replaced"
+  [ "$status" -eq 0 ] || fail "The replay failed and nothing was changed."
+
+  if [ -n "$pending" ]; then
+    echo "Repeated everything it can. These entries of the replaced database were NOT repeated;"
+    echo "do them by hand (docs/deployment.md):"
+    echo "$pending"
+    exit 3
+  fi
+  echo "Repeated everything. Nothing is left to do by hand."
+}
+
+[ $# -ge 1 ] || usage
+command -v sqlite3 >/dev/null || fail "sqlite3 is needed. Install it once with: sudo apt install -y sqlite3"
+command="$1"
+shift
+case "$command" in
+  delete-person) cmd_delete_person "$@" ;;
+  replay) cmd_replay "$@" ;;
+  *) usage ;;
+esac
