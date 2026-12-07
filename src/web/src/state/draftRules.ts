@@ -19,9 +19,10 @@ export function postedDrafts(drafts: Draft[], limit = 3): Draft[] {
   return drafts.filter((draft) => draft.state === 'published').slice(0, limit)
 }
 
-// Whether a draft is open (being written, waiting or failed): the one turning the assistant off closes.
+// Whether a draft is being written or waits for Burak: what turning the assistant off closes
+// (the server closes queued, drafting and ready drafts; a failed or empty one is left).
 export function hasOpenDraft(drafts: Draft[]): boolean {
-  return queueView(newestDraft(drafts)) !== 'empty'
+  return drafts.some((draft) => draft.state === 'queued' || draft.state === 'drafting' || draft.state === 'ready')
 }
 
 // What the queue shows for the newest draft.

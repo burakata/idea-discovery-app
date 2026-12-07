@@ -192,7 +192,9 @@ describe('the demo’s AI modes', () => {
     await demo.room.postMessage(home.id, 1, 'We deliver on Tuesdays')
     expect(queued(demo)).toHaveLength(0)
     demo.runLater()
-    expect(await texts(demo)).toContain('We deliver on Tuesdays')
+    const page = await demo.room.readMessages(home.id, 1)
+    expect(page.messages.at(-1)?.text).toBe('We deliver on Tuesdays')
+    expect(page.messages.at(-1)?.authorRole).not.toBe('assistant')
     demo.as('burak')
     await demo.room.setAiMode(home.id, 1, 'review')
     demo.as('tom')
@@ -217,8 +219,10 @@ describe('the demo’s AI modes', () => {
     const demo = demoAs('burak')
     await demo.room.setAiMode(home.id, 1, 'automatic')
     const before = await texts(demo)
+    const draftsBefore = queued(demo).length
     demo.as('tom')
     await demo.room.postMessage(home.id, 1, 'Something new')
+    expect(queued(demo)).toHaveLength(draftsBefore)
     expect(await texts(demo)).toHaveLength(before.length + 1)
     demo.runLater()
     const after = await demo.room.readMessages(home.id, 1)
@@ -227,6 +231,7 @@ describe('the demo’s AI modes', () => {
     const list = await demo.drafts.listDrafts(home.id)
     expect(list.find((draft) => draft.state === 'published')).toMatchObject({ trigger: 'owner_message' })
     expect(newestDraft(list)?.state).toBe('ready')
+    expect(queued(demo)).toHaveLength(draftsBefore)
   })
 
   it('Automatic: switching to Off before the wait ends stops the reply', async () => {

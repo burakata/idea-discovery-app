@@ -2,6 +2,7 @@
 // its rules can be tested without React. Only the demo build includes this file.
 import { ApiError } from '../api/client'
 import { emptyContent } from '../api/room'
+import { DEFAULT_LANG } from '../languages'
 import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
 import type { AiMode, ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
@@ -242,7 +243,7 @@ function toPostedDraft(active: DemoConversation, reply: PostedReply): Draft {
     conversationNumber: active.number,
     state: 'published',
     text: message?.text ?? '',
-    language: message?.lang ?? 'en',
+    language: message?.lang ?? DEFAULT_LANG,
     trigger: reply.mention ? 'mention' : 'owner_message',
     answersMessageId: reply.answersMessageId,
     stale: false,

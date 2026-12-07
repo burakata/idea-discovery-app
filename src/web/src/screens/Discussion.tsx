@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
 import { ActionMenu } from '../components/ActionMenu'
@@ -8,6 +8,7 @@ import { Empty, NoticeBox } from '../components/Card'
 import { Dialog } from '../components/Dialog'
 import { Select, TextArea } from '../components/Field'
 import { Icon } from '../components/Icon'
+import { useIsDesktop } from '../components/useIsDesktop'
 import { MessageBubble } from '../components/MessageBubble'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { Pill } from '../components/Pill'
@@ -50,17 +51,6 @@ export default function Discussion() {
   return hasDiscussion(room) ? <Thread room={room} /> : <Navigate to={roomPath(room.id)} replace />
 }
 
-// The width where the participants panel sits beside the thread (the breakpoint the shell uses).
-const wideQuery = window.matchMedia('(min-width: 900px)')
-const useWide = () =>
-  useSyncExternalStore(
-    (listener) => {
-      wideQuery.addEventListener('change', listener)
-      return () => wideQuery.removeEventListener('change', listener)
-    },
-    () => wideQuery.matches,
-  )
-
 function actionKey(failure: unknown): ErrorKey {
   return failure instanceof ApiError ? failure.key : 'generic'
 }
@@ -97,7 +87,7 @@ function Thread({ room }: { room: Room }) {
   // Burak's AI mode on a phone: the dialog with the three options, and the confirmation for Off.
   const [choosingMode, setChoosingMode] = useState(false)
   const [confirmingOff, setConfirmingOff] = useState(false)
-  const wide = useWide()
+  const wide = useIsDesktop()
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<ErrorKey | null>(null)
   // Burak asked the Lead for a draft in this conversation: what he is told, or the refusal.
@@ -291,8 +281,9 @@ function Thread({ room }: { room: Room }) {
   const askShown = isConsultant && ask?.number === number ? ask : null
   const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
   const paused = showsPausedLine(me, shown, controls.canWrite)
-  const modeSwitch = (
+  const modeSwitch = (hideLabel: boolean) => (
     <ModeSwitch
+      hideLabel={hideLabel}
       label={t.discussion.aiMode}
       value={mode ?? 'review'}
       onChange={changeMode}
@@ -314,7 +305,7 @@ function Thread({ room }: { room: Room }) {
           />
         ))}
         {/* The assistant is no member, so it is not in participantRows (the people who can sign in). */}
-        <ParticipantRow name={t.roles.assistant} role={t.discussion.assistantRole} tone="assistant" />
+        <ParticipantRow name={t.roles.assistant} role={shown?.aiPaused ? t.discussion.assistantPaused : t.discussion.assistantRole} tone="assistant" />
       </ul>
       {demo && <NoticeBox title={demo.discussion.simulatedTitle}>{demo.discussion.simulatedBody}</NoticeBox>}
     </>
@@ -526,7 +517,7 @@ function Thread({ room }: { room: Room }) {
                 setDraftFrom(number)
               }}
               onKeyDown={sendOnEnter}
-              placeholder={t.discussion.placeholder}
+              placeholder={shown?.aiPaused ? t.discussion.placeholder : t.discussion.placeholderAsk}
               aria-label={t.discussion.messageLabel}
             />
             <Button variant="primary" type="submit" icon="send" disabled={!draft.trim() || sending || tooLong}>
@@ -564,7 +555,7 @@ function Thread({ room }: { room: Room }) {
       <aside className={styles.side}>
         <h2>{t.discussion.participants}</h2>
         {participants}
-        {mode !== null && wide && modeSwitch}
+        {mode !== null && wide && modeSwitch(false)}
       </aside>
 
       {showPeople && (
@@ -589,7 +580,7 @@ function Thread({ room }: { room: Room }) {
       {choosingMode && mode !== null && (
         <Dialog title={t.discussion.aiMode} onClose={() => setChoosingMode(false)} closeLabel={t.discussion.close}>
           <div className={styles.dialogBody}>
-            {modeSwitch}
+            {modeSwitch(true)}
             {actionError && !confirmingOff && (
               <div role="alert">
                 <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>

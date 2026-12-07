@@ -12,16 +12,18 @@ interface Props {
   names: Record<AiMode, string>
   help: Record<AiMode, string>
   disabled?: boolean
+  // Keeps the label for screen readers when a heading already says it.
+  hideLabel?: boolean
 }
 
 // Burak's AI mode: one choice of three, each with a line that says what it does. One group of
 // radio buttons, so a keyboard moves through it with the arrow keys. Used in the participants
 // panel on desktop and in the dialog on phones.
-export function ModeSwitch({ label, value, onChange, names, help, disabled }: Props) {
+export function ModeSwitch({ label, value, onChange, names, help, disabled, hideLabel }: Props) {
   const name = useId()
   return (
     <fieldset className={styles.group} disabled={disabled}>
-      <legend className={styles.legend}>{label}</legend>
+      <legend className={hideLabel ? styles.hidden : styles.legend}>{label}</legend>
       {AI_MODES.map((mode) => (
         <label key={mode} className={`${styles.option} ${value === mode ? styles.selected : ''}`}>
           <input

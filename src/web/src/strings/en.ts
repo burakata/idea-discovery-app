@@ -166,12 +166,16 @@ const en = {
     close: 'Close',
     messageLabel: 'Message',
     placeholder: 'Write a message',
+    // Shown while the assistant is not paused.
+    placeholderAsk: 'Write a message (type @Lead to ask the AI assistant)',
     send: 'Send',
     replyMayFollow: 'Sent. A reply may appear here later; there’s no need to wait.',
     // After sending while the assistant is paused: no reply is promised.
-    sentPlain: 'Sent.',
+    sentPlain: 'Sent. Others will see it when they next look.',
     // Owners only, above the message box, while the AI mode is Off.
-    aiPaused: 'The AI assistant is paused in this discussion.',
+    aiPaused: 'The AI assistant is not replying here for now. Your consultant and the others still see your messages.',
+    // The assistant's line in the participants list while it is paused.
+    assistantPaused: 'Not replying for now',
     translated: 'Translated',
     left: 'no longer in this project',
     // Shown as the writer's name when their account was deleted and their messages stayed.
@@ -191,12 +195,12 @@ const en = {
       automatic: 'Automatic',
     },
     modeHelp: {
-      off: 'The assistant does nothing here. Owners see that it is paused.',
+      off: 'The assistant does nothing here. Owners see that it is not replying.',
       review: 'The assistant writes drafts. Nothing goes out until you approve it.',
       automatic: 'The assistant replies by itself when it has something to say.',
     },
     modeOffTitle: 'Turn the AI assistant off?',
-    modeOffBody: 'The draft waiting in your queue will be closed, and owners will see that the assistant is paused.',
+    modeOffBody: 'The draft waiting in your queue will be closed, and owners will see that the assistant is not replying.',
     modeOffConfirm: 'Turn off',
     retrying: 'Connection lost. New messages will appear when it is back.',
     finishedNote: 'This conversation is finished. You can read it; to write, choose the current conversation above.',
