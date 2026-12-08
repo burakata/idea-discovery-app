@@ -1,0 +1,79 @@
+using System.Text;
+using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Lead;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Lead.LeadContext;
+
+namespace IdeaDiscovery.Api.Summary;
+
+// What the model is shown for one summary run (PRD section 10, minimum context): the project's
+// title and introduction, the current summary (every statement that is not removed, each with a
+// short ref, its group, both wordings and the owners' reactions by name), then the run's
+// conversation in the same escaped message blocks the Lead gets, then how to answer. Nothing
+// else: no email addresses, no drafts, no other project or conversation, no private notes.
+// Every query is scoped by the project (and the conversation).
+public static class SummaryContext
+{
+    public sealed record Built(
+        string Text,
+        // "S1", "S2" ...: the statements in the order the summary read shows them.
+        IReadOnlyDictionary<string, SummaryProposalOutput.StatementRef> Statements,
+        // The numbers of the people's messages in the blocks sent.
+        IReadOnlySet<int> Messages,
+        int LastSequence);
+
+    public static async Task<Built?> BuildAsync(AppDbContext db, Guid projectId, Guid conversationId, CancellationToken ct)
+    {
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
+        if (project is null) return null;
+        var window = await LoadWindowAsync(db, projectId, conversationId, ct);
+        if (window is null) return null;
+
+        // The same order as the summary read, so "S2" is the second statement the owners see.
+        var statements = await db.SummaryStatements.AsNoTracking()
+            .Where(s => s.ProjectId == projectId && s.RemovedAt == null)
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync(ct);
+        var ids = statements.Select(s => s.Id).ToList();
+        var reactions = await db.SummaryReactions.AsNoTracking()
+            .Where(r => ids.Contains(r.StatementId)).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(ct);
+        var reactorIds = reactions.Select(r => r.UserId).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => reactorIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+
+        var text = new StringBuilder();
+        AppendProject(text, project);
+        text.AppendLine("<summary>");
+        var refs = new Dictionary<string, SummaryProposalOutput.StatementRef>();
+        for (var i = 0; i < statements.Count; i++)
+        {
+            var s = statements[i];
+            var reference = $"S{i + 1}";
+            refs[reference] = new SummaryProposalOutput.StatementRef(s.Id, s.Group, s.Version);
+            text.AppendLine($"<statement ref=\"{reference}\" group=\"{EscapeAttribute(s.Group.ToString().ToLowerInvariant())}\">");
+            foreach (var language in Languages.All)
+                text.AppendLine($"Text ({language}): {EscapeText(s.Text(language))}");
+            foreach (var r in reactions.Where(r => r.StatementId == s.Id))
+            {
+                var name = names.GetValueOrDefault(r.UserId);
+                var who = string.IsNullOrWhiteSpace(name) ? FormerParticipant : name;
+                var kind = r.Kind == SummaryReactionKind.Right ? "right" : "not right";
+                // A reaction to an older wording says so, so it is not read as a verdict on this one.
+                var earlier = r.StatementVersion == s.Version ? "" : " about=\"an earlier wording\"";
+                var open = $"<reaction person=\"{EscapeAttribute(who)}\" kind=\"{kind}\"{earlier}";
+                text.AppendLine(r.Correction is null ? $"{open}/>" : $"{open}>");
+                if (r.Correction is not null)
+                {
+                    text.AppendLine(EscapeText(r.Correction));
+                    text.AppendLine("</reaction>");
+                }
+            }
+            text.AppendLine("</statement>");
+        }
+        text.AppendLine("</summary>");
+        AppendMessages(text, window);
+        text.AppendLine("Answer with the JSON object only, as your instructions describe. Use the statement refs and message numbers above.");
+
+        var people = window.Sent.Where(r => r.AuthorKind == MessageAuthorKind.Person).Select(r => r.Sequence).ToHashSet();
+        return new Built(text.ToString(), refs, people, window.LastSequence);
+    }
+}

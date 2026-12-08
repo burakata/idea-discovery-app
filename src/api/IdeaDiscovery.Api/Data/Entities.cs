@@ -330,6 +330,85 @@ public class SummaryReaction
     public DateTime UpdatedAt { get; set; }
 }
 
+// A request for the Lead's suggestions to the shared summary, and how it ended. Only Burak asks;
+// one model call per run, in the worker's queue with the chat drafts. A run never changes the
+// summary: its proposals wait for Burak.
+public enum SummaryProposalRunState { Queued, Drafting, Done, Failed, Closed }
+
+public class SummaryProposalRun
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    // The conversation the run reads: the active one, else the latest.
+    public Guid ConversationId { get; set; }
+    public Guid? RequestedById { get; set; }
+    public SummaryProposalRunState State { get; set; }
+    public int Attempts { get; set; }
+    // A short hash of the prompt file the run was written with.
+    public string PromptVersion { get; set; } = "";
+    // The last message sequence the run read; a person's newer message makes its proposals stale.
+    public int SeenSequence { get; set; }
+    public string? FailureReason { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public enum SummaryProposalAction { Add, Reword }
+
+public enum SummaryProposalState { Ready, Approved, Rejected, Closed }
+
+// One suggested change. Private to Burak until he approves it, when it goes through the same
+// code as his own add and edit. TextEn / TextTr are what he approved (the model's until then);
+// the Original columns are always the model's.
+public class SummaryProposal
+{
+    public Guid Id { get; set; }
+    public Guid RunId { get; set; }
+    public Guid ProjectId { get; set; }
+    // The model's order within its run.
+    public int Position { get; set; }
+    public SummaryProposalAction Action { get; set; }
+    // Early or Open only.
+    public SummaryGroup Group { get; set; }
+    public string TextEn { get; set; } = "";
+    public string TextTr { get; set; } = "";
+    public string OriginalTextEn { get; set; } = "";
+    public string OriginalTextTr { get; set; } = "";
+    public string Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+    public string OriginalText(string? language) => Languages.Resolve(language) == Languages.Default ? OriginalTextEn : OriginalTextTr;
+    // What the model wrote: the working text and the original start the same.
+    public void SetModelText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) { TextEn = text; OriginalTextEn = text; }
+        else { TextTr = text; OriginalTextTr = text; }
+    }
+    public void SetText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) TextEn = text; else TextTr = text;
+    }
+    // A reword: the statement, and the version of it the run read.
+    public Guid? StatementId { get; set; }
+    public int? StatementVersion { get; set; }
+    public SummaryProposalState State { get; set; }
+    public Guid? DecidedById { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    public Guid? ResultStatementId { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+// The messages a proposal rests on, and later the messages a statement rests on.
+public class SummaryProposalSource
+{
+    public Guid ProposalId { get; set; }
+    public Guid MessageId { get; set; }
+}
+
+public class SummaryStatementSource
+{
+    public Guid StatementId { get; set; }
+    public Guid MessageId { get; set; }
+}
+
 public class AuditEvent
 {
     public Guid Id { get; set; }

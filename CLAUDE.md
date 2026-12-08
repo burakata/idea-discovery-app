@@ -135,7 +135,10 @@ and the privacy notice's contact (`GET /privacy/contact`, open to anyone),
 and the shared summary (`GET /projects/{id}/summary`, an owner's
 `.../summary/{statementId}/reaction` and `.../reaction/remove`, and Burak's
 `/consultant/projects/{id}/summary` add and its `{statementId}/confirm`, `edit` and
-`remove`; no AI yet),
+`remove`),
+and the Lead's suggestions for the shared summary, all Burak's (`/consultant/projects/{id}/summary-proposals` to
+ask and to read, and `.../{proposalId}/approve` and `reject`; allowed in every AI mode, never confirmed, and
+owners never see them),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
 `.../conversations/{number}/lead` to ask for one, and
 `.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode

@@ -29,7 +29,11 @@ discussion can call it by writing `@Lead`. Burak switches the mode in the
 discussion, and owners see only a line when the assistant is off. Against the
 real API, a message not in the reader's language now shows a translation
 beneath it, made in the background and stored; the original is never changed. An
-owner's "Not right" correction on the shared summary is translated the same way. See the
+owner's "Not right" correction on the shared summary is translated the same way. In the API,
+Burak can also ask the Lead to suggest changes to the shared summary (new statements, or new
+wordings of early and open ones, each resting on the messages it came from); every suggestion
+waits for him to approve it, edit it or reject it, and the owners never see one. The screens for
+this come in the next pull request. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works
@@ -132,7 +136,8 @@ idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
 summary has statements in three groups, owners' Right and Not right (with a
 correction), and Burak's add, confirm, edit and remove, with their source and
-who said them; owners' corrections are translated in the next pull request. In
+who said them; owners' corrections are translated in the next pull request. The API also has
+the Lead's summary suggestions, with no screen for them yet. In
 Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it

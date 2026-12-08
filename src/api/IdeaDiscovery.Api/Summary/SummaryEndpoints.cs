@@ -6,6 +6,7 @@ using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
+using Outcome = IdeaDiscovery.Api.Summary.SummaryChanges.Outcome;
 
 namespace IdeaDiscovery.Api.Summary;
 
@@ -21,8 +22,6 @@ public static class SummaryEndpoints
 
     private sealed record StatementRequest(
         Dictionary<string, string?>? Text, string? Group, string? Source, List<Guid>? SaidBy);
-
-    private sealed record Outcome(IResult? Refusal, bool Changed);
 
     public static void MapSummary(this IEndpointRouteBuilder app)
     {
@@ -74,36 +73,19 @@ public static class SummaryEndpoints
             if (body is null || !TryParse<SummaryGroup>(body.Group, out var group)
                 || group == SummaryGroup.Confirmed || !TryParse<SummarySource>(body.Source, out var source))
                 return Invalid();
-            var texts = CleanTexts(body.Text, out var textError);
+            var texts = SummaryChanges.CleanTexts(body.Text, out var textError);
             if (texts is null) return Invalid(textError!);
             var speakers = body.SaidBy?.Distinct().ToList() ?? [];
-            if (!await AllOwnersOf(db, project.Id, speakers)) return Invalid("unknown_speaker");
+            if (!await SummaryChanges.AllOwnersOf(db, project.Id, speakers)) return Invalid("unknown_speaker");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var now = clock.GetUtcNow().UtcDateTime;
-            var id = Guid.NewGuid();
+            var id = Guid.Empty;
             await Retrying(async () =>
             {
                 db.ChangeTracker.Clear(); // a retry must not add the rows twice
-                var conversationId = await CurrentConversation(db, project.Id);
-                var statement = new SummaryStatement
-                {
-                    Id = id, ProjectId = project.Id, ConversationId = conversationId, Group = group, Source = source,
-                    Version = 1, CreatedById = actor, CreatedAt = now, UpdatedAt = now,
-                };
-                var version = new SummaryStatementVersion
-                {
-                    Id = Guid.NewGuid(), StatementId = id, Version = 1, ChangedById = actor, ChangedAt = now,
-                    ConversationId = conversationId,
-                };
-                foreach (var (language, text) in texts)
-                {
-                    statement.SetText(language, text);
-                    version.SetText(language, text);
-                }
-                db.SummaryStatements.Add(statement);
-                db.SummaryStatementVersions.Add(version);
-                db.SummaryStatementSpeakers.AddRange(speakers.Select(u => new SummaryStatementSpeaker { StatementId = id, UserId = u }));
+                var conversationId = await SummaryChanges.CurrentConversation(db, project.Id);
+                id = SummaryChanges.StageAdd(db, project.Id, conversationId, group, source, texts, speakers, actor, now);
                 AuditLog.Add(db, clock, "summary_statement_added", actor, Ip(http), project.Id, $"statement:{id} version:1");
                 await db.SaveChangesAsync();
                 return 0;
@@ -147,51 +129,13 @@ public static class SummaryEndpoints
                 if (!TryParse<SummarySource>(body.Source, out var s)) return Invalid();
                 source = s;
             }
-            var texts = CleanTexts(body.Text, out var textError);
+            var texts = SummaryChanges.CleanTexts(body.Text, out var textError);
             if (texts is null) return Invalid(textError!);
-            var speakers = body.SaidBy?.Distinct().ToList();
+            var edit = new SummaryChanges.EditRequest(group, source, texts, body.SaidBy?.Distinct().ToList());
             return await Change(db, http, clock, project.Id, statementId, "summary_statement_edited",
                 async (s, actor, now) =>
-                {
-                    // Confirmed stays Confirmed, and nothing is moved to Confirmed here.
-                    if (group is { } g && (g == SummaryGroup.Confirmed || s.Group == SummaryGroup.Confirmed))
-                        return new Outcome(Conflict("cannot_change_group"), false);
-
-                    var changed = false;
-                    if (group is { } newGroup && newGroup != s.Group) { s.Group = newGroup; changed = true; }
-                    if (source is { } newSource && newSource != s.Source) { s.Source = newSource; changed = true; }
-                    if (Languages.All.Any(l => s.Text(l) != texts[l]))
-                    {
-                        s.Version++;
-                        var version = new SummaryStatementVersion
-                        {
-                            Id = Guid.NewGuid(), StatementId = s.Id, Version = s.Version, ChangedById = actor,
-                            ChangedAt = now, ConversationId = await CurrentConversation(db, s.ProjectId),
-                        };
-                        foreach (var (language, text) in texts)
-                        {
-                            s.SetText(language, text);
-                            version.SetText(language, text);
-                        }
-                        db.SummaryStatementVersions.Add(version);
-                        changed = true;
-                        // Burak's edit of a confirmed statement is his confirmation of the new wording.
-                        if (s.Group == SummaryGroup.Confirmed) { s.ConfirmedById = actor; s.ConfirmedAt = now; }
-                    }
-                    if (speakers is not null)
-                    {
-                        var current = await db.SummaryStatementSpeakers.Where(x => x.StatementId == s.Id).ToListAsync();
-                        var gone = current.Where(x => !speakers.Contains(x.UserId)).ToList();
-                        var added = speakers.Where(u => current.All(x => x.UserId != u)).ToList();
-                        // Only a newly named person must be an owner now; one who has since left may stay named.
-                        if (!await AllOwnersOf(db, s.ProjectId, added)) return new Outcome(Invalid("unknown_speaker"), false);
-                        db.SummaryStatementSpeakers.RemoveRange(gone);
-                        db.SummaryStatementSpeakers.AddRange(added.Select(u => new SummaryStatementSpeaker { StatementId = s.Id, UserId = u }));
-                        changed |= gone.Count > 0 || added.Count > 0;
-                    }
-                    if (changed) s.UpdatedAt = now;
-                    return new Outcome(null, changed);
-                });
+                    await SummaryChanges.ApplyEditAsync(
+                        db, s, await SummaryChanges.CurrentConversation(db, s.ProjectId), actor, now, edit));
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         consultant.MapPost("/projects/{projectId:guid}/summary/{statementId:guid}/remove", async (
@@ -312,8 +256,17 @@ public static class SummaryEndpoints
         return Results.Ok((await Read(db, http.User, projectId, statementId)).Single());
     }
 
+    // One statement as the room reads it. Burak's read also has `sources`, the messages the
+    // statement rests on; an owner's read has no such property at all.
+    private sealed record StatementView(
+        Guid Id, string Group, Dictionary<string, string> Text, string Source, int? ConversationNumber,
+        List<object> SaidBy, int Version, DateTime CreatedAt, DateTime UpdatedAt, DateTime? ConfirmedAt,
+        string? ConfirmedByName, List<object> Reactions,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        List<object>? Sources);
+
     // The statements of one project, not removed, oldest first, or just one of them.
-    private static async Task<List<object>> Read(
+    internal static async Task<List<object>> Read(
         AppDbContext db, System.Security.Claims.ClaimsPrincipal user, Guid projectId, Guid? statementId = null)
     {
         var readerLanguage = await ConversationEndpoints.ReaderLanguage(db, user);
@@ -346,23 +299,27 @@ public static class SummaryEndpoints
             .Where(c => c.ProjectId == projectId && conversationIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Number);
 
+        // Only Burak sees where a statement came from.
+        var sources = ProjectAccess.IsConsultant(user)
+            ? await SummarySources.ReadAsync(db, projectId, ids, readerLanguage)
+            : null;
+
         object Person(Guid id) => new { id, name = names.GetValueOrDefault(id, ""), left = !members.Contains(id) };
         Dictionary<string, string> TextOf(Func<string, string> text) => Languages.All.ToDictionary(l => l, text);
 
-        return statements.Select(s => (object)new
-        {
-            id = s.Id,
-            group = Wire(s.Group),
-            text = TextOf(s.Text),
-            source = Wire(s.Source),
-            conversationNumber = s.ConversationId is { } c && numbers.TryGetValue(c, out var n) ? (int?)n : null,
-            saidBy = speakers.Where(x => x.StatementId == s.Id).Select(x => Person(x.UserId)).ToList(),
-            version = s.Version,
-            createdAt = s.CreatedAt,
-            updatedAt = s.UpdatedAt,
-            confirmedAt = s.ConfirmedAt,
-            confirmedByName = s.ConfirmedById is { } by ? names.GetValueOrDefault(by, "") : null,
-            reactions = reactions.Where(r => r.StatementId == s.Id).Select(r => new
+        return statements.Select(s => (object)new StatementView(
+            s.Id,
+            Wire(s.Group),
+            TextOf(s.Text),
+            Wire(s.Source),
+            s.ConversationId is { } c && numbers.TryGetValue(c, out var n) ? n : null,
+            speakers.Where(x => x.StatementId == s.Id).Select(x => Person(x.UserId)).ToList(),
+            s.Version,
+            s.CreatedAt,
+            s.UpdatedAt,
+            s.ConfirmedAt,
+            s.ConfirmedById is { } by ? names.GetValueOrDefault(by, "") : null,
+            reactions.Where(r => r.StatementId == s.Id).Select(r => (object)new
             {
                 personId = r.UserId,
                 name = names.GetValueOrDefault(r.UserId, ""),
@@ -380,63 +337,32 @@ public static class SummaryEndpoints
                         ? TextOf(v.Text) : null,
                 updatedAt = r.UpdatedAt,
             }).ToList(),
-        }).ToList();
-    }
-
-    // The active conversation, else the project's latest by number, else none.
-    private static Task<Guid?> CurrentConversation(AppDbContext db, Guid projectId) =>
-        db.Conversations.AsNoTracking().Where(c => c.ProjectId == projectId)
-            .OrderBy(c => c.State == ConversationState.Active ? 0 : 1).ThenByDescending(c => c.Number)
-            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync();
-
-    // Every one of them is an owner of this project now.
-    private static async Task<bool> AllOwnersOf(AppDbContext db, Guid projectId, List<Guid> userIds) =>
-        userIds.Count == 0 || await db.ProjectMembers.CountAsync(
-            m => m.ProjectId == projectId && m.Role == MemberRole.Owner && userIds.Contains(m.UserId)) == userIds.Count;
-
-    // One cleaned text for every language, or null with the error code.
-    private static Dictionary<string, string>? CleanTexts(Dictionary<string, string?>? raw, out string? error)
-    {
-        var texts = new Dictionary<string, string>();
-        error = null;
-        foreach (var language in Languages.All)
-        {
-            string? value = null;
-            raw?.TryGetValue(language, out value);
-            var clean = ConversationEndpoints.Clean(value, MaxTextLength);
-            if (clean is null)
-            {
-                error = value?.Trim().Length > MaxTextLength ? "text_too_long" : "text_required";
-                return null;
-            }
-            texts[language] = clean;
-        }
-        return texts;
+            sources?.GetValueOrDefault(s.Id) ?? (sources is null ? null : []))).ToList();
     }
 
     // Names, not numbers: "Early", "early" and "InPerson" are fine, "1" is not.
-    private static bool TryParse<T>(string? raw, out T value) where T : struct, Enum =>
+    internal static bool TryParse<T>(string? raw, out T value) where T : struct, Enum =>
         Enum.TryParse(raw, ignoreCase: true, out value) && raw is not null && char.IsLetter(raw[0])
             && Enum.IsDefined(value);
 
-    private static string Wire(Enum value)
+    internal static string Wire(Enum value)
     {
         var name = value.ToString();
         return char.ToLowerInvariant(name[0]) + name[1..];
     }
 
-    private static async Task<T?> ReadBody<T>(HttpContext http) where T : class
+    internal static async Task<T?> ReadBody<T>(HttpContext http) where T : class
     {
         try { return http.Request.HasJsonContentType() ? await http.Request.ReadFromJsonAsync<T>() : null; }
         catch (System.Text.Json.JsonException) { return null; }
         catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
     }
 
-    private static IResult Conflict(string error) => Results.Conflict(new { error });
+    internal static IResult Conflict(string error) => Results.Conflict(new { error });
 
-    private static IResult Invalid(string error = "invalid_request") => Results.BadRequest(new { error });
+    internal static IResult Invalid(string error = "invalid_request") => Results.BadRequest(new { error });
 
     private static IResult Refused(string error) => Results.Json(new { error }, statusCode: StatusCodes.Status403Forbidden);
 
-    private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
+    internal static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 }

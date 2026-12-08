@@ -100,6 +100,10 @@ SummaryCorrectionTranslations|ReactionId TEXT
 SummaryStatementSpeakers|UserId TEXT
 MessageTranslations|MessageId TEXT
 LeadDrafts|State TEXT, ConversationId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
+SummaryProposalRuns|RequestedById TEXT
+SummaryProposals|Id TEXT, State TEXT, TextEn TEXT, TextTr TEXT, OriginalTextEn TEXT, OriginalTextTr TEXT, DecidedById TEXT
+SummaryProposalSources|ProposalId TEXT, MessageId TEXT
+SummaryStatementSources|MessageId TEXT
 TABLES
 }
 
@@ -128,6 +132,22 @@ DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
+UPDATE SummaryProposalRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE SummaryProposals SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
+-- Summary suggestions that rest on the person's messages. One not approved may quote them: remove it. An
+-- approved one keeps the wording Burak approved, and its original is set to that. Then the links to the messages go.
+CREATE TEMP TABLE target_proposal (Id TEXT);
+INSERT INTO target_proposal SELECT ProposalId FROM SummaryProposalSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+UPDATE SummaryProposals SET OriginalTextEn = TextEn, OriginalTextTr = TextTr
+  WHERE State = 'Approved' AND Id IN (SELECT Id FROM target_proposal);
+DELETE FROM SummaryProposalSources WHERE ProposalId IN
+  (SELECT Id FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal));
+DELETE FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal);
+DELETE FROM SummaryProposalSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM SummaryStatementSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);

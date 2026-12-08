@@ -772,6 +772,10 @@ UNION ALL SELECT 'SummaryStatementVersions', COUNT(*) FROM SummaryStatementVersi
 UNION ALL SELECT 'SummaryStatementSpeakers', COUNT(*) FROM SummaryStatementSpeakers
 UNION ALL SELECT 'SummaryReactions', COUNT(*) FROM SummaryReactions
 UNION ALL SELECT 'SummaryCorrectionTranslations', COUNT(*) FROM SummaryCorrectionTranslations
+UNION ALL SELECT 'SummaryProposalRuns', COUNT(*) FROM SummaryProposalRuns
+UNION ALL SELECT 'SummaryProposals', COUNT(*) FROM SummaryProposals
+UNION ALL SELECT 'SummaryProposalSources', COUNT(*) FROM SummaryProposalSources
+UNION ALL SELECT 'SummaryStatementSources', COUNT(*) FROM SummaryStatementSources
 UNION ALL SELECT 'TranslationSpends', COUNT(*) FROM TranslationSpends
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
@@ -799,6 +803,10 @@ INSERT INTO target SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCA
 CREATE TEMP TABLE one_project (n INTEGER CHECK (n = 1));
 INSERT INTO one_project SELECT COUNT(*) FROM target;
 DELETE FROM LeadDrafts WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM SummaryProposalSources WHERE ProposalId IN (SELECT Id FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM SummaryStatementSources WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM SummaryProposalRuns WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN
   (SELECT r.Id FROM SummaryReactions r JOIN SummaryStatements st ON st.Id = r.StatementId WHERE st.ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
@@ -833,8 +841,8 @@ diff <(counts "$before") <(counts "$trial")
    It prints exactly one line, `0|0|0` (from the checkpoint), when it worked; the
    `diff` then lists the tables that changed. `Projects` must be one lower, and the other
    lines only what belonged to that project (`LeadDrafts`: all of the project's drafts, the
-   Lead's private proposals; the five `Summary...` tables: the project's summary statements,
-   their versions, who said them, the owners' reactions and corrections and the translations of those corrections; `TranslationSpends` is unchanged (only counts and times, no personal data); `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
+   Lead's private proposals; the `Summary...` tables: the project's summary statements,
+   their versions, who said them, the owners' reactions and corrections, the translations of those corrections, the Lead's summary suggestions and their runs, and the links from suggestions and statements to messages; `TranslationSpends` is unchanged (only counts and times, no personal data); `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
    the differences surprise you, stop here.
 4. **Then the real one**, and the same comparison:
 ```
@@ -891,6 +899,9 @@ published, which stay as other people's messages that mention the person (the pr
 notice says so). An approved draft also keeps the model's unedited text, which Burak may
 have trimmed before approving, so in those conversations the script sets that copy to the
 published text. Drafts in conversations the person did not write in are not touched.
+The Lead's summary suggestions that rest on one of those messages go the same way: those not
+approved are deleted, an approved one keeps the wording Burak approved (its model original is set to
+it), and the links from suggestions and summary statements to the deleted messages are deleted.
 (When the messages stay, the drafts stay too: they quote only messages that are still
 there.) The other messages keep their numbers. One rare effect: if the deleted message was the
 last in its conversation, the next new message reuses its number, and a browser that was
@@ -927,7 +938,7 @@ stay and lower by the drafts removed when they were deleted (the ones answering 
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
 what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
-their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, and the other summary tables are unchanged. Look at the trial's account too:
+their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (unchanged when the messages stay), and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
