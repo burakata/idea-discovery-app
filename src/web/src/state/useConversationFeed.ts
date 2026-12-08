@@ -15,6 +15,8 @@ export function useConversationFeed(
   intervalMs?: number,
   // Changes when the server has saved a new reader language: the messages are then read again.
   languageSaves?: number,
+  // The language messages are read in; a finished conversation is read again while a translation into it is awaited.
+  language?: string,
 ) {
   const [feed, setFeed] = useState<ConversationFeed | null>(null)
   const state = useSyncExternalStore(
@@ -27,6 +29,8 @@ export function useConversationFeed(
   // The newest calls, whichever render made them, so the feed never needs to be made again for them.
   const latest = useRef(source)
   latest.current = source
+  const readerLanguage = useRef(language)
+  readerLanguage.current = language
   // Where a new feed starts: what this render shows.
   const start = useRef({ conversations: roomConversations, number })
   start.current = { conversations: roomConversations, number }
@@ -37,6 +41,7 @@ export function useConversationFeed(
       number: start.current.number,
       conversations: start.current.conversations,
       intervalMs,
+      language: () => readerLanguage.current,
       source: {
         listConversations: (id) => latest.current.listConversations(id),
         readMessages: (id, n, cursor) => latest.current.readMessages(id, n, cursor),

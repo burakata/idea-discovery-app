@@ -58,7 +58,7 @@ function actionKey(failure: unknown): ErrorKey {
 function Thread({ room }: { room: Room }) {
   const store = useStore()
   const { me } = store
-  const { t, time, translationOf } = useT()
+  const { t, lang, time, translationOf } = useT()
   // The demo's own text (scripted tag, simulated notice) only exists in the demo build.
   const demo = __DEMO__ ? useDemoT() : null
   const [params, setParams] = useSearchParams()
@@ -69,6 +69,7 @@ function Thread({ room }: { room: Room }) {
     store,
     __DEMO__ ? DEMO_POLL_MS : undefined,
     store.languageSaves,
+    lang,
   )
 
   const [draft, setDraft] = useState('')
@@ -78,6 +79,8 @@ function Thread({ room }: { room: Room }) {
   const [refused, setRefused] = useState<number | null>(null)
   // The conversation the unsent text was typed for.
   const [draftFrom, setDraftFrom] = useState<number | null>(null)
+  const draftFromRef = useRef(draftFrom)
+  draftFromRef.current = draftFrom
   const [gone, setGone] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const seen = useRef<Set<string> | null>(null)
@@ -167,9 +170,13 @@ function Thread({ room }: { room: Room }) {
     setSending(true)
     setSendError(null)
     try {
-      feed.add(await store.postMessage(room.id, number, text))
-      setDraft('')
-      setDraftFrom(null)
+      // Shown only if this conversation is still the one shown; the feed checks.
+      feed.add(number, await store.postMessage(room.id, number, text))
+      // The typed text goes only if it was still typed for the conversation sent to.
+      if (draftFromRef.current === null || draftFromRef.current === number) {
+        setDraft('')
+        setDraftFrom(null)
+      }
       // Look again at once, so a message never sits under a conversation just finished.
       feed.refresh()
     } catch (failure) {

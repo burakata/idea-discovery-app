@@ -223,14 +223,14 @@ app stays down until you add them and run `docker compose up -d`. Set a monthly 
 limit in the Anthropic Console before the first update.
 
 **If anything in `deploy/` changed** since your last update (`update.sh`, `rollback.sh`,
-`lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
+`cleanup.sh`, `lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
 checkout of the same commit: the server keeps the copies from step 6 and never refreshes
 them itself. The Caddyfile is built into the web image, so it never needs copying. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
 inside the existing one). The command names each file, so it works the same from
 PowerShell, and the server's `.env` is never touched:
 
 ```
-scp deploy/update.sh deploy/rollback.sh deploy/lib.sh deploy/docker-compose.yml deploy/.env.example burak@<server IPv4>:~/idea-discovery/
+scp deploy/update.sh deploy/rollback.sh deploy/cleanup.sh deploy/lib.sh deploy/docker-compose.yml deploy/.env.example burak@<server IPv4>:~/idea-discovery/
 ssh burak@<server IPv4> 'chmod +x ~/idea-discovery/*.sh'
 ```
 
@@ -273,27 +273,58 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
   keys, so every cookie in every browser becomes unreadable. Sessions made
   after the copy are also gone with the restored database.
 
-- **Access you removed after the copy comes back.** Removed members are
-  members again, revoked invitations are open again and rejected join requests
-  are pending again.
-
-**Before telling anyone to sign in again**, re-apply those removals,
-revocations and rejections. The replaced database lists them in its audit log.
-To read it, install the SQLite tool once (`sudo apt install -y sqlite3`), then:
-
+- **What you removed after the copy is removed again, before the app starts.** The
+  restored database would let a removed member, a revoked invitation or a rejected join
+  request back in. So, with the API still stopped, the script runs
+  `sudo bash ./cleanup.sh replay` on the restored database and the one it replaced. That repeats
+  member removals (unless the person was added again afterwards), invitation revocations,
+  join-request rejections, and people and join requests you deleted by hand. It also
+  removes invitations and join requests that the replaced database no longer has (the app
+  never deletes them, only you do, so someone who joined after the copy and was then
+  deleted would otherwise be left as a pending invitation or request), closes a pending
+  invitation that was accepted after the copy by someone who is no longer a member, and
+  puts each project's join link back as it was left (on or off, and the current code), so an
+  old or leaked code does not work again. It works on a copy from before the summary was
+  added too. It asks for your `sudo` password. It needs the `sqlite3` tool, installed once with
+  `sudo apt install -y sqlite3`; the script checks for it, and for `cleanup.sh` beside it,
+  before it changes anything. Only when this worked does it start the app.
+- **When something is left for you, or it fails, the app stays closed.** A project or
+  records you deleted by hand after the copy cannot be repeated by the script. If there are
+  any, or if the replay fails, or the script stops for any other reason after the API was
+  stopped, the app is not started and the web server is stopped too, so the site is fully
+  closed; the script says so. The old build is already set, so `docker compose up -d`
+  cannot start the bad one. What to do:
+  - *Entries listed (exit 3):* do them by hand as "Restore for real" step 4 and "Handling a
+    privacy request" explain (the replaced database is `backups/rolled-back-<time>.db`),
+    then `docker compose up -d`.
+  - *The replay failed (nothing changed):* read the error, fix the cause (a missing
+    `sqlite3`, a wrong path, a full disk) and run the printed `sudo bash ./cleanup.sh replay ...`
+    command again; then `docker compose up -d`.
+  - *Committed, but the final VACUUM or checkpoint failed (exit 4):* the removals are done,
+    but old values may still be readable in the file. Fix the cause and run the same
+    `sudo bash ./cleanup.sh replay ...` command again: it is safe to repeat, changes nothing
+    it already did, and lists again what is left to do by hand.
+  - *Only if the replay cannot work at all:* start the app (`docker compose up -d`), list
+    what was removed after the copy, and repeat each in the app **at once**. **Until that is
+    done, a removed person who asks for a link could get in**, so do not tell anyone to sign in
+    again first. The list (entries dated after the time in the name of the copy that was
+    restored, `pre-update-<new-sha>-from-<previous-sha>-<time>.db`):
 ```
-sudo sqlite3 -readonly /srv/idea-discovery/data/backups/rolled-back-<time>.db   "SELECT CreatedAt, Action, Details FROM AuditEvents
-   WHERE Action IN ('member_removed','invitation_revoked','join_rejected')
+sudo sqlite3 -readonly /srv/idea-discovery/data/backups/rolled-back-<time>.db "SELECT CreatedAt, Action, Details FROM AuditEvents
+   WHERE Action IN ('member_removed','invitation_revoked','join_rejected','person_deleted_by_hand',
+     'join_request_deleted_by_hand','project_deleted_by_hand','records_deleted_by_hand',
+     'join_link_off','join_link_renewed')
    ORDER BY CreatedAt;"
 ```
+    A `member_removed` entry for someone who joined after the copy is not a member in the
+    restored database, so there is nothing to remove: revoke their pending invitation instead.
+    `Details` names a person as `user:<id>` (find the email with `SELECT Id, Email FROM Users;`
+    the same way). Repeat each removal, revocation or rejection in the app, turn the join
+    link off or renew it again where listed, and delete people with "Delete one person's
+    account".
 
-Look at the entries dated after the time in the name of the copy that was
-restored (`pre-update-<new-sha>-from-<previous-sha>-<time>.db`). `Details` names the person (for a
-removed member, as `user:<id>`; to find the email, run
-`SELECT Id, Email FROM Users;` the same way). Then sign in yourself, repeat
-each removal, revocation or rejection in the app, and only then ask people to
-request a new link (you can copy one from the People screen). The scripts never
-print secrets.
+When it is done, ask people to request a new link (you can copy one from the People
+screen). The scripts never print secrets.
 
 **Where things are**
 
@@ -512,112 +543,52 @@ Keep at most the newest two `rolled-back-*` databases; the app deletes each afte
 
 **4. Redo what the restore undid, with the API still stopped.** The copy knows nothing of
 what you did after it was made, and the restored database would let a removed member
-request a new link as soon as the API starts. So redo it first. This script reads the
-log of actions and the tables of the database you just moved aside (`rolled-back-*`) and
-repeats, on the restored one: every member removal, every invitation revocation, every
-join-request rejection, and the deletions of a person's details and of join requests made
-by hand (running it twice changes nothing). It repeats a **member removal** only if the
-person was not added to that project again afterwards (the replaced database has no
-membership that began after the removal). The other actions are matched by the id of the
-invitation, request or person, and a re-invite or a new request always gets a new id, so a
-later one is never undone. The deletion of a person is the same set of statements as in
-"Delete one person's account", driven by the log instead of by a pasted id. The script was
-checked with Python's `sqlite3` module, not with the command-line tool, so if it prints
-anything else, stop: the copy you saved lets you start again from step 3. A run that
-worked prints exactly one line, `0|0|0` (the checkpoint's three numbers); every other
-statement prints nothing.
+request a new link as soon as the API starts. So redo it first. `cleanup.sh replay` (the
+same script `rollback.sh` runs; copy it as for an update) reads the log of actions and the
+tables of the database you just moved aside (`rolled-back-*`) and repeats, on the restored
+one: every member removal, every invitation revocation, every join-request rejection, and
+the deletions of a person's details and of join requests made by hand (running it twice
+changes nothing). It also removes the invitations and join requests that the replaced
+database no longer has (only a deletion by hand removes them), closes a pending invitation
+accepted since by someone who is no longer a member, and restores each project's join link
+(on or off, and its code) as the replaced database has it. It repeats a **member removal** only if the person was not added to that
+project again afterwards (the replaced database has no membership that began after the
+removal). The other actions are matched by the id of the invitation, request or person, and
+a re-invite or a new request always gets a new id, so a later one is never undone. The
+deletion of a person is the same set of statements as "Delete one person's account", driven
+by the log instead of by a pasted id. It needs the `sqlite3` tool
+(`sudo apt install -y sqlite3`).
 
-**Before you run it, run the list query below it and read what it prints.** If one of the
+**Before you run it, read what it would not repeat, and what it would repeat.** If one of the
 entries is the very mistake you are undoing (in the "data is wrong" path, say a person or
 project deleted by hand by mistake), do **not** run the script: it would repeat that
-deletion. Repeat the other actions by hand instead.
-```
-sudo sqlite3 "$data/idea-discovery.db" <<SQL
-.bail on
-PRAGMA foreign_keys = ON;
-ATTACH DATABASE '$data/backups/rolled-back-$stamp.db' AS old;
-BEGIN IMMEDIATE;
-DELETE FROM ProjectMembers WHERE EXISTS
-  (SELECT 1 FROM old.AuditEvents a WHERE a.Action = 'member_removed'
-     AND lower(a.ProjectId) = lower(ProjectMembers.ProjectId) AND a.Details = 'user:' || lower(ProjectMembers.UserId)
-     AND NOT EXISTS (SELECT 1 FROM old.ProjectMembers o WHERE o.ProjectId = ProjectMembers.ProjectId
-       AND o.UserId = ProjectMembers.UserId AND julianday(o.JoinedAt) > julianday(a.CreatedAt)));
-UPDATE Invitations SET RevokedAt = (SELECT o.RevokedAt FROM old.Invitations o WHERE o.Id = Invitations.Id)
-  WHERE RevokedAt IS NULL AND AcceptedAt IS NULL AND Id IN (SELECT Id FROM old.Invitations WHERE RevokedAt IS NOT NULL);
-UPDATE JoinRequests SET State = 'Rejected',
-    DecidedAt = (SELECT o.DecidedAt FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id),
-    DecidedById = (SELECT o.DecidedById FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id)
-  WHERE State = 'Pending' AND Id IN (SELECT Id FROM old.JoinRequests WHERE State = 'Rejected');
--- Join requests deleted by hand (no account).
-CREATE TEMP TABLE gone_request (Id TEXT);
-INSERT INTO gone_request SELECT r.Id FROM old.AuditEvents a JOIN JoinRequests r ON lower(r.Id) = substr(a.Details, 9, 36)
-  WHERE a.Action = 'join_request_deleted_by_hand' AND a.Details LIKE 'request:%' AND r.UserId IS NULL;
-DELETE FROM AuditEvents WHERE EXISTS (SELECT 1 FROM gone_request g WHERE AuditEvents.Details LIKE 'request:' || lower(g.Id) || '%');
-DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM gone_request);
--- People deleted by hand: the same statements as "Delete one person's account".
-CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);
-INSERT INTO target SELECT u.Id, a.Details LIKE '% messages:deleted' FROM old.AuditEvents a
-  JOIN Users u ON lower(u.Id) = substr(a.Details, 6, 36)
-  WHERE a.Action = 'person_deleted_by_hand' AND a.Details LIKE 'user:%' AND u.IsConsultant = 0;
-CREATE TEMP TABLE target_email (Email TEXT);
-INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
-CREATE TEMP TABLE target_invitation (Id TEXT);
-INSERT INTO target_invitation SELECT Id FROM Invitations
-  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
-CREATE TEMP TABLE target_request (Id TEXT);
-INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
--- Drafts never published may quote the person: remove them in every conversation the person wrote in.
-DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- An approved draft keeps the model's unedited text, which may quote the person: set it to the published text.
-UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM LeadDrafts WHERE AnswersMessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
-DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
-DELETE FROM MessageTranslations WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
-DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
-UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
-  WHERE instr(Details, ' to:') > 0
-    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
-      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
-DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
-  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
-DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
-DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
-DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
-  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
-UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
--- Keep the record that these deletions were made.
-INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
-  SELECT Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt FROM old.AuditEvents
-  WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
-PRAGMA foreign_key_check;
-COMMIT;
-DETACH DATABASE old;
-VACUUM;
-PRAGMA wal_checkpoint(TRUNCATE);
-SQL
-```
-It cannot know about deletions of a whole project, which you made by hand. List them, and
-repeat each with "Delete a project with everything in it" (find the project again in the
-replaced database; your own notes of requests you carried out are the second source). The
-same list shows the people and join requests the script repeated (`user:<id>` and
-`request:<id>`). The script does not repeat `records_deleted_by_hand` (see "Limit or object"
-below); do that again by hand if it is listed.
+deletion. List the entries first:
 ```
 sudo sqlite3 -readonly "$data/backups/rolled-back-$stamp.db" "SELECT CreatedAt, Action, Details FROM AuditEvents
   WHERE Action IN ('project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand','records_deleted_by_hand') ORDER BY CreatedAt;"
 ```
+If the mistake is among them, repeat the other actions one by one instead (for a person,
+`sudo ./cleanup.sh delete-person "$data/idea-discovery.db" <person-id>`, and the same with
+`--with-messages` where that was done). Otherwise run it from `~/idea-discovery`:
+```
+sudo ./cleanup.sh replay "$data/idea-discovery.db" "$data/backups/rolled-back-$stamp.db"
+```
+A run that worked prints exactly one line from SQLite, `0|0|0` (the checkpoint's three
+numbers), then its own message. Every other statement prints nothing. An error from SQLite
+means the script stopped before the commit and **nothing was changed**: read it, fix the
+cause and run it again (the copy you saved also lets you start again from step 3). If it says
+the changes were **committed** but the final VACUUM or checkpoint failed (exit code 4), the
+removals are done: fix the cause and run the same `cleanup.sh replay` command again (it is
+safe to repeat, changes nothing it already did, and lists what is left). Only if the script cannot work at all, use the audit-log
+query in section 8 ("Roll back") and repeat each entry in the app before anyone signs in
+again.
+
+**Exit code 3.** The script repeated everything it can, but it then lists, with their
+dates, the entries in the replaced database that it cannot repeat and that happened after
+the copy: `project_deleted_by_hand` (repeat each with "Delete a project with everything
+in it", finding the project again in the replaced database; your own notes of requests you
+carried out are the second source) and `records_deleted_by_hand` (see "Limit or object"
+below). This list replaces a separate query for those two. Do those by hand before step 5.
 Anyone you removed another way is in the same log (`SELECT CreatedAt, Action, Details FROM
 AuditEvents ORDER BY CreatedAt;`; `Details` names a person as `user:<id>`, find the email with
 `SELECT Id, Email, DisplayName FROM Users;`).
@@ -638,15 +609,17 @@ below was written against this schema: every foreign key is `RESTRICT` except th
 project image, which cascades, so the database refuses a delete that would leave
 something pointing at nothing, and then nothing is changed.
 
-**What was tested, and what was not.** The SQL logic was run with Python's `sqlite3`
-module on a database made by the app's own migrations and filled with invented people,
-messages and sessions: it removes what it should, leaves other people's data alone,
-refuses a wrong or consultant id and changes nothing then, and after `VACUUM` the
-removed names, addresses and devices cannot be found in the file or its log. It was
-**not** run with the `sqlite3` command-line tool, so its `.bail on` line (stop at the
-first error) has not been seen working. That is why each script runs first on a trial
-copy: look at what it prints and at the counts before it touches the live database. A
-script that worked prints exactly one line, `0|0|0`: the three numbers that
+**What was tested, and what was not.** The person deletion (`cleanup.sh delete-person`) and
+the replay after a restore (`cleanup.sh replay`) are run by the API's tests (and in CI) with
+the real `sqlite3` command-line tool, on databases made by the app's own migrations and
+filled with invented people, messages and sessions: they remove what they should, leave
+other people's data alone, refuse a wrong or consultant id and change nothing then, and a
+second replay changes nothing, and it works on a copy from before the summary tables existed. The scripts for a **project**, for **records** and for **join
+requests** below are checked only as before: their logic was run with Python's `sqlite3`
+module on such a database, and they were **not** run with the command-line tool, so their
+`.bail on` line (stop at the first error) has not been seen working. That is why each script
+runs first on a trial copy: look at what it prints and at the counts before it touches the
+live database. A script that worked prints exactly one line, `0|0|0`: the three numbers that
 `PRAGMA wal_checkpoint(TRUNCATE)` reports (busy, log size, pages moved), all zero because
 the log was emptied. Every other statement in it prints nothing when it works. If it
 prints anything else (an error, or a row from `foreign_key_check`), stop and do not run
@@ -691,7 +664,7 @@ links, the log entries they made, and their join requests with the entries about
 Whether or not they have an account, also run "Delete join requests linked to no account"
 for any earlier requests they confirm are theirs (an expired or rejected request is linked
 to no account, so the script below does not reach it). Do "Before you delete anything" first, find the id as above, and run on the trial
-copy first. It reuses statements of `delete_person`, and records `records_deleted_by_hand`
+copy first. It reuses statements of `cleanup.sh delete-person`, and records `records_deleted_by_hand`
 with `user:<id>`:
 ```
 PERSON_ID='paste-the-id-here'
@@ -908,8 +881,8 @@ name the person's user id or invitations, and what is left is an id of a blanked
 The script adds one entry, `person_deleted_by_hand`, with `user:<id>` and whether the
 messages were `kept` or `deleted`, so a restore can repeat the deletion.
 
-**If the person also asks for their messages to be deleted,** set `ALSO_DELETE_MESSAGES=yes`
-below. Their messages and the translations of those messages are deleted, and then the
+**If the person also asks for their messages to be deleted,** add `--with-messages`
+to the command below. Their messages and the translations of those messages are deleted, and then the
 account row goes too. The Lead's drafts that answered one of those messages are deleted
 with them. So are all the drafts that were not approved (waiting, rejected, closed or
 failed) in every conversation the person wrote in, because a draft that was never published
@@ -938,63 +911,12 @@ sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT st.Id, p.TitleEn, st.\"
   WHERE sp.UserId = '$PERSON_ID' COLLATE NOCASE;"
 ```
 
-Then run, in the same shell, **first on the trial copy**:
+Then run, from `~/idea-discovery` and in the same shell, **first on the trial copy**
+(the script is `cleanup.sh`, copied as for an update; it needs the `sqlite3` tool,
+`sudo apt install -y sqlite3`). It refuses, and changes nothing, if the id is not one
+person (a typo, an unknown id, or the consultant). Add `--with-messages` for the case above:
 ```
-ALSO_DELETE_MESSAGES=no
-MESSAGES=kept
-MESSAGE_SQL=""
-if [ "$ALSO_DELETE_MESSAGES" = yes ]; then MESSAGES=deleted; MESSAGE_SQL="
-DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
-UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
-DELETE FROM LeadDrafts WHERE AnswersMessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
-DELETE FROM MessageTranslations WHERE MessageId IN (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target));
-DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target);
-"; fi
-delete_person() { sudo sqlite3 "$1" <<SQL
-.bail on
-PRAGMA foreign_keys = ON;
-BEGIN IMMEDIATE;
-CREATE TEMP TABLE target (Id TEXT);
-INSERT INTO target SELECT Id FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE AND IsConsultant = 0;
-CREATE TEMP TABLE one_person (n INTEGER CHECK (n = 1));
-INSERT INTO one_person SELECT COUNT(*) FROM target;
-CREATE TEMP TABLE target_email (Email TEXT);
-INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
-CREATE TEMP TABLE target_invitation (Id TEXT);
-INSERT INTO target_invitation SELECT Id FROM Invitations
-  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
-CREATE TEMP TABLE target_request (Id TEXT);
-INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
-$MESSAGE_SQL
-DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
-DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
-DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
-UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
-  WHERE instr(Details, ' to:') > 0
-    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
-      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
-DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
-  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
-DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
-DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
-DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
-  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
-UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
-INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
-  SELECT lower(hex(randomblob(16))), 'person_deleted_by_hand', NULL, NULL, 'user:' || lower(Id) || ' messages:$MESSAGES', NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
-PRAGMA foreign_key_check;
-COMMIT;
-VACUUM;
-PRAGMA wal_checkpoint(TRUNCATE);
-SQL
-}
-delete_person "$trial"
+sudo ./cleanup.sh delete-person "$trial" "$PERSON_ID"
 diff <(counts "$before") <(counts "$trial")
 ```
 It prints exactly one line, `0|0|0`, when it worked. `Users` is one lower, unless the
@@ -1010,7 +932,7 @@ their reactions and "said by" links, `SummaryCorrectionTranslations` by the tran
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
 ```
-delete_person "$data/idea-discovery.db"
+sudo ./cleanup.sh delete-person "$data/idea-discovery.db" "$PERSON_ID"
 diff <(counts "$before") <(counts "$data/idea-discovery.db")
 sudo ls -l "$data"
 ```

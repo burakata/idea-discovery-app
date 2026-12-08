@@ -1,8 +1,8 @@
 # Idea Discovery Rooms
 ## Phase 1 Product Requirements Document & Future Roadmap
 
-**Version:** 0.9.1 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, scene sketches in the discussion, and a Lead pilot with the first customer (Milestone 2a)  
-**Prepared:** 19 November 2026; updated 2 December 2026  
+**Version:** 0.9.2 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, scene sketches in the discussion, a Lead pilot with the first customer (Milestone 2a), and the shared summary without AI built ahead of Milestone 3  
+**Prepared:** 19 November 2026; updated 7 December 2026  
 **Status:** Planning document; not a development contract or an approved technical architecture  
 **Product owner / initial consultant:** Private-tool owner  
 **First pilot:** A pallet-transport business-idea discussion (project-specific content, not part of the generic app)

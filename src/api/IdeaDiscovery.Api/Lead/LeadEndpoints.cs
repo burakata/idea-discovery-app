@@ -21,6 +21,13 @@ public static class LeadEndpoints
 
     private sealed record ApproveRequest(string? Text);
 
+    // Web defaults, but a property other than `text` is refused, so a misspelt edit never approves the unedited draft.
+    private static readonly System.Text.Json.JsonSerializerOptions ApproveOptions =
+        new(System.Text.Json.JsonSerializerDefaults.Web)
+        {
+            UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        };
+
     public static void MapLead(this IEndpointRouteBuilder app)
     {
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
@@ -132,7 +139,9 @@ public static class LeadEndpoints
                 edited = ConversationEndpoints.Clean(body.Text);
                 if (edited is null) return Invalid();
             }
-            else if (body is null && http.Request.ContentLength > 0 && http.Request.HasJsonContentType()) return Invalid();
+            // A body that is there but cannot be read (bad JSON, another content type, chunked or not) never
+            // falls back to the unedited draft.
+            else if (body is null && HasBody(http.Request)) return Invalid();
 
             // A finished conversation takes nothing more, whatever the draft says; neither does an Off one.
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
@@ -305,10 +314,15 @@ public static class LeadEndpoints
 
     private static async Task<ApproveRequest?> ReadBody(HttpContext http)
     {
-        try { return http.Request.HasJsonContentType() ? await http.Request.ReadFromJsonAsync<ApproveRequest>() : null; }
+        try { return http.Request.HasJsonContentType() ? await http.Request.ReadFromJsonAsync<ApproveRequest>(ApproveOptions) : null; }
         catch (System.Text.Json.JsonException) { return null; }
         catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
     }
+
+    private static bool HasBody(HttpRequest request) =>
+        request.ContentLength > 0
+        || request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.TransferEncoding)
+        || request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true;
 
     private static IResult Conflict(string error) => Results.Conflict(new { error });
 

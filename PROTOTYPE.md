@@ -114,10 +114,10 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 |---|---|
 | The assistant steps through the example questions in `prompts/interviewer.md`, whatever anyone writes. They are read from that file when the app is built | The Claude API, called from the server, with `prompts/interviewer.md` as the system prompt. The prompt must never reach the browser |
 | After the last scripted line the assistant produces nothing more | A real discussion has no fixed end |
-| The assistant answers every owner message and never stays quiet | `NO_REPLY` when a message is between people |
+| The assistant answers every owner message and never stays quiet | `NO_PUBLIC_REPLY` when a message is between people |
 | Proposed summary statements and the job-flow change are hand-written and seeded | Written by the AI from `prompts/summary.md` after new owner messages |
 | The private note is one hand-written sample | Written by the AI from `prompts/consultant-notes.md` when Burak asks |
-| Translations of the seeded messages are hand-written. Anything typed in the demo shows no translation line (decided 2026-11-26: nothing until a real translation exists) | Translations from `prompts/translate.md` for every message, correction and statement |
+| Translations of the seeded messages are hand-written. Anything typed in the demo shows no translation line (decided 2026-11-26: nothing until a real translation exists) | Translations from `prompts/translate.md` for every message and owners' corrections. Summary statements are not machine-translated: Burak types each one in English and Turkish |
 | The language of a typed message is taken to be the writer's language setting | Detect the language actually written |
 | The seeded discussion, reactions and proposals are **invented**. No owner said any of it. Nothing starts as confirmed | Real messages and reactions from the real owners |
 | Asking to join keeps the request in this browser's storage; nothing is sent, and the link is a labelled sample | A random project link Burak switches on; the request is tied to the asking browser by a private cookie, and Burak approves it in the app |
