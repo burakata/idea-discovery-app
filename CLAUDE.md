@@ -148,6 +148,8 @@ The API also translates every message in the background, into each other languag
 the same `Ai:*` settings (`prompts/translate.md`, a separate model seam and worker); the
 message read carries `translation` for the reader's language, and a read with a cursor
 also carries `updated`, the messages already read that gained a translation since.
+It translates owners' corrections on the shared summary the same way; the summary read
+carries `translation` on each correction.
 - Install: `npm --prefix src/web install`
 - Run the demo: `npm --prefix src/web run dev` (http://localhost:5173)
 - Run against the API: start the API (`dotnet run --project

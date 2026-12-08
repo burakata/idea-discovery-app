@@ -231,6 +231,29 @@ public class MessageTranslation
     public DateTime UpdatedAt { get; set; }
 }
 
+// The translation of an owner's correction on the shared summary, shaped like a message's.
+public class SummaryCorrectionTranslation
+{
+    public Guid Id { get; set; }
+    public Guid ReactionId { get; set; }
+    public string Language { get; set; } = Languages.Default;
+    public TranslationState State { get; set; } = TranslationState.Done;
+    public string? Text { get; set; }
+    public int Attempts { get; set; }
+    public string? FailureReason { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+// Model calls whose translation rows are gone (the correction changed or was taken back, or the
+// answer came too late to keep). The daily cap still counts them. No personal data.
+public class TranslationSpend
+{
+    public Guid Id { get; set; }
+    public int Attempts { get; set; }
+    public DateTime At { get; set; }
+}
+
 // The shared summary. Early and Open statements are Burak's proposals; only Burak moves
 // one to Confirmed. Where the words came from is recorded with each statement.
 public enum SummaryGroup { Early, Open, Confirmed }

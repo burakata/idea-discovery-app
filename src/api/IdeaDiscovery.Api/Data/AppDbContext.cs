@@ -21,6 +21,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SummaryStatementVersion> SummaryStatementVersions => Set<SummaryStatementVersion>();
     public DbSet<SummaryStatementSpeaker> SummaryStatementSpeakers => Set<SummaryStatementSpeaker>();
     public DbSet<SummaryReaction> SummaryReactions => Set<SummaryReaction>();
+    public DbSet<SummaryCorrectionTranslation> SummaryCorrectionTranslations => Set<SummaryCorrectionTranslation>();
+    public DbSet<TranslationSpend> TranslationSpends => Set<TranslationSpend>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     // SQLite hands times back with Kind Unspecified. All stored times are UTC,
@@ -168,6 +170,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.State).HasConversion<string>();
             e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        b.Entity<SummaryCorrectionTranslation>(e =>
+        {
+            e.HasIndex(x => new { x.ReactionId, x.Language }).IsUnique();
+            e.HasIndex(x => x.UpdatedAt);
+            e.Property(x => x.State).HasConversion<string>();
+            e.HasOne<SummaryReaction>().WithMany().HasForeignKey(x => x.ReactionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<TranslationSpend>(e => e.HasIndex(x => x.At));
 
         b.Entity<SummaryStatement>(e =>
         {

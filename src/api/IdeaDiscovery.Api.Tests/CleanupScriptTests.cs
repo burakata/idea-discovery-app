@@ -48,6 +48,9 @@ public sealed class CleanupScriptTests
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryReactions WHERE UserId = '{b}' COLLATE NOCASE"));
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryStatementSpeakers WHERE UserId = '{a}' COLLATE NOCASE"));
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryStatementSpeakers WHERE UserId = '{b}' COLLATE NOCASE"));
+        // The translations of A's corrections go with them; B's stay.
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryCorrectionTranslations WHERE Text = 'translation-of-a'"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryCorrectionTranslations WHERE Text = 'translation-of-b'"));
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE ActorUserId = '{a}' COLLATE NOCASE"));
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE ActorUserId = '{b}' COLLATE NOCASE"));
 
@@ -330,7 +333,7 @@ public sealed class CleanupScriptTests
         });
         Assert.True(Cleanup.Run("delete-person", replaced.Path, restored.A.ToString()).Exit == 0);
         // The copy from an older build: the summary tables are not there.
-        Exec(restored.Path, "DROP TABLE SummaryReactions; DROP TABLE SummaryStatementSpeakers;");
+        Exec(restored.Path, "DROP TABLE SummaryCorrectionTranslations; DROP TABLE SummaryReactions; DROP TABLE SummaryStatementSpeakers;");
 
         var run = Cleanup.Run("replay", restored.Path, replaced.Path);
 
@@ -338,7 +341,7 @@ public sealed class CleanupScriptTests
         Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.RemovedOwner}' COLLATE NOCASE"));
         Assert.Equal("1||en", Text(restored.Path, $"SELECT (Email IS NULL) || '|' || DisplayName || '|' || UiLanguage FROM Users WHERE Id = '{restored.A}' COLLATE NOCASE"));
         // The stand-ins were temporary: the database still has no such tables.
-        Assert.Equal(0, Count(restored.Path, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('SummaryReactions', 'SummaryStatementSpeakers')"));
+        Assert.Equal(0, Count(restored.Path, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('SummaryReactions', 'SummaryStatementSpeakers', 'SummaryCorrectionTranslations')"));
         // A person can be deleted from such a copy directly, too.
         Assert.True(Cleanup.Run("delete-person", restored.Path, restored.B.ToString()).Exit == 0);
     }
@@ -569,10 +572,16 @@ public sealed class CleanupScriptTests
             db.SummaryStatements.Add(statement);
             foreach (var user in new[] { a, b })
             {
-                db.SummaryReactions.Add(new SummaryReaction
+                var reaction = new SummaryReaction
                 {
                     Id = Guid.NewGuid(), StatementId = statement.Id, UserId = user.Id, Kind = SummaryReactionKind.NotRight,
                     Correction = "Correction by " + user.DisplayName, CorrectionLanguage = "en", StatementVersion = 1, CreatedAt = Now.AddDays(-3), UpdatedAt = Now.AddDays(-3),
+                };
+                db.SummaryReactions.Add(reaction);
+                db.SummaryCorrectionTranslations.Add(new SummaryCorrectionTranslation
+                {
+                    Id = Guid.NewGuid(), ReactionId = reaction.Id, Language = "tr", State = TranslationState.Done,
+                    Text = (user == a ? "translation-of-a" : "translation-of-b"), Attempts = 1, CreatedAt = Now.AddDays(-3), UpdatedAt = Now.AddDays(-3),
                 });
                 db.SummaryStatementSpeakers.Add(new SummaryStatementSpeaker { StatementId = statement.Id, UserId = user.Id });
             }

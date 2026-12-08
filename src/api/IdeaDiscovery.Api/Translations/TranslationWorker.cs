@@ -6,11 +6,12 @@ using static IdeaDiscovery.Api.Data.SqliteRetry;
 
 namespace IdeaDiscovery.Api.Translations;
 
-// Translates stored messages, one at a time, into every other language. The database
-// holds the work: a (message, language) pair with no row yet, or one whose last attempt
-// failed and is due again. The model sees only that one message. The message itself is
-// never changed, except that a SameLanguage answer corrects its Language label. Nothing
-// here can fail a message or reach a draft. Logs say what happened, never what was in it.
+// Translates stored messages, and owners' corrections on the shared summary, one at a time,
+// into every other language. The database holds the work: a (text, language) pair with no
+// row yet, or one whose last attempt failed and is due again. The model sees only that one
+// text. The text itself is never changed, except that a SameLanguage answer corrects its
+// language label. Nothing here can fail a message or reach a draft. Logs say what happened,
+// never what was in it.
 public sealed class TranslationWorker(
     IServiceScopeFactory scopes, ITranslationModel model, AiSettings ai, TranslationPrompt prompt,
     TranslationQueue queue, TimeProvider clock, ILogger<TranslationWorker> log) : BackgroundService
@@ -46,7 +47,9 @@ public sealed class TranslationWorker(
         }
     }
 
-    private sealed record Item(Guid MessageId, string Target, DateTime CreatedAt, int Sequence);
+    // A message (Correction false) or an owner's correction, which is a reaction's text. At is
+    // when the text was written; corrections have no Sequence.
+    private sealed record Item(Guid SourceId, bool Correction, string Target, DateTime At, int Sequence);
 
     // The text sent to the model: the one message, escaped so it cannot close its block.
     internal static string ContentFor(string text, string target) =>
@@ -60,8 +63,14 @@ public sealed class TranslationWorker(
         var now = clock.GetUtcNow().UtcDateTime;
 
         // Past the cap nothing is called and nothing stored: the pair is tried later.
-        var attemptsToday = await db.MessageTranslations.AsNoTracking()
-            .Where(t => t.UpdatedAt >= now.AddDays(-1)).SumAsync(t => (int?)t.Attempts, stop) ?? 0;
+        var since = now.AddDays(-1);
+        var attemptsToday =
+            (await db.MessageTranslations.AsNoTracking().Where(t => t.UpdatedAt >= since)
+                .SumAsync(t => (int?)t.Attempts, stop) ?? 0)
+            + (await db.SummaryCorrectionTranslations.AsNoTracking().Where(t => t.UpdatedAt >= since)
+                .SumAsync(t => (int?)t.Attempts, stop) ?? 0)
+            + (await db.TranslationSpends.AsNoTracking().Where(t => t.At >= since)
+                .SumAsync(t => (int?)t.Attempts, stop) ?? 0);
         if (attemptsToday >= ai.MaxDraftsPerDay)
         {
             if (!_capWarned) log.LogWarning("The daily cap for translations was reached.");
@@ -73,8 +82,12 @@ public sealed class TranslationWorker(
         var item = await NextAsync(db, now, stop);
         if (item is null) return false;
 
-        var text = await db.Messages.AsNoTracking().Where(m => m.Id == item.MessageId)
-            .Select(m => m.Text).SingleAsync(stop);
+        var text = item.Correction
+            ? await db.SummaryReactions.AsNoTracking().Where(r => r.Id == item.SourceId)
+                .Select(r => r.Correction).SingleOrDefaultAsync(stop)
+            : await db.Messages.AsNoTracking().Where(m => m.Id == item.SourceId)
+                .Select(m => m.Text).SingleAsync(stop);
+        if (text is null) return true; // the correction was taken back since it was picked
 
         string? output = null;
         string? failure = null;
@@ -92,13 +105,14 @@ public sealed class TranslationWorker(
             catch (Exception ex)
             {
                 // The type only: provider messages can echo what was sent.
-                log.LogWarning("The translation model failed for message {MessageId} ({Error}).", item.MessageId, ex.GetType().Name);
+                log.LogWarning("The translation model failed for {Source} {SourceId} ({Error}).",
+                    item.Correction ? "correction" : "message", item.SourceId, ex.GetType().Name);
                 failure = "error";
             }
         }
 
         var (state, translation, invalid) = failure is null ? Interpret(output!) : (TranslationState.Failed, null, failure);
-        await StoreAsync(db, item, state, translation, invalid);
+        await StoreAsync(db, item, text, state, translation, invalid);
         return true;
     }
 
@@ -116,8 +130,9 @@ public sealed class TranslationWorker(
             : (TranslationState.Done, cleaned, null);
     }
 
-    // The newest message that still needs a translation into some language: no row yet, or a
-    // failed row that is due (at least a minute for each attempt made) and under the attempt limit.
+    // The newest text (message or correction) that still needs a translation into some language:
+    // no row yet, or a failed row that is due (at least a minute for each attempt made) and under
+    // the attempt limit.
     private static async Task<Item?> NextAsync(AppDbContext db, DateTime now, CancellationToken stop)
     {
         Item? best = null;
@@ -127,7 +142,7 @@ public sealed class TranslationWorker(
                 .Where(m => m.Language != target
                     && !db.MessageTranslations.Any(t => t.MessageId == m.Id && t.Language == target))
                 .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Sequence).ThenBy(m => m.Id)
-                .Select(m => new Item(m.Id, target, m.CreatedAt, m.Sequence))
+                .Select(m => new Item(m.Id, false, target, m.CreatedAt, m.Sequence))
                 .FirstOrDefaultAsync(stop);
             best = Newer(best, fresh);
 
@@ -136,11 +151,32 @@ public sealed class TranslationWorker(
                 join m in db.Messages.AsNoTracking() on t.MessageId equals m.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
                     && m.Language != target
-                select new { m.Id, m.CreatedAt, m.Sequence, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
+                select new { m.Id, At = m.CreatedAt, m.Sequence, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var due = failed.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
-                .OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Sequence).ThenBy(f => f.Id)
+                .OrderByDescending(f => f.At).ThenByDescending(f => f.Sequence).ThenBy(f => f.Id)
                 .FirstOrDefault();
-            if (due is not null) best = Newer(best, new Item(due.Id, target, due.CreatedAt, due.Sequence));
+            if (due is not null) best = Newer(best, new Item(due.Id, false, target, due.At, due.Sequence));
+
+            // A correction is written when its reaction was last changed.
+            var freshCorrection = await db.SummaryReactions.AsNoTracking()
+                .Where(r => r.Correction != null && r.CorrectionLanguage != null && r.CorrectionLanguage != target
+                    && db.SummaryStatements.Any(s => s.Id == r.StatementId && s.RemovedAt == null)
+                    && !db.SummaryCorrectionTranslations.Any(t => t.ReactionId == r.Id && t.Language == target))
+                .OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id)
+                .Select(r => new Item(r.Id, true, target, r.UpdatedAt, 0))
+                .FirstOrDefaultAsync(stop);
+            best = Newer(best, freshCorrection);
+
+            var failedCorrections = await (
+                from t in db.SummaryCorrectionTranslations.AsNoTracking()
+                join r in db.SummaryReactions.AsNoTracking() on t.ReactionId equals r.Id
+                join st in db.SummaryStatements.AsNoTracking() on r.StatementId equals st.Id
+                where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
+                    && r.Correction != null && r.CorrectionLanguage != target && st.RemovedAt == null
+                select new { r.Id, At = r.UpdatedAt, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
+            var dueCorrection = failedCorrections.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
+                .OrderByDescending(f => f.At).ThenBy(f => f.Id).FirstOrDefault();
+            if (dueCorrection is not null) best = Newer(best, new Item(dueCorrection.Id, true, target, dueCorrection.At, 0));
         }
         return best;
     }
@@ -149,43 +185,88 @@ public sealed class TranslationWorker(
     {
         if (a is null) return b;
         if (b is null) return a;
-        return (b.CreatedAt, b.Sequence).CompareTo((a.CreatedAt, a.Sequence)) > 0 ? b : a;
+        return (b.At, b.Sequence).CompareTo((a.At, a.Sequence)) > 0 ? b : a;
     }
 
     // Writes the attempt's row (a new one, or the failed one it retried). SameLanguage also
-    // sets the message's Language label to the target, in the same transaction; that column is
-    // the only part of a message this worker ever writes.
-    private async Task StoreAsync(AppDbContext db, Item item, TranslationState state, string? text, string? failure)
+    // sets the text's language label to the target, in the same transaction; that column is
+    // the only part of a message or correction this worker ever writes.
+    private async Task StoreAsync(
+        AppDbContext db, Item item, string translated, TranslationState state, string? text, string? failure)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        await Retrying(async () =>
+        var stored = await Retrying(async () =>
         {
             db.ChangeTracker.Clear(); // a retry must not add the row twice
             await using var tx = await db.Database.BeginTransactionAsync();
-            var changed = await db.MessageTranslations
-                .Where(t => t.MessageId == item.MessageId && t.Language == item.Target)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.State, state)
-                    .SetProperty(t => t.Text, text)
-                    .SetProperty(t => t.Attempts, t => t.Attempts + 1)
-                    .SetProperty(t => t.FailureReason, failure)
-                    .SetProperty(t => t.UpdatedAt, now));
-            if (changed == 0)
+            // A correction may have been changed, relabelled or taken back while the model worked:
+            // then this answer is for words nobody has now and nothing is stored, but the call
+            // still counts toward the daily cap.
+            if (item.Correction && !await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId
+                    && r.Correction == translated && r.CorrectionLanguage != item.Target))
             {
-                db.MessageTranslations.Add(new MessageTranslation
-                {
-                    Id = Guid.NewGuid(), MessageId = item.MessageId, Language = item.Target, State = state,
-                    Text = text, Attempts = 1, FailureReason = failure, CreatedAt = now, UpdatedAt = now,
-                });
+                db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), Attempts = 1, At = now });
                 await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return false;
             }
+            if (item.Correction) await StoreCorrectionRowAsync(db, item, state, text, failure, now);
+            else await StoreMessageRowAsync(db, item, state, text, failure, now);
             if (state == TranslationState.SameLanguage)
-                await db.Messages.Where(m => m.Id == item.MessageId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.Language, item.Target));
+            {
+                if (item.Correction)
+                    await db.SummaryReactions.Where(r => r.Id == item.SourceId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(r => r.CorrectionLanguage, item.Target));
+                else
+                    await db.Messages.Where(m => m.Id == item.SourceId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(m => m.Language, item.Target));
+            }
             await tx.CommitAsync();
-            return 0;
+            return true;
         });
-        log.LogInformation("Translation of message {MessageId} into {Language} finished as {State}{Reason}.",
-            item.MessageId, item.Target, state, failure is null ? "" : $" ({failure})");
+        if (!stored) return;
+        log.LogInformation("Translation of {Source} {SourceId} into {Language} finished as {State}{Reason}.",
+            item.Correction ? "correction" : "message", item.SourceId, item.Target, state,
+            failure is null ? "" : $" ({failure})");
+    }
+
+    private static async Task StoreMessageRowAsync(
+        AppDbContext db, Item item, TranslationState state, string? text, string? failure, DateTime now)
+    {
+        var changed = await db.MessageTranslations
+            .Where(t => t.MessageId == item.SourceId && t.Language == item.Target)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.State, state)
+                .SetProperty(t => t.Text, text)
+                .SetProperty(t => t.Attempts, t => t.Attempts + 1)
+                .SetProperty(t => t.FailureReason, failure)
+                .SetProperty(t => t.UpdatedAt, now));
+        if (changed > 0) return;
+        db.MessageTranslations.Add(new MessageTranslation
+        {
+            Id = Guid.NewGuid(), MessageId = item.SourceId, Language = item.Target, State = state,
+            Text = text, Attempts = 1, FailureReason = failure, CreatedAt = now, UpdatedAt = now,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task StoreCorrectionRowAsync(
+        AppDbContext db, Item item, TranslationState state, string? text, string? failure, DateTime now)
+    {
+        var changed = await db.SummaryCorrectionTranslations
+            .Where(t => t.ReactionId == item.SourceId && t.Language == item.Target)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.State, state)
+                .SetProperty(t => t.Text, text)
+                .SetProperty(t => t.Attempts, t => t.Attempts + 1)
+                .SetProperty(t => t.FailureReason, failure)
+                .SetProperty(t => t.UpdatedAt, now));
+        if (changed > 0) return;
+        db.SummaryCorrectionTranslations.Add(new SummaryCorrectionTranslation
+        {
+            Id = Guid.NewGuid(), ReactionId = item.SourceId, Language = item.Target, State = state,
+            Text = text, Attempts = 1, FailureReason = failure, CreatedAt = now, UpdatedAt = now,
+        });
+        await db.SaveChangesAsync();
     }
 }

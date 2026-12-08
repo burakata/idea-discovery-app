@@ -2,6 +2,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
@@ -29,11 +30,12 @@ public static class SummaryEndpoints
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
-            return Results.Ok(new { statements = await Read(db, project.Id) });
+            return Results.Ok(new { statements = await Read(db, http.User, project.Id) });
         });
 
         app.MapPost("/projects/{projectId:guid}/summary/{statementId:guid}/reaction", async (
-            Guid projectId, Guid statementId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+            Guid projectId, Guid statementId, HttpContext http, AppDbContext db, TimeProvider clock,
+            TranslationQueue translations) =>
         {
             if (http.Request.ContentLength > ConversationEndpoints.MaxBodyBytes)
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -47,17 +49,18 @@ public static class SummaryEndpoints
                 ? null : ConversationEndpoints.Clean(body.Correction, MaxTextLength);
             if (!string.IsNullOrWhiteSpace(body.Correction) && (correction is null || kind != SummaryReactionKind.NotRight))
                 return Invalid();
-            return await React(db, http, clock, project.Id, statementId, kind, correction);
+            return await React(db, http, clock, translations, project.Id, statementId, kind, correction);
         }).RequireRateLimiting(ConversationEndpoints.PostRateLimit)
           .WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         app.MapPost("/projects/{projectId:guid}/summary/{statementId:guid}/reaction/remove", async (
-            Guid projectId, Guid statementId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+            Guid projectId, Guid statementId, HttpContext http, AppDbContext db, TimeProvider clock,
+            TranslationQueue translations) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
             if (ProjectAccess.IsConsultant(http.User)) return Refused("consultant_cannot_react");
-            return await React(db, http, clock, project.Id, statementId, null, null);
+            return await React(db, http, clock, translations, project.Id, statementId, null, null);
         }).RequireRateLimiting(ConversationEndpoints.PostRateLimit);
 
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
@@ -105,7 +108,7 @@ public static class SummaryEndpoints
                 await db.SaveChangesAsync();
                 return 0;
             });
-            return Results.Created($"/projects/{project.Id}/summary", (await Read(db, project.Id, id)).Single());
+            return Results.Created($"/projects/{project.Id}/summary", (await Read(db, http.User, project.Id, id)).Single());
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         consultant.MapPost("/projects/{projectId:guid}/summary/{statementId:guid}/confirm", async (
@@ -232,13 +235,13 @@ public static class SummaryEndpoints
             return null;
         });
         if (refusal is not null) return refusal;
-        return returnStatement ? Results.Ok((await Read(db, projectId, statementId)).Single()) : Results.NoContent();
+        return returnStatement ? Results.Ok((await Read(db, http.User, projectId, statementId)).Single()) : Results.NoContent();
     }
 
     // An owner's reaction (kind) or its removal (kind null) on an Early statement of this project.
     private static async Task<IResult> React(
-        AppDbContext db, HttpContext http, TimeProvider clock, Guid projectId, Guid statementId,
-        SummaryReactionKind? kind, string? correction)
+        AppDbContext db, HttpContext http, TimeProvider clock, TranslationQueue translations, Guid projectId,
+        Guid statementId, SummaryReactionKind? kind, string? correction)
     {
         var reactor = SessionValidation.UserId(http.User)!.Value;
         var now = clock.GetUtcNow().UtcDateTime;
@@ -259,6 +262,19 @@ public static class SummaryEndpoints
 
             var reaction = await db.SummaryReactions
                 .SingleOrDefaultAsync(r => r.StatementId == statementId && r.UserId == reactor);
+            // The same words again (sent from another UI language) keep their label and translations.
+            var sameWords = reaction is not null && correction is not null && reaction.Correction == correction;
+            // Translations belong to the words they translate: when the correction changes or goes, they
+            // go, but the model calls they cost stay counted in the daily cap.
+            if (reaction is not null && !(kind is not null && sameWords))
+            {
+                var spent = await db.SummaryCorrectionTranslations.AsNoTracking().Where(t => t.ReactionId == reaction.Id).ToListAsync();
+                db.TranslationSpends.AddRange(spent.Select(t => new TranslationSpend
+                {
+                    Id = Guid.NewGuid(), Attempts = t.Attempts, At = t.UpdatedAt,
+                }));
+                await db.SummaryCorrectionTranslations.Where(t => t.ReactionId == reaction.Id).ExecuteDeleteAsync();
+            }
             if (kind is null)
             {
                 if (reaction is not null) db.SummaryReactions.Remove(reaction);
@@ -275,12 +291,13 @@ public static class SummaryEndpoints
                 }
                 reaction.Kind = kind.Value;
                 reaction.Correction = correction;
-                reaction.CorrectionLanguage = correction is null ? null : language;
+                if (!sameWords) reaction.CorrectionLanguage = correction is null ? null : language;
                 reaction.StatementVersion = statement.Version;
                 reaction.UpdatedAt = now;
             }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            if (correction is not null) translations.Wake();
             return null;
         }
 
@@ -292,12 +309,14 @@ public static class SummaryEndpoints
             refusal = await Retrying(Write);
         }
         if (refusal is not null) return refusal;
-        return Results.Ok((await Read(db, projectId, statementId)).Single());
+        return Results.Ok((await Read(db, http.User, projectId, statementId)).Single());
     }
 
     // The statements of one project, not removed, oldest first, or just one of them.
-    private static async Task<List<object>> Read(AppDbContext db, Guid projectId, Guid? statementId = null)
+    private static async Task<List<object>> Read(
+        AppDbContext db, System.Security.Claims.ClaimsPrincipal user, Guid projectId, Guid? statementId = null)
     {
+        var readerLanguage = await ConversationEndpoints.ReaderLanguage(db, user);
         var statements = await db.SummaryStatements.AsNoTracking()
             .Where(s => s.ProjectId == projectId && s.RemovedAt == null && (statementId == null || s.Id == statementId))
             .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync();
@@ -317,6 +336,11 @@ public static class SummaryEndpoints
         var members = (await db.ProjectMembers.AsNoTracking()
             .Where(m => m.ProjectId == projectId && peopleIds.Contains(m.UserId))
             .Select(m => m.UserId).ToListAsync()).ToHashSet();
+        // The Done translation of each correction into the reader's language, if there is one.
+        var reactionIds = reactions.Select(r => r.Id).ToList();
+        var correctionTranslations = await db.SummaryCorrectionTranslations.AsNoTracking()
+            .Where(t => reactionIds.Contains(t.ReactionId) && t.Language == readerLanguage && t.State == TranslationState.Done)
+            .ToDictionaryAsync(t => t.ReactionId, t => t.Text);
         var conversationIds = statements.Where(s => s.ConversationId != null).Select(s => s.ConversationId!.Value).Distinct().ToList();
         var numbers = await db.Conversations.AsNoTracking()
             .Where(c => c.ProjectId == projectId && conversationIds.Contains(c.Id))
@@ -344,7 +368,12 @@ public static class SummaryEndpoints
                 name = names.GetValueOrDefault(r.UserId, ""),
                 left = !members.Contains(r.UserId),
                 kind = Wire(r.Kind),
-                correction = r.Correction is null ? null : new { text = r.Correction, language = r.CorrectionLanguage },
+                correction = r.Correction is null ? null : new
+                {
+                    text = r.Correction,
+                    language = r.CorrectionLanguage,
+                    translation = correctionTranslations.GetValueOrDefault(r.Id),
+                },
                 earlierText = r.StatementVersion == s.Version
                     ? null
                     : versions.FirstOrDefault(v => v.StatementId == s.Id && v.Version == r.StatementVersion) is { } v

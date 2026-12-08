@@ -95,7 +95,8 @@ standin_sql() {
     echo "CREATE TEMP TABLE $name ($columns);"
   # A migration that adds a table person_sql touches must add it to this list.
   done <<'TABLES'
-SummaryReactions|UserId TEXT
+SummaryReactions|Id TEXT, UserId TEXT
+SummaryCorrectionTranslations|ReactionId TEXT
 SummaryStatementSpeakers|UserId TEXT
 MessageTranslations|MessageId TEXT
 LeadDrafts|State TEXT, ConversationId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
@@ -122,6 +123,7 @@ UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND Conversat
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
