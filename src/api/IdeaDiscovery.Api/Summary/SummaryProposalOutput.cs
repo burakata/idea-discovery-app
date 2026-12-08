@@ -13,7 +13,7 @@ public static class SummaryProposalOutput
     public const int MaxProposals = 5;
 
     // A statement the model may reword, by the ref it was shown.
-    public sealed record StatementRef(Guid Id, SummaryGroup Group, int Version, DateTime UpdatedAt = default);
+    public sealed record StatementRef(Guid Id, SummaryGroup Group, int Version, DateTime UpdatedAt);
 
     public sealed record Proposal(
         SummaryProposalAction Action, SummaryGroup Group, Dictionary<string, string> Texts,

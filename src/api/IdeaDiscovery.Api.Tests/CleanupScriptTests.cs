@@ -690,6 +690,22 @@ public sealed class CleanupScriptTests
         Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
     }
 
+    [CleanupFact]
+    public void Deleting_a_person_already_removed_from_the_project_still_removes_the_waiting_suggestions_of_where_they_reacted()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var s = SeedSuggestions(f, w);
+        // Removed in the app: the membership goes, the reactions stay.
+        Exec(w.Path, $"DELETE FROM ProjectMembers WHERE UserId = '{w.A}' COLLATE NOCASE");
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString());
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposals WHERE lower(Id) IN ('{s.ReadyCitingA}', '{s.ReadyCitingB}')"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposals WHERE Id = '{s.Approved}' COLLATE NOCASE"));
+    }
+
     // ---- reading a database and running the script ----
 
     private static SqliteConnection Connect(string path)

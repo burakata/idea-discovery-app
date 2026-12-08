@@ -20,9 +20,9 @@ public class SummaryProposalOutputTests
 
     private static readonly Dictionary<string, SummaryProposalOutput.StatementRef> Refs = new()
     {
-        ["S1"] = new(Early, SummaryGroup.Early, 2),
-        ["S2"] = new(Open, SummaryGroup.Open, 1),
-        ["S3"] = new(Confirmed, SummaryGroup.Confirmed, 1),
+        ["S1"] = new(Early, SummaryGroup.Early, 2, default),
+        ["S2"] = new(Open, SummaryGroup.Open, 1, default),
+        ["S3"] = new(Confirmed, SummaryGroup.Confirmed, 1, default),
     };
 
     private static readonly HashSet<int> Messages = [1, 2, 4];
