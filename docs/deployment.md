@@ -301,8 +301,9 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
     `sqlite3`, a wrong path, a full disk) and run the printed `sudo bash ./cleanup.sh replay ...`
     command again; then `docker compose up -d`.
   - *Committed, but the final VACUUM or checkpoint failed (exit 4):* the removals are done,
-    but old values may still be readable in the file. Fix the cause and run
-    `sudo sqlite3 <database> 'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'`.
+    but old values may still be readable in the file. Fix the cause and run the same
+    `sudo bash ./cleanup.sh replay ...` command again: it is safe to repeat, changes nothing
+    it already did, and lists again what is left to do by hand.
   - *Only if the replay cannot work at all:* start the app (`docker compose up -d`), list
     what was removed after the copy, and repeat each in the app **at once**. **Until that is
     done, a removed person who asks for a link could get in**, so do not tell anyone to sign in
@@ -311,9 +312,12 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
 ```
 sudo sqlite3 -readonly /srv/idea-discovery/data/backups/rolled-back-<time>.db "SELECT CreatedAt, Action, Details FROM AuditEvents
    WHERE Action IN ('member_removed','invitation_revoked','join_rejected','person_deleted_by_hand',
-     'join_request_deleted_by_hand','join_link_off','join_link_renewed')
+     'join_request_deleted_by_hand','project_deleted_by_hand','records_deleted_by_hand',
+     'join_link_off','join_link_renewed')
    ORDER BY CreatedAt;"
 ```
+    A `member_removed` entry for someone who joined after the copy is not a member in the
+    restored database, so there is nothing to remove: revoke their pending invitation instead.
     `Details` names a person as `user:<id>` (find the email with `SELECT Id, Email FROM Users;`
     the same way). Repeat each removal, revocation or rejection in the app, turn the join
     link off or renew it again where listed, and delete people with "Delete one person's
@@ -574,8 +578,8 @@ numbers), then its own message. Every other statement prints nothing. An error f
 means the script stopped before the commit and **nothing was changed**: read it, fix the
 cause and run it again (the copy you saved also lets you start again from step 3). If it says
 the changes were **committed** but the final VACUUM or checkpoint failed (exit code 4), the
-removals are done: fix the cause and run `sudo sqlite3 "$data/idea-discovery.db" 'VACUUM;
-PRAGMA wal_checkpoint(TRUNCATE);'`. Only if the script cannot work at all, use the audit-log
+removals are done: fix the cause and run the same `cleanup.sh replay` command again (it is
+safe to repeat, changes nothing it already did, and lists what is left). Only if the script cannot work at all, use the audit-log
 query in section 8 ("Roll back") and repeat each entry in the app before anyone signs in
 again.
 

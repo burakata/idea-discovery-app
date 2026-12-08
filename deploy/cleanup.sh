@@ -78,7 +78,8 @@ report_run() {
     0) return 0 ;;
     4) echo "ERROR: The changes were COMMITTED, but the final VACUUM or checkpoint failed, so old" >&2
        echo "values may still be readable in the file's free pages or log. Fix the cause (disk" >&2
-       echo "space? the file busy?), then run: sudo sqlite3 <db> 'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'" >&2
+       echo "space? the file busy?), then run this command again: it is safe to repeat, changes" >&2
+       echo "nothing it already did, and lists what is still left to do by hand." >&2
        exit 4 ;;
     *) fail "The run failed before it changed anything: the database is as it was." ;;
   esac
@@ -92,6 +93,7 @@ standin_sql() {
   while IFS='|' read -r name columns; do
     [ "$(sqlite3 -readonly "$1" "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '$name';" </dev/null)" = 0 ] || continue
     echo "CREATE TEMP TABLE $name ($columns);"
+  # A migration that adds a table person_sql touches must add it to this list.
   done <<'TABLES'
 SummaryReactions|UserId TEXT
 SummaryStatementSpeakers|UserId TEXT
@@ -214,6 +216,11 @@ SELECT a.CreatedAt || '  ' || a.Action || '  ' || COALESCE(a.Details, '') FROM o
     AND lower(a.Id) NOT IN (SELECT lower(Id) FROM main.AuditEvents)
   ORDER BY a.CreatedAt;")" || { give_back_ownership "$restored"; give_back_ownership "$replaced"; fail "Could not read the logs. Nothing was changed."; }
 
+  # Read before the pipeline, so a failure stops here instead of silently skipping the copy.
+  local join_restored join_replaced
+  join_restored="$(join_columns "$restored")" && [ -n "$join_restored" ] || fail "Could not read the Projects table of '$restored'. Nothing was changed."
+  join_replaced="$(join_columns "$replaced")" && [ -n "$join_replaced" ] || fail "Could not read the Projects table of '$replaced'. Nothing was changed."
+
   local status=0
   {
     echo ".bail on"
@@ -268,8 +275,8 @@ INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress,
   WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
 SQL
     # The join link: a link turned off or renewed after the copy must stay so, or an old or
-    # leaked code works again. Only when both databases know the two columns.
-    if [ "$(join_columns "$restored")" = 2 ] && [ "$(join_columns "$replaced")" = 2 ]; then
+    # leaked code works again. Only when both databases have the two columns.
+    if [ "$join_restored" = 2 ] && [ "$join_replaced" = 2 ]; then
       cat <<'SQL'
 UPDATE Projects SET
     AskToJoinEnabled = (SELECT o.AskToJoinEnabled FROM old.Projects o WHERE o.Id = Projects.Id),
@@ -286,14 +293,14 @@ SQL
   } | run_sql "$restored" || status=$?
   give_back_ownership "$restored"
   give_back_ownership "$replaced"
-  report_run "$status"
-
+  # Shown in every outcome, also when the run failed or the final VACUUM did.
   if [ -n "$pending" ]; then
-    echo "Repeated everything it can. These entries of the replaced database were NOT repeated;"
+    echo "These entries of the replaced database are NOT repeated by this script;"
     echo "do them by hand (docs/deployment.md):"
     echo "$pending"
-    exit 3
   fi
+  report_run "$status"
+  if [ -n "$pending" ]; then exit 3; fi
   echo "Repeated everything. Nothing is left to do by hand."
 }
 

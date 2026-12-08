@@ -74,11 +74,11 @@ close_on_failure() {
   local code=$?
   [ "$code" -eq 0 ] && return 0
   trap - EXIT
+  docker compose stop web >&2 || true
   echo >&2
   echo "The rollback did not finish. The app stays CLOSED: the API is stopped and the web" >&2
-  echo "server is being stopped now, because what you removed after the copy has not been" >&2
+  echo "server was stopped, because what you removed after the copy has not been" >&2
   echo "re-applied yet and a removed person could get back in." >&2
-  docker compose stop web >&2 || true
   exit "$code"
 }
 trap close_on_failure EXIT
@@ -128,7 +128,8 @@ if [ "$replay_status" -ne 0 ]; then
        echo "under 'Handling a privacy request'). The replaced database is $replaced_db." >&2 ;;
     4) echo "NOT STARTED. The removals were re-applied (committed), but the final VACUUM or" >&2
        echo "checkpoint failed, so old values may still be readable in the database file." >&2
-       echo "Read the error above and run the script again; docs/deployment.md, 'Roll back'." >&2 ;;
+       echo "Read the error above, fix the cause and run the same command again (it is safe" >&2
+       echo "to repeat and lists what is left): sudo bash ./cleanup.sh replay \"$data_dir/idea-discovery.db\" \"$replaced_db\"" >&2 ;;
     *) echo "NOT STARTED. Re-applying the removals failed before it changed anything." >&2
        echo "1. Read the error above and fix its cause (a missing sqlite3, a wrong path, a full" >&2
        echo "   disk), then run again: sudo bash ./cleanup.sh replay \"$data_dir/idea-discovery.db\" \"$replaced_db\"" >&2
