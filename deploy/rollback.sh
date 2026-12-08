@@ -65,6 +65,23 @@ fi
 
 echo "1/6 Stopping the API..."
 docker compose stop api
+# The old build, from now on: a later docker compose up -d can never start the bad build
+# on the restored database.
+set_env IMAGE_TAG "$old_tag"
+# From here on, any failure leaves the whole app closed: the restored database may still
+# let removed people in until the removals are re-applied.
+close_on_failure() {
+  local code=$?
+  [ "$code" -eq 0 ] && return 0
+  trap - EXIT
+  echo >&2
+  echo "The rollback did not finish. The app stays CLOSED: the API is stopped and the web" >&2
+  echo "server is being stopped now, because what you removed after the copy has not been" >&2
+  echo "re-applied yet and a removed person could get back in." >&2
+  docker compose stop web >&2 || true
+  exit "$code"
+}
+trap close_on_failure EXIT
 
 echo "2/6 Restoring the database copy..."
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -97,32 +114,34 @@ echo "4/6 Signing everyone out (deleting the Data Protection keys)..."
 in_data 'rm -rf /data/keys && mkdir -m 700 /data/keys'
 
 echo "5/6 Re-applying what was removed after the copy (the app is still stopped)..."
-# From now on a later docker compose up -d starts the old build, never the bad one on
-# the restored database.
-set_env IMAGE_TAG "$old_tag"
 data_dir="$(get_env DATA_DIR)"
 data_dir="${data_dir:-/srv/idea-discovery/data}"
+replaced_db="$data_dir/backups/rolled-back-$stamp.db"
 replay_status=0
-sudo ./cleanup.sh replay "$data_dir/idea-discovery.db" "$data_dir/backups/rolled-back-$stamp.db" || replay_status=$?
+# Run through bash, so a missing execute bit cannot stop it.
+sudo bash ./cleanup.sh replay "$data_dir/idea-discovery.db" "$replaced_db" || replay_status=$?
 if [ "$replay_status" -ne 0 ]; then
-  # The API is already stopped. Close the site too, then leave both stopped.
-  docker compose stop web
   echo >&2
-  if [ "$replay_status" -eq 3 ]; then
-    echo "NOT STARTED. The removals were re-applied, but the entries listed above must be" >&2
-    echo "done by hand first: follow docs/deployment.md ('Roll back', then the matching task" >&2
-    echo "under 'Handling a privacy request'). The replaced database is" >&2
-    echo "$data_dir/backups/rolled-back-$stamp.db." >&2
-  else
-    echo "NOT STARTED. Re-applying the removals failed (nothing was changed in the restored" >&2
-    echo "database). Re-apply them by hand as docs/deployment.md, 'Restore for real' step 4," >&2
-    echo "explains, using $data_dir/backups/rolled-back-$stamp.db." >&2
-  fi
-  echo "The new token key is set and everyone is signed out. When you are done, start the" >&2
-  echo "site with: docker compose up -d" >&2
+  case "$replay_status" in
+    3) echo "NOT STARTED. The removals were re-applied, but the entries listed above must be" >&2
+       echo "done by hand first: follow docs/deployment.md ('Roll back', then the matching task" >&2
+       echo "under 'Handling a privacy request'). The replaced database is $replaced_db." >&2 ;;
+    4) echo "NOT STARTED. The removals were re-applied (committed), but the final VACUUM or" >&2
+       echo "checkpoint failed, so old values may still be readable in the database file." >&2
+       echo "Read the error above and run the script again; docs/deployment.md, 'Roll back'." >&2 ;;
+    *) echo "NOT STARTED. Re-applying the removals failed before it changed anything." >&2
+       echo "1. Read the error above and fix its cause (a missing sqlite3, a wrong path, a full" >&2
+       echo "   disk), then run again: sudo bash ./cleanup.sh replay \"$data_dir/idea-discovery.db\" \"$replaced_db\"" >&2
+       echo "2. Only if that cannot work: start the app, list what was removed after the copy" >&2
+       echo "   with the audit-log query in docs/deployment.md ('Roll back'), and repeat each in" >&2
+       echo "   the app at once. Until that is done, a removed person who asks for a link could get in." >&2 ;;
+  esac
+  echo "The new token key is set and everyone is signed out. After the above, start the app with:" >&2
+  echo "docker compose up -d" >&2
   exit 1
 fi
 
+trap - EXIT
 echo "6/6 Starting build $old_tag..."
 docker compose up -d
 wait_healthy || fail "The API did not become healthy after the rollback."

@@ -35,7 +35,7 @@ public sealed class CleanupScriptTests
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{a}' COLLATE NOCASE"));
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM UserSessions WHERE UserId = '{b}' COLLATE NOCASE"));
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SignInTokens WHERE UserId = '{a}' COLLATE NOCASE OR lower(InvitationId) IN ('{w.InvitationAccepted}', '{w.InvitationByEmail}')"));
-        Assert.Equal(2, Count(w.Path, $"SELECT COUNT(*) FROM SignInTokens WHERE UserId = '{b}' COLLATE NOCASE OR InvitationId = '{w.InvitationB}'"));
+        Assert.Equal(2, Count(w.Path, $"SELECT COUNT(*) FROM SignInTokens WHERE UserId = '{b}' COLLATE NOCASE OR lower(InvitationId) = '{w.InvitationB}'"));
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM Invitations WHERE lower(Id) IN ('{w.InvitationAccepted}', '{w.InvitationByEmail}')"));
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{w.InvitationB}' COLLATE NOCASE"));
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE UserId = '{a}' COLLATE NOCASE"));
@@ -213,6 +213,134 @@ public sealed class CleanupScriptTests
         Assert.Equal("published", Text(restored.Path, $"SELECT OriginalText FROM LeadDrafts WHERE Id = '{restored.DraftApproved}' COLLATE NOCASE"));
         Assert.Equal($"user:{restored.A} messages:deleted", Text(restored.Path, "SELECT Details FROM AuditEvents WHERE Action = 'person_deleted_by_hand'"));
         Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Users WHERE Id = '{restored.B}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void Replaying_removes_what_only_a_deletion_by_hand_can_have_taken_from_the_replaced_database()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var lateInvitation = Guid.NewGuid();
+        var lateRequest = Guid.NewGuid();
+        var memberInvitation = Guid.NewGuid();
+        var acceptedInvitation = Guid.NewGuid();
+        var acceptedUser = Guid.NewGuid();
+        var memberUser = Guid.NewGuid();
+        f.WithDb(restored.Path, db =>
+        {
+            Invitation Pending(Guid id, string email) => new()
+            {
+                Id = id, ProjectId = restored.Project, Email = email, DisplayName = "Name of " + email, CreatedById = restored.Consultant,
+                CreatedAt = Now.AddDays(-1), ExpiresAt = Now.AddDays(6),
+            };
+            db.Invitations.AddRange(Pending(lateInvitation, "late@example.test"), Pending(memberInvitation, "member@example.test"), Pending(acceptedInvitation, "accepted@example.test"));
+            db.SignInTokens.Add(new SignInToken
+            {
+                Id = Guid.NewGuid(), TokenHash = "tok-late", Purpose = TokenPurpose.Invitation, InvitationId = lateInvitation,
+                CreatedAt = Now.AddDays(-1), ExpiresAt = Now.AddDays(1),
+            });
+            db.AuditEvents.Add(Audit("invitation_created", restored.Consultant, restored.Project, $"invitation:{lateInvitation} to:hashLate", Now.AddDays(-1)));
+            db.JoinRequests.Add(new JoinRequest
+            {
+                Id = lateRequest, ProjectId = restored.Project, Name = "Late Name", SecretHash = "s", Device = "d", IpAddress = "203.0.113.50",
+                CreatedAt = Now.AddDays(-1), ExpiresAt = Now.AddDays(6), State = JoinRequestState.Pending,
+            });
+            db.AuditEvents.Add(Audit("join_requested", null, restored.Project, $"request:{lateRequest}", Now.AddDays(-1)));
+            return 0;
+        });
+        var replaced = f.CopyOf(restored, "replaced");
+        f.WithDb(replaced.Path, db =>
+        {
+            // Accepted after the copy, then deleted by hand: the rows are gone from the replaced database.
+            db.SignInTokens.RemoveRange(db.SignInTokens.Where(t => t.InvitationId == lateInvitation));
+            db.Invitations.Remove(db.Invitations.Single(i => i.Id == lateInvitation));
+            db.AuditEvents.RemoveRange(db.AuditEvents.Where(e => e.Details!.StartsWith($"request:{lateRequest}")));
+            db.JoinRequests.Remove(db.JoinRequests.Single(r => r.Id == lateRequest));
+            // Accepted after the copy by someone who is no longer a member; and by someone who still is.
+            db.Users.Add(new User { Id = acceptedUser, Email = null, DisplayName = "", CreatedAt = Now });
+            db.Users.Add(new User { Id = memberUser, Email = "member@example.test", DisplayName = "Member", CreatedAt = Now });
+            db.ProjectMembers.Add(new ProjectMember { Id = Guid.NewGuid(), ProjectId = restored.Project, UserId = memberUser, Role = MemberRole.Owner, JoinedAt = Now.AddDays(1) });
+            foreach (var (id, user) in new[] { (acceptedInvitation, acceptedUser), (memberInvitation, memberUser) })
+            {
+                var invitation = db.Invitations.Single(i => i.Id == id);
+                invitation.AcceptedAt = Now.AddDays(1);
+                invitation.AcceptedUserId = user;
+            }
+            return 0;
+        });
+
+        var run = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{lateInvitation}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, "SELECT COUNT(*) FROM SignInTokens WHERE TokenHash = 'tok-late'"));
+        Assert.Equal($"invitation:{lateInvitation}", Text(restored.Path, $"SELECT Details FROM AuditEvents WHERE Action = 'invitation_created' AND Details LIKE 'invitation:{lateInvitation}%'"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM JoinRequests WHERE Id = '{lateRequest}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE Details LIKE 'request:{lateRequest}%'"));
+        // Invitations the replaced database still has are kept.
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{restored.InvitationToRevoke}' COLLATE NOCASE AND RevokedAt IS NULL"));
+        // The pending invitation accepted by someone with no membership is closed; the member's stays as it was.
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{acceptedInvitation}' COLLATE NOCASE AND RevokedAt IS NOT NULL AND AcceptedAt IS NULL"));
+        Assert.Equal(1, Count(restored.Path, $"SELECT COUNT(*) FROM Invitations WHERE Id = '{memberInvitation}' COLLATE NOCASE AND RevokedAt IS NULL"));
+
+        var afterFirst = Snapshot(restored.Path);
+        Assert.True(Cleanup.Run("replay", restored.Path, replaced.Path).Exit == 0);
+        Assert.Equal(afterFirst, Snapshot(restored.Path));
+    }
+
+    [CleanupFact]
+    public void Replaying_keeps_the_join_link_as_it_was_left_after_the_copy()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        f.WithDb(restored.Path, db =>
+        {
+            var project = db.Projects.Single(p => p.Id == restored.Project);
+            project.AskToJoinEnabled = true;
+            project.JoinCode = "old-code-aaaa";
+            return 0;
+        });
+        var replaced = f.CopyOf(restored, "replaced");
+        f.WithDb(replaced.Path, db =>
+        {
+            // Turned off and renewed after the copy.
+            var project = db.Projects.Single(p => p.Id == restored.Project);
+            project.AskToJoinEnabled = false;
+            project.JoinCode = "new-code-bbbb";
+            return 0;
+        });
+
+        var run = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal("0|new-code-bbbb", Text(restored.Path, $"SELECT AskToJoinEnabled || '|' || JoinCode FROM Projects WHERE Id = '{restored.Project}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void Replaying_into_a_copy_from_before_the_summary_tables_existed_still_works()
+    {
+        using var f = new Databases();
+        var restored = f.Seeded("restored");
+        var replaced = f.CopyOf(restored, "replaced");
+        f.WithDb(replaced.Path, db =>
+        {
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == restored.RemovedOwner));
+            db.AuditEvents.Add(Audit("member_removed", restored.Consultant, restored.Project, $"user:{restored.RemovedOwner}", Now.AddDays(1)));
+            return 0;
+        });
+        Assert.True(Cleanup.Run("delete-person", replaced.Path, restored.A.ToString()).Exit == 0);
+        // The copy from an older build: the summary tables are not there.
+        Exec(restored.Path, "DROP TABLE SummaryReactions; DROP TABLE SummaryStatementSpeakers;");
+
+        var run = Cleanup.Run("replay", restored.Path, replaced.Path);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(restored.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.RemovedOwner}' COLLATE NOCASE"));
+        Assert.Equal("1||en", Text(restored.Path, $"SELECT (Email IS NULL) || '|' || DisplayName || '|' || UiLanguage FROM Users WHERE Id = '{restored.A}' COLLATE NOCASE"));
+        // The stand-ins were temporary: the database still has no such tables.
+        Assert.Equal(0, Count(restored.Path, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('SummaryReactions', 'SummaryStatementSpeakers')"));
+        // A person can be deleted from such a copy directly, too.
+        Assert.True(Cleanup.Run("delete-person", restored.Path, restored.B.ToString()).Exit == 0);
     }
 
     [CleanupFact]
@@ -483,6 +611,14 @@ public sealed class CleanupScriptTests
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToString(command.ExecuteScalar()) ?? "";
+    }
+
+    private static void Exec(string path, string sql)
+    {
+        using var connection = Connect(path);
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private static long Count(string path, string sql) => long.Parse(Text(path, sql));

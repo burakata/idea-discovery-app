@@ -12,11 +12,15 @@
 #       the app after the copy was made and is read from the replaced database: member
 #       removals (unless the person was added again later), invitation revocations, join
 #       rejections, join requests and people deleted by hand. Running it twice changes
-#       nothing. It lists the entries it cannot repeat (a project or records deleted by
+#       nothing. It also removes invitations and join requests that exist only in the
+#       restored database (deleted by hand since), revokes invitations accepted since by
+#       someone who is no longer a member, and copies each project's join-link state.
+#       It lists the entries it cannot repeat (a project or records deleted by
 #       hand) and then exits with 3.
 #
 # Exit codes: 0 = done, nothing left to do. 3 = replay finished, but the listed entries
-# must be done by hand. 1 = failed, nothing was changed. 2 = wrong call.
+# must be done by hand. 1 = failed, nothing was changed. 2 = wrong call. 4 = the changes
+# were committed, but the final VACUUM or checkpoint failed (see the message).
 #
 # All the SQL of one run is a single transaction. Any error stops it and nothing is
 # changed. After the commit VACUUM and the checkpoint rewrite the file and empty its
@@ -50,6 +54,50 @@ give_back_ownership() {
   for extra in "$db-wal" "$db-shm"; do
     chown --reference="$db" "$extra" 2>/dev/null || true
   done
+}
+
+# run_sql DB: runs the SQL on stdin with sqlite3. The SQL prints a marker line right
+# after COMMIT, so a failure afterwards (VACUUM, checkpoint) can be told from one before
+# it. Returns 0 = done, 1 = failed before the commit (nothing changed), 4 = committed,
+# but the VACUUM or checkpoint failed.
+run_sql() {
+  local out status=0 committed=1
+  out="$(mktemp)"
+  sqlite3 "$1" > "$out" || status=$?
+  grep -vx 'CLEANUP-COMMITTED' "$out" || true
+  grep -qx 'CLEANUP-COMMITTED' "$out" || committed=0
+  rm -f "$out"
+  [ "$status" -eq 0 ] && return 0
+  [ "$committed" -eq 1 ] && return 4
+  return 1
+}
+
+# Tell the truth about a failed run (status from run_sql) and stop.
+report_run() {
+  case "$1" in
+    0) return 0 ;;
+    4) echo "ERROR: The changes were COMMITTED, but the final VACUUM or checkpoint failed, so old" >&2
+       echo "values may still be readable in the file's free pages or log. Fix the cause (disk" >&2
+       echo "space? the file busy?), then run: sudo sqlite3 <db> 'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'" >&2
+       exit 4 ;;
+    *) fail "The run failed before it changed anything: the database is as it was." ;;
+  esac
+}
+
+# Databases from before a migration lack some tables. The person statements name them, so
+# for each one that is missing in DB, print a temp stand-in with the columns they use.
+# Only when missing: a temp table of the same name would hide a real one.
+standin_sql() {
+  local name columns
+  while IFS='|' read -r name columns; do
+    [ "$(sqlite3 -readonly "$1" "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '$name';" </dev/null)" = 0 ] || continue
+    echo "CREATE TEMP TABLE $name ($columns);"
+  done <<'TABLES'
+SummaryReactions|UserId TEXT
+SummaryStatementSpeakers|UserId TEXT
+MessageTranslations|MessageId TEXT
+LeadDrafts|State TEXT, ConversationId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
+TABLES
 }
 
 # The person-deletion statements, written once. They work on the temp table
@@ -125,6 +173,7 @@ cmd_delete_person() {
   {
     echo ".bail on"
     echo "PRAGMA foreign_keys = ON;"
+    standin_sql "$db"
     echo "BEGIN IMMEDIATE;"
     echo "CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);"
     echo "INSERT INTO target SELECT Id, $with FROM Users WHERE Id = '$person' COLLATE NOCASE AND IsConsultant = 0;"
@@ -136,11 +185,17 @@ cmd_delete_person() {
     echo "  SELECT lower(hex(randomblob(16))), 'person_deleted_by_hand', NULL, NULL, 'user:' || lower(Id) || ' messages:$messages', NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;"
     check_sql
     echo "COMMIT;"
+    echo ".print CLEANUP-COMMITTED"
     echo "VACUUM;"
     echo "PRAGMA wal_checkpoint(TRUNCATE);"
-  } | sqlite3 "$db" || status=$?
+  } | run_sql "$db" || status=$?
   give_back_ownership "$db"
-  [ "$status" -eq 0 ] || fail "The deletion failed and nothing was changed."
+  report_run "$status"
+}
+
+# How many of the two join-link columns the Projects table of a database has.
+join_columns() {
+  sqlite3 -readonly "$1" "SELECT COUNT(*) FROM pragma_table_info('Projects') WHERE name IN ('AskToJoinEnabled', 'JoinCode');"
 }
 
 cmd_replay() {
@@ -164,6 +219,7 @@ SELECT a.CreatedAt || '  ' || a.Action || '  ' || COALESCE(a.Details, '') FROM o
     echo ".bail on"
     echo "PRAGMA foreign_keys = ON;"
     echo "ATTACH DATABASE '$replaced' AS old;"
+    standin_sql "$restored"
     echo "BEGIN IMMEDIATE;"
     cat <<'SQL'
 -- A member removal is repeated only if the person was not added to that project again later.
@@ -178,12 +234,26 @@ UPDATE JoinRequests SET State = 'Rejected',
     DecidedAt = (SELECT o.DecidedAt FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id),
     DecidedById = (SELECT o.DecidedById FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id)
   WHERE State = 'Pending' AND Id IN (SELECT Id FROM old.JoinRequests WHERE State = 'Rejected');
--- Join requests deleted by hand (linked to no account).
+-- The app never deletes an invitation or a join request; only a deletion by hand does. So
+-- one that the replaced database no longer has was deleted by hand after the copy (for
+-- example the invitation of someone who accepted it later and was then deleted).
+CREATE TEMP TABLE gone_invitation (Id TEXT);
+INSERT INTO gone_invitation SELECT Id FROM Invitations WHERE lower(Id) NOT IN (SELECT lower(Id) FROM old.Invitations);
+DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM gone_invitation);
+UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
+  WHERE instr(Details, ' to:') > 0
+    AND EXISTS (SELECT 1 FROM gone_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%');
+DELETE FROM Invitations WHERE Id IN (SELECT Id FROM gone_invitation);
 CREATE TEMP TABLE gone_request (Id TEXT);
-INSERT INTO gone_request SELECT r.Id FROM old.AuditEvents a JOIN JoinRequests r ON lower(r.Id) = substr(a.Details, 9, 36)
-  WHERE a.Action = 'join_request_deleted_by_hand' AND a.Details LIKE 'request:%' AND r.UserId IS NULL;
+INSERT INTO gone_request SELECT Id FROM JoinRequests WHERE lower(Id) NOT IN (SELECT lower(Id) FROM old.JoinRequests);
 DELETE FROM AuditEvents WHERE EXISTS (SELECT 1 FROM gone_request g WHERE AuditEvents.Details LIKE 'request:' || lower(g.Id) || '%');
 DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM gone_request);
+-- A pending invitation that was accepted after the copy by someone who is no longer a member
+-- must not stay open (it holds their name and address, and would let them in again).
+UPDATE Invitations SET RevokedAt = COALESCE((SELECT o.RevokedAt FROM old.Invitations o WHERE o.Id = Invitations.Id), strftime('%Y-%m-%d %H:%M:%f', 'now'))
+  WHERE RevokedAt IS NULL AND AcceptedAt IS NULL AND Id IN
+    (SELECT o.Id FROM old.Invitations o WHERE o.AcceptedUserId IS NOT NULL AND NOT EXISTS
+      (SELECT 1 FROM old.ProjectMembers m WHERE m.ProjectId = o.ProjectId AND m.UserId = o.AcceptedUserId));
 -- People deleted by hand: the same statements as delete-person, driven by the log.
 CREATE TEMP TABLE target (Id TEXT, WithMessages INTEGER);
 INSERT INTO target SELECT u.Id, a.Details LIKE '% messages:deleted' FROM old.AuditEvents a
@@ -197,15 +267,26 @@ INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress,
   SELECT Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt FROM old.AuditEvents
   WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
 SQL
+    # The join link: a link turned off or renewed after the copy must stay so, or an old or
+    # leaked code works again. Only when both databases know the two columns.
+    if [ "$(join_columns "$restored")" = 2 ] && [ "$(join_columns "$replaced")" = 2 ]; then
+      cat <<'SQL'
+UPDATE Projects SET
+    AskToJoinEnabled = (SELECT o.AskToJoinEnabled FROM old.Projects o WHERE o.Id = Projects.Id),
+    JoinCode = (SELECT o.JoinCode FROM old.Projects o WHERE o.Id = Projects.Id)
+  WHERE Id IN (SELECT Id FROM old.Projects);
+SQL
+    fi
     check_sql
     echo "COMMIT;"
+    echo ".print CLEANUP-COMMITTED"
     echo "DETACH DATABASE old;"
     echo "VACUUM;"
     echo "PRAGMA wal_checkpoint(TRUNCATE);"
-  } | sqlite3 "$restored" || status=$?
+  } | run_sql "$restored" || status=$?
   give_back_ownership "$restored"
   give_back_ownership "$replaced"
-  [ "$status" -eq 0 ] || fail "The replay failed and nothing was changed."
+  report_run "$status"
 
   if [ -n "$pending" ]; then
     echo "Repeated everything it can. These entries of the replaced database were NOT repeated;"

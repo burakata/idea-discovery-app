@@ -276,26 +276,51 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
 - **What you removed after the copy is removed again, before the app starts.** The
   restored database would let a removed member, a revoked invitation or a rejected join
   request back in. So, with the API still stopped, the script runs
-  `sudo ./cleanup.sh replay` on the restored database and the one it replaced. That repeats
+  `sudo bash ./cleanup.sh replay` on the restored database and the one it replaced. That repeats
   member removals (unless the person was added again afterwards), invitation revocations,
-  join-request rejections, and people and join requests you deleted by hand. It asks for
-  your `sudo` password. It needs the `sqlite3` tool, installed once with
+  join-request rejections, and people and join requests you deleted by hand. It also
+  removes invitations and join requests that the replaced database no longer has (the app
+  never deletes them, only you do, so someone who joined after the copy and was then
+  deleted would otherwise be left as a pending invitation or request), closes a pending
+  invitation that was accepted after the copy by someone who is no longer a member, and
+  puts each project's join link back as it was left (on or off, and the current code), so an
+  old or leaked code does not work again. It works on a copy from before the summary was
+  added too. It asks for your `sudo` password. It needs the `sqlite3` tool, installed once with
   `sudo apt install -y sqlite3`; the script checks for it, and for `cleanup.sh` beside it,
   before it changes anything. Only when this worked does it start the app.
-- **When something is left for you, the app stays closed.** A project or records you
-  deleted by hand after the copy cannot be repeated by the script. If there are any, or if
-  the replay fails, the script starts nothing (it also stops the web server, so the site is
-  fully closed), prints the entries it could not repeat, and exits with an error. Do them
-  by hand as "Restore for real" step 4 and "Handling a privacy request" explain (the
-  replaced database is `backups/rolled-back-<time>.db`), then start the app with
-  `docker compose up -d`. If the replay itself failed, nothing was changed in the
-  restored database: repeat the removals by hand as "Restore for real" step 4 explains.
-  The script has already set the old build, so `docker compose up -d` cannot start the
-  bad one.
+- **When something is left for you, or it fails, the app stays closed.** A project or
+  records you deleted by hand after the copy cannot be repeated by the script. If there are
+  any, or if the replay fails, or the script stops for any other reason after the API was
+  stopped, the app is not started and the web server is stopped too, so the site is fully
+  closed; the script says so. The old build is already set, so `docker compose up -d`
+  cannot start the bad one. What to do:
+  - *Entries listed (exit 3):* do them by hand as "Restore for real" step 4 and "Handling a
+    privacy request" explain (the replaced database is `backups/rolled-back-<time>.db`),
+    then `docker compose up -d`.
+  - *The replay failed (nothing changed):* read the error, fix the cause (a missing
+    `sqlite3`, a wrong path, a full disk) and run the printed `sudo bash ./cleanup.sh replay ...`
+    command again; then `docker compose up -d`.
+  - *Committed, but the final VACUUM or checkpoint failed (exit 4):* the removals are done,
+    but old values may still be readable in the file. Fix the cause and run
+    `sudo sqlite3 <database> 'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'`.
+  - *Only if the replay cannot work at all:* start the app (`docker compose up -d`), list
+    what was removed after the copy, and repeat each in the app **at once**. **Until that is
+    done, a removed person who asks for a link could get in**, so do not tell anyone to sign in
+    again first. The list (entries dated after the time in the name of the copy that was
+    restored, `pre-update-<new-sha>-from-<previous-sha>-<time>.db`):
+```
+sudo sqlite3 -readonly /srv/idea-discovery/data/backups/rolled-back-<time>.db "SELECT CreatedAt, Action, Details FROM AuditEvents
+   WHERE Action IN ('member_removed','invitation_revoked','join_rejected','person_deleted_by_hand',
+     'join_request_deleted_by_hand','join_link_off','join_link_renewed')
+   ORDER BY CreatedAt;"
+```
+    `Details` names a person as `user:<id>` (find the email with `SELECT Id, Email FROM Users;`
+    the same way). Repeat each removal, revocation or rejection in the app, turn the join
+    link off or renew it again where listed, and delete people with "Delete one person's
+    account".
 
 When it is done, ask people to request a new link (you can copy one from the People
-screen). If you removed someone another way, the replaced database's audit log names
-it: see "Restore for real" step 4. The scripts never print secrets.
+screen). The scripts never print secrets.
 
 **Where things are**
 
@@ -519,7 +544,10 @@ same script `rollback.sh` runs; copy it as for an update) reads the log of actio
 tables of the database you just moved aside (`rolled-back-*`) and repeats, on the restored
 one: every member removal, every invitation revocation, every join-request rejection, and
 the deletions of a person's details and of join requests made by hand (running it twice
-changes nothing). It repeats a **member removal** only if the person was not added to that
+changes nothing). It also removes the invitations and join requests that the replaced
+database no longer has (only a deletion by hand removes them), closes a pending invitation
+accepted since by someone who is no longer a member, and restores each project's join link
+(on or off, and its code) as the replaced database has it. It repeats a **member removal** only if the person was not added to that
 project again afterwards (the replaced database has no membership that began after the
 removal). The other actions are matched by the id of the invitation, request or person, and
 a re-invite or a new request always gets a new id, so a later one is never undone. The
@@ -542,9 +570,14 @@ If the mistake is among them, repeat the other actions one by one instead (for a
 sudo ./cleanup.sh replay "$data/idea-discovery.db" "$data/backups/rolled-back-$stamp.db"
 ```
 A run that worked prints exactly one line from SQLite, `0|0|0` (the checkpoint's three
-numbers), then its own message. Every other statement prints nothing. Any other output
-from SQLite (an error) means the script stopped and **nothing was changed**: the copy you
-saved lets you start again from step 3.
+numbers), then its own message. Every other statement prints nothing. An error from SQLite
+means the script stopped before the commit and **nothing was changed**: read it, fix the
+cause and run it again (the copy you saved also lets you start again from step 3). If it says
+the changes were **committed** but the final VACUUM or checkpoint failed (exit code 4), the
+removals are done: fix the cause and run `sudo sqlite3 "$data/idea-discovery.db" 'VACUUM;
+PRAGMA wal_checkpoint(TRUNCATE);'`. Only if the script cannot work at all, use the audit-log
+query in section 8 ("Roll back") and repeat each entry in the app before anyone signs in
+again.
 
 **Exit code 3.** The script repeated everything it can, but it then lists, with their
 dates, the entries in the replaced database that it cannot repeat and that happened after
@@ -577,7 +610,7 @@ the replay after a restore (`cleanup.sh replay`) are run by the API's tests (and
 the real `sqlite3` command-line tool, on databases made by the app's own migrations and
 filled with invented people, messages and sessions: they remove what they should, leave
 other people's data alone, refuse a wrong or consultant id and change nothing then, and a
-second replay changes nothing. The scripts for a **project**, for **records** and for **join
+second replay changes nothing, and it works on a copy from before the summary tables existed. The scripts for a **project**, for **records** and for **join
 requests** below are checked only as before: their logic was run with Python's `sqlite3`
 module on such a database, and they were **not** run with the command-line tool, so their
 `.bail on` line (stop at the first error) has not been seen working. That is why each script
