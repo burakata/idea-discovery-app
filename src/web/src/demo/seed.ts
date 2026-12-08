@@ -1,11 +1,14 @@
 // Invented demo data for the home-cooked meals room. None of it was said by
 // real people. Project content lives in projects/homeMeals.ts, not here.
-import type { Message, QueueItem, Reaction } from '../state/types'
+import type { Message, QueueItem, Reaction, Statement } from '../state/types'
 import { opening, seededLine } from './script'
 
 export interface RoomSeed {
   messages: Message[]
   reactions: Record<string, Reaction[]>
+  // What the sample says about where some statements came from, who said them and how they were
+  // reworded; a statement not listed came from the discussion, in its first wording.
+  statements: Record<string, Partial<Pick<Statement, 'text' | 'source' | 'conversationNumber' | 'saidBy' | 'version' | 'earlier'>>>
   // Starting statements shown as already confirmed. Empty in the demo.
   confirmed: string[]
   queue: QueueItem[]
@@ -113,19 +116,20 @@ export const homeMealsSeed: RoomSeed = {
   ],
   reactions: {
     'neighbours-buy': [
-      { personId: 'elif', kind: 'right' },
-      { personId: 'tom', kind: 'right' },
+      { personId: 'elif', kind: 'right', version: 1 },
+      { personId: 'tom', kind: 'right', version: 1 },
     ],
-    'nearby-customers': [{ personId: 'elif', kind: 'right' }],
+    'nearby-customers': [{ personId: 'elif', kind: 'right', version: 1 }],
     'cook-chooses': [
-      { personId: 'elif', kind: 'right' },
-      { personId: 'tom', kind: 'right' },
+      { personId: 'elif', kind: 'right', version: 1 },
+      { personId: 'tom', kind: 'right', version: 1 },
     ],
     'order-ahead': [
-      { personId: 'elif', kind: 'right' },
+      { personId: 'elif', kind: 'right', version: 1 },
       {
         personId: 'tom',
         kind: 'notRight',
+        version: 1,
         correction: {
           lang: 'en',
           text: 'Not always a day ahead. Some cooks make extra and sell what is left.',
@@ -133,6 +137,23 @@ export const homeMealsSeed: RoomSeed = {
         },
       },
     ],
+  },
+  statements: {
+    // Said by Tom in the discussion.
+    'cook-chooses': { saidBy: ['tom'] },
+    // Burak reworded it after Elif marked it right: her answer shows the earlier words.
+    'nearby-customers': {
+      text: {
+        en: 'Customers are mostly people who live close to the cook.',
+        tr: 'Müşteriler çoğunlukla yemek yapan kişiye yakın oturan insanlar.',
+      },
+      version: 2,
+      earlier: {
+        1: { en: 'Customers are mostly people who live nearby.', tr: 'Müşteriler çoğunlukla yakında oturan insanlar.' },
+      },
+    },
+    // Burak added it after meeting the owners.
+    'start-small': { source: 'inPerson' },
   },
   // Nothing starts as confirmed. Hasan has not joined, and only Burak confirms.
   confirmed: [],
