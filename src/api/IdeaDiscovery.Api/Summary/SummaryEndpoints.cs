@@ -262,9 +262,19 @@ public static class SummaryEndpoints
 
             var reaction = await db.SummaryReactions
                 .SingleOrDefaultAsync(r => r.StatementId == statementId && r.UserId == reactor);
-            // Translations belong to the words they translate: when the correction changes or goes, they go.
-            if (reaction is not null && (kind is null || reaction.Correction != correction || reaction.CorrectionLanguage != (correction is null ? null : language)))
+            // The same words again (sent from another UI language) keep their label and translations.
+            var sameWords = reaction is not null && correction is not null && reaction.Correction == correction;
+            // Translations belong to the words they translate: when the correction changes or goes, they
+            // go, but the model calls they cost stay counted in the daily cap.
+            if (reaction is not null && !(kind is not null && sameWords))
+            {
+                var spent = await db.SummaryCorrectionTranslations.AsNoTracking().Where(t => t.ReactionId == reaction.Id).ToListAsync();
+                db.TranslationSpends.AddRange(spent.Select(t => new TranslationSpend
+                {
+                    Id = Guid.NewGuid(), Attempts = t.Attempts, At = t.UpdatedAt,
+                }));
                 await db.SummaryCorrectionTranslations.Where(t => t.ReactionId == reaction.Id).ExecuteDeleteAsync();
+            }
             if (kind is null)
             {
                 if (reaction is not null) db.SummaryReactions.Remove(reaction);
@@ -281,7 +291,7 @@ public static class SummaryEndpoints
                 }
                 reaction.Kind = kind.Value;
                 reaction.Correction = correction;
-                reaction.CorrectionLanguage = correction is null ? null : language;
+                if (!sameWords) reaction.CorrectionLanguage = correction is null ? null : language;
                 reaction.StatementVersion = statement.Version;
                 reaction.UpdatedAt = now;
             }

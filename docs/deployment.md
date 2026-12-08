@@ -799,6 +799,7 @@ UNION ALL SELECT 'SummaryStatementVersions', COUNT(*) FROM SummaryStatementVersi
 UNION ALL SELECT 'SummaryStatementSpeakers', COUNT(*) FROM SummaryStatementSpeakers
 UNION ALL SELECT 'SummaryReactions', COUNT(*) FROM SummaryReactions
 UNION ALL SELECT 'SummaryCorrectionTranslations', COUNT(*) FROM SummaryCorrectionTranslations
+UNION ALL SELECT 'TranslationSpends', COUNT(*) FROM TranslationSpends
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
 ```
@@ -860,7 +861,7 @@ diff <(counts "$before") <(counts "$trial")
    `diff` then lists the tables that changed. `Projects` must be one lower, and the other
    lines only what belonged to that project (`LeadDrafts`: all of the project's drafts, the
    Lead's private proposals; the five `Summary...` tables: the project's summary statements,
-   their versions, who said them, the owners' reactions and corrections and the translations of those corrections; `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
+   their versions, who said them, the owners' reactions and corrections and the translations of those corrections; `TranslationSpends` is unchanged (only counts and times, no personal data); `AuditEvents`: the project's entries, less the one new record). If anything else is printed or
    the differences surprise you, stop here.
 4. **Then the real one**, and the same comparison:
 ```

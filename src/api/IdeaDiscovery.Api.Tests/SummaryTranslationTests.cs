@@ -264,4 +264,131 @@ public class SummaryTranslationTests
         await WaitUntil(() => fake.Calls.Count == 3, "the third translation after the day");
         Assert.Equal(2, Rows(host).Count);
     }
+
+    [Fact]
+    public async Task Changing_one_correction_over_and_over_cannot_run_past_the_daily_cap()
+    {
+        using var f = new RoomsFactory();
+        using var host = f.WithWebHostBuilder(b => b.UseSetting("Ai:MaxDraftsPerDay", "2"));
+        var r = await TwoLanguageRoom(host, f);
+        var fake = host.TranslationFake();
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Birinci metin.");
+        await WaitUntil(() => Rows(host).Count == 1, "the first translation");
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Ikinci metin.");
+        await WaitUntil(() => fake.Calls.Count == 2 && Rows(host) is [{ State: TranslationState.Done }], "the second translation");
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Ucuncu metin.");
+        await Task.Delay(Quiet);
+
+        // The two deleted rows still count: two calls are the cap.
+        Assert.Equal(2, fake.Calls.Count);
+        Assert.Empty(Rows(host));
+    }
+
+    [Fact]
+    public async Task A_call_whose_answer_is_discarded_because_the_correction_changed_still_counts_toward_the_cap()
+    {
+        using var f = new RoomsFactory();
+        using var host = f.WithWebHostBuilder(b => b.UseSetting("Ai:MaxDraftsPerDay", "1"));
+        var r = await TwoLanguageRoom(host, f);
+        var fake = host.TranslationFake();
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        fake.Respond(async (_, _) => { started.SetResult(); await release.Task; return "Old translation."; });
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Eski metin.");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Yeni metin.");
+        release.SetResult();
+        await Task.Delay(Quiet * 2);
+
+        Assert.Single(fake.Calls);
+        Assert.Empty(Rows(host));
+    }
+
+    [Fact]
+    public async Task The_same_words_sent_again_from_another_language_keep_their_label_and_translation()
+    {
+        using var f = new RoomsFactory();
+        var r = await TwoLanguageRoom(f, f);
+        var fake = f.TranslationFake();
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Telefonla da geliyor.");
+        await WaitUntil(() => Rows(f).Count == 1, "the translation");
+        var before = Rows(f).Single();
+
+        f.SetLanguage(r.Owner2Id, "en");
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Telefonla da geliyor.");
+        await Task.Delay(Quiet);
+
+        var seen = await CorrectionSeenBy(r.Owner1, r.ProjectId, statement, r.Owner2Id);
+        Assert.Equal(("Telefonla da geliyor.", "tr", "[en] Telefonla da geliyor."), seen);
+        Assert.Equal(before.Id, Assert.Single(Rows(f)).Id);
+        Assert.Single(fake.Calls);
+    }
+
+    [Fact]
+    public async Task A_correction_on_a_removed_statement_is_not_translated()
+    {
+        using var f = new RoomsFactory();
+        var r = await TwoLanguageRoom(f, f);
+        var fake = f.TranslationFake();
+        var removed = (await r.Burak.AddStatement(r.ProjectId)).Id();
+        var live = (await r.Burak.AddStatement(r.ProjectId, en: "Deliveries are weekly.", tr: "Teslimatlar haftalik.")).Id();
+        Assert.Equal(System.Net.HttpStatusCode.NoContent,
+            (await r.Burak.Post(ConsultantSummaryUrl(r.ProjectId, removed, "remove"))).StatusCode);
+
+        // Written straight into the database, so the worker cannot have seen them before the removal.
+        f.WithDb(db =>
+        {
+            foreach (var (statementId, text) in new[] { (removed, "Silinen metin."), (live, "Canli metin.") })
+                db.SummaryReactions.Add(new SummaryReaction
+                {
+                    Id = Guid.NewGuid(), StatementId = statementId, UserId = r.Owner2Id, Kind = SummaryReactionKind.NotRight,
+                    Correction = text, CorrectionLanguage = "tr", StatementVersion = 1, CreatedAt = f.Now, UpdatedAt = f.Now,
+                });
+            return db.SaveChanges();
+        });
+        f.WakeTranslations();
+        await WaitUntil(() => Rows(f).Count == 1, "the live correction's translation");
+        await Task.Delay(Quiet);
+
+        Assert.Equal(["Canli metin."], fake.Calls.Select(c => c.Text));
+    }
+
+    [Fact]
+    public async Task The_newest_text_is_translated_first_whether_it_is_a_message_or_a_correction()
+    {
+        using var f = new RoomsFactory();
+        var r = await TwoLanguageRoom(f, f);
+        var fake = f.TranslationFake();
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        fake.Respond(async (_, _) => { started.SetResult(); await release.Task; return "Birinci."; });
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+
+        f.Tick();
+        await r.Burak.PostMessage(r.ProjectId, "First.");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10)); // the worker is busy; the rest queue up
+        f.Tick();
+        await r.Burak.PostMessage(r.ProjectId, "Middle.");
+        f.Tick();
+        await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", "Duzeltme metni.");
+        f.Tick();
+        await r.Burak.PostMessage(r.ProjectId, "Last.");
+        release.SetResult();
+        await WaitUntil(() => fake.Calls.Count == 4, "all four translations");
+
+        // A newer correction goes before an older message, and a newer message before an older correction.
+        Assert.Equal(["First.", "Last.", "Duzeltme metni.", "Middle."], fake.Calls.Select(c => c.Text));
+    }
 }

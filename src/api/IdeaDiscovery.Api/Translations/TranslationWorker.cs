@@ -10,8 +10,8 @@ namespace IdeaDiscovery.Api.Translations;
 // into every other language. The database holds the work: a (text, language) pair with no
 // row yet, or one whose last attempt failed and is due again. The model sees only that one
 // text. The text itself is never changed, except that a SameLanguage answer corrects its
-// language label. Nothing
-// here can fail a message or reach a draft. Logs say what happened, never what was in it.
+// language label. Nothing here can fail a message or reach a draft. Logs say what happened,
+// never what was in it.
 public sealed class TranslationWorker(
     IServiceScopeFactory scopes, ITranslationModel model, AiSettings ai, TranslationPrompt prompt,
     TranslationQueue queue, TimeProvider clock, ILogger<TranslationWorker> log) : BackgroundService
@@ -68,6 +68,8 @@ public sealed class TranslationWorker(
             (await db.MessageTranslations.AsNoTracking().Where(t => t.UpdatedAt >= since)
                 .SumAsync(t => (int?)t.Attempts, stop) ?? 0)
             + (await db.SummaryCorrectionTranslations.AsNoTracking().Where(t => t.UpdatedAt >= since)
+                .SumAsync(t => (int?)t.Attempts, stop) ?? 0)
+            + (await db.TranslationSpends.AsNoTracking().Where(t => t.At >= since)
                 .SumAsync(t => (int?)t.Attempts, stop) ?? 0);
         if (attemptsToday >= ai.MaxDraftsPerDay)
         {
@@ -158,6 +160,7 @@ public sealed class TranslationWorker(
             // A correction is written when its reaction was last changed.
             var freshCorrection = await db.SummaryReactions.AsNoTracking()
                 .Where(r => r.Correction != null && r.CorrectionLanguage != null && r.CorrectionLanguage != target
+                    && db.SummaryStatements.Any(s => s.Id == r.StatementId && s.RemovedAt == null)
                     && !db.SummaryCorrectionTranslations.Any(t => t.ReactionId == r.Id && t.Language == target))
                 .OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id)
                 .Select(r => new Item(r.Id, true, target, r.UpdatedAt, 0))
@@ -167,8 +170,9 @@ public sealed class TranslationWorker(
             var failedCorrections = await (
                 from t in db.SummaryCorrectionTranslations.AsNoTracking()
                 join r in db.SummaryReactions.AsNoTracking() on t.ReactionId equals r.Id
+                join st in db.SummaryStatements.AsNoTracking() on r.StatementId equals st.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
-                    && r.Correction != null && r.CorrectionLanguage != target
+                    && r.Correction != null && r.CorrectionLanguage != target && st.RemovedAt == null
                 select new { r.Id, At = r.UpdatedAt, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var dueCorrection = failedCorrections.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
                 .OrderByDescending(f => f.At).ThenBy(f => f.Id).FirstOrDefault();
@@ -195,10 +199,17 @@ public sealed class TranslationWorker(
         {
             db.ChangeTracker.Clear(); // a retry must not add the row twice
             await using var tx = await db.Database.BeginTransactionAsync();
-            // A correction may have been changed or taken back while the model worked: then
-            // this answer is for words nobody has now, and nothing is stored.
-            if (item.Correction && !await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId && r.Correction == translated))
+            // A correction may have been changed, relabelled or taken back while the model worked:
+            // then this answer is for words nobody has now and nothing is stored, but the call
+            // still counts toward the daily cap.
+            if (item.Correction && !await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId
+                    && r.Correction == translated && r.CorrectionLanguage != item.Target))
+            {
+                db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), Attempts = 1, At = now });
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
                 return false;
+            }
             if (item.Correction) await StoreCorrectionRowAsync(db, item, state, text, failure, now);
             else await StoreMessageRowAsync(db, item, state, text, failure, now);
             if (state == TranslationState.SameLanguage)

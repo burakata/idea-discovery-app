@@ -245,6 +245,15 @@ public class SummaryCorrectionTranslation
     public DateTime UpdatedAt { get; set; }
 }
 
+// Model calls whose translation rows are gone (the correction changed or was taken back, or the
+// answer came too late to keep). The daily cap still counts them. No personal data.
+public class TranslationSpend
+{
+    public Guid Id { get; set; }
+    public int Attempts { get; set; }
+    public DateTime At { get; set; }
+}
+
 // The shared summary. Early and Open statements are Burak's proposals; only Burak moves
 // one to Confirmed. Where the words came from is recorded with each statement.
 public enum SummaryGroup { Early, Open, Confirmed }

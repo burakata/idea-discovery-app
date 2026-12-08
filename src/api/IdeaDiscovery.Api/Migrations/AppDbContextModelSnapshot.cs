@@ -767,6 +767,25 @@ namespace IdeaDiscovery.Api.Migrations
                     b.ToTable("SummaryStatementVersions");
                 });
 
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.TranslationSpend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("TranslationSpends");
+                });
+
             modelBuilder.Entity("IdeaDiscovery.Api.Data.User", b =>
                 {
                     b.Property<Guid>("Id")
