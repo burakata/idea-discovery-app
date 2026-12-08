@@ -153,7 +153,7 @@ describe('the feed never shows a message twice', () => {
     feed.start()
     await settle()
     const mine = message('mine')
-    feed.add(mine)
+    feed.add(1, mine)
     expect(ids(feed.getState().messages)).toEqual(['mine'])
     server.messages[1] = [mine, message('theirs')]
     await tick()
@@ -165,7 +165,7 @@ describe('the feed never shows a message twice', () => {
     const { feed, server, tick } = setup()
     feed.start()
     await settle()
-    feed.add(message('mine'))
+    feed.add(1, message('mine'))
     // The server stored theirs first, then mine; the poll returns both.
     server.messages[1] = [message('theirs'), message('mine')]
     await tick()
@@ -177,9 +177,27 @@ describe('the feed never shows a message twice', () => {
     const { feed } = setup()
     feed.start()
     await settle()
-    feed.add(message('mine'))
-    feed.add(message('mine'))
+    feed.add(1, message('mine'))
+    feed.add(1, message('mine'))
     expect(ids(feed.getState().messages)).toEqual(['mine'])
+    feed.stop()
+  })
+})
+
+describe('a message posted while the person moves to another conversation', () => {
+  it('is not shown under the conversation now shown, only under the one it was sent to', async () => {
+    const { feed, server } = setup([active(1), active(2)])
+    server.messages[2] = []
+    feed.start()
+    await settle()
+    // The post for conversation 1 is in flight; the person switches to 2.
+    feed.show(2)
+    await settle()
+    feed.add(1, message('late'))
+    expect(ids(feed.getState().messages)).toEqual([])
+    // A message sent to the shown conversation is shown.
+    feed.add(2, message('here'))
+    expect(ids(feed.getState().messages)).toEqual(['here'])
     feed.stop()
   })
 })
