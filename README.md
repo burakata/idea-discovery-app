@@ -10,31 +10,35 @@ how a job runs and how money is made. It is not the owners' business app, and
 it does not judge whether the idea will work. Owners can use it in English or
 Turkish.
 
-**Status:** Phase 1 in progress. M0 is done, and M1 is nearly done. Against
-the real API, people sign in with email links, the consultant creates
-projects and invites people, people can ask to join, and the room has its
-idea page (with an optional project image), a shared discussion and the
-shared summary (owners answer Right or Not right; Burak adds, confirms, edits and removes). There is a privacy notice (English and
-Turkish, linked from every page a visitor sees), personal details in sign-in
-records are removed after 30 days, and the API keeps an hourly consistent copy
-of its database for the server's backups. The app is deployed, and M2a's
-release gate was passed on 7 December 2026, so real business owners may join.
-The API now has the Lead: in Review mode
-it writes drafts that only Burak sees, and nothing reaches the owners until he
-approves it. Burak's queue screen for them works against the API. From M2b
-each discussion has an AI mode that only Burak changes: Off (the AI stays
-silent), Review (the default, as above) or Automatic (the Lead's chat replies
-go out without approval, and it may choose not to reply). Anyone in the
-discussion can call it by writing `@Lead`. Burak switches the mode in the
-discussion, and owners see only a line when the assistant is off. Against the
-real API, a message not in the reader's language now shows a translation
-beneath it, made in the background and stored; the original is never changed. An
-owner's "Not right" correction on the shared summary is translated the same way. In the API,
-Burak can also ask the Lead to suggest changes to the shared summary (new statements, or new
-wordings of early and open ones, each resting on the messages it came from); every suggestion
-waits for him to approve it, edit it or reject it, and the owners never see one. The screens for
-this come in the next pull request. See the
+**Status:** Phase 1 in progress. M0, M1 and M2a are done: the app is
+deployed, and M2a's release gate was passed on 7 December 2026, so real
+business owners may join. M2b's code is merged; its check on the deployed app
+comes next. The shared summary's first part, without AI, is built ahead of M3,
+and the Lead's suggestions for it are being built now (the API is done;
+the screens come next). See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
+
+What works against the real API:
+- **Sign-in and projects:** people sign in with email links; the consultant
+  creates projects and invites people, and people can ask to join.
+- **The room:** the idea page (with an optional project image), the shared
+  discussion and the shared summary.
+- **The Lead:** in Review mode it writes drafts that only Burak sees, and
+  nothing reaches owners until he approves it in his queue. Each discussion
+  has an AI mode that only Burak changes: Off (the AI stays silent), Review
+  (the default) or Automatic (the Lead's chat replies go out without
+  approval, and it may choose not to reply). Anyone in the discussion can call
+  it by writing `@Lead`.
+- **The shared summary:** owners answer Right or Not right (with a
+  correction); Burak adds, confirms, edits and removes statements.
+- **Translations:** a message, or a summary correction, not in the reader's
+  language shows a translation beneath it, made in the background and stored;
+  the original is never changed.
+- **Privacy and backups:** a privacy notice in English and Turkish, linked
+  from every page a visitor sees; personal details in sign-in records are
+  removed after 30 days; an hourly consistent copy of the database for the
+  server's backups; and a tested script that re-applies removals after a
+  restore, before the app starts.
 
 ## How it works
 
@@ -80,8 +84,8 @@ flowchart LR
     e --> f["Posted, then<br/>translated"]
 ```
 
-Milestone 2b, in progress, adds an Automatic mode in which chat replies skip
-the queue. Changes to the shared summary always wait for the consultant. The demo build runs the same
+In Automatic mode the Lead's chat replies skip the queue; in Off it stays
+silent. Changes to the shared summary always wait for the consultant. The demo build runs the same
 React app with sample data and simulated AI, and never reaches the server.
 
 ## The prototype
@@ -122,7 +126,8 @@ what is simulated.
 
 **The API** needs the .NET 10 SDK. It has sign-in by email link, projects and
 their images (re-encoded on the server with SkiaSharp), invitations, asking
-to join, and conversations:
+to join, conversations, the Lead's drafts and AI modes, translations and the
+shared summary:
 
 ```
 dotnet test src/api
@@ -136,8 +141,8 @@ idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
 summary has statements in three groups, owners' Right and Not right (with a
 correction), and Burak's add, confirm, edit and remove, with their source and
-who said them; owners' corrections are translated in the next pull request. The API also has
-the Lead's summary suggestions, with no screen for them yet. In
+who said them; owners' corrections are translated beneath them. The API also has the
+Lead's summary suggestions, with no screen for them yet. In
 Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it
@@ -154,7 +159,7 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 |---|---|
 | `src/web/` | The client: React, Vite and TypeScript, built as the demo or against the API |
 | `src/api/` | The API: ASP.NET Core on .NET 10, with its tests |
-| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example` and the update and rollback scripts |
+| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example`, the update and rollback scripts, and `cleanup.sh` for removing a person |
 | `prompts/` | The AI assistant's prompts, read from these files |
 | `docs/prd/` | The Phase 1 PRD, the single source of scope, with its milestones (§11) and future feature register (§12) |
 | `docs/playbook/` | The AI Discovery Playbook v1.1, which the Lead's prompts are written from |
