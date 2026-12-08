@@ -559,6 +559,48 @@ namespace IdeaDiscovery.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryCorrectionTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ReactionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedAt");
+
+                    b.HasIndex("ReactionId", "Language")
+                        .IsUnique();
+
+                    b.ToTable("SummaryCorrectionTranslations");
+                });
+
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryReaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -955,6 +997,15 @@ namespace IdeaDiscovery.Api.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryCorrectionTranslation", b =>
+                {
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryReaction", null)
+                        .WithMany()
+                        .HasForeignKey("ReactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryReaction", b =>

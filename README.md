@@ -28,7 +28,8 @@ go out without approval, and it may choose not to reply). Anyone in the
 discussion can call it by writing `@Lead`. Burak switches the mode in the
 discussion, and owners see only a line when the assistant is off. Against the
 real API, a message not in the reader's language now shows a translation
-beneath it, made in the background and stored; the original is never changed. See the
+beneath it, made in the background and stored; the original is never changed. An
+owner's "Not right" correction on the shared summary is translated the same way. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 ## How it works
