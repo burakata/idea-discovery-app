@@ -86,11 +86,13 @@ internal static class SummaryChanges
         return new Outcome(null, changed);
     }
 
+    public sealed record ConversationRef(Guid Id, int Number);
+
     // The active conversation, else the project's latest by number, else none.
-    public static Task<Guid?> CurrentConversation(AppDbContext db, Guid projectId) =>
+    public static Task<ConversationRef?> CurrentConversation(AppDbContext db, Guid projectId) =>
         db.Conversations.AsNoTracking().Where(c => c.ProjectId == projectId)
             .OrderBy(c => c.State == ConversationState.Active ? 0 : 1).ThenByDescending(c => c.Number)
-            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync();
+            .Select(c => new ConversationRef(c.Id, c.Number)).FirstOrDefaultAsync();
 
     // Every one of them is an owner of this project now.
     public static async Task<bool> AllOwnersOf(AppDbContext db, Guid projectId, List<Guid> userIds) =>

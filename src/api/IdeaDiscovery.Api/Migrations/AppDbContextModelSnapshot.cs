@@ -651,6 +651,9 @@ namespace IdeaDiscovery.Api.Migrations
                     b.Property<Guid?>("StatementId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("StatementUpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("StatementVersion")
                         .HasColumnType("INTEGER");
 

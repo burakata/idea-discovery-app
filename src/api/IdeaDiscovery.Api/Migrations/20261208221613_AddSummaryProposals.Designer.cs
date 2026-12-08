@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace IdeaDiscovery.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261208155930_AddSummaryProposals")]
+    [Migration("20261208221613_AddSummaryProposals")]
     partial class AddSummaryProposals
     {
         /// <inheritdoc />
@@ -652,6 +652,9 @@ namespace IdeaDiscovery.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("StatementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StatementUpdatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("StatementVersion")

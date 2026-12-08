@@ -33,9 +33,7 @@ public static class SummaryProposalEndpoints
             if (project is null) return Results.NotFound();
             if (!creator.Enabled) return Conflict("lead_unavailable");
             // The active conversation, else the latest.
-            var conversation = await db.Conversations.AsNoTracking().Where(c => c.ProjectId == project.Id)
-                .OrderBy(c => c.State == ConversationState.Active ? 0 : 1).ThenByDescending(c => c.Number)
-                .Select(c => new { c.Id, c.Number }).FirstOrDefaultAsync();
+            var conversation = await SummaryChanges.CurrentConversation(db, project.Id);
             if (conversation is null) return Conflict("no_conversation");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
@@ -61,9 +59,11 @@ public static class SummaryProposalEndpoints
                     };
                     db.SummaryProposalRuns.Add(created);
                     // The last run's suggestions that are still waiting are replaced by this one's.
-                    await db.SummaryProposals
-                        .Where(p => p.ProjectId == project.Id && p.State == SummaryProposalState.Ready)
-                        .ExecuteUpdateAsync(s => s.SetProperty(p => p.State, SummaryProposalState.Closed));
+                    // A run refused for a cap writes nothing new, so it leaves them waiting.
+                    if (!capped)
+                        await db.SummaryProposals
+                            .Where(p => p.ProjectId == project.Id && p.State == SummaryProposalState.Ready)
+                            .ExecuteUpdateAsync(s => s.SetProperty(p => p.State, SummaryProposalState.Closed));
                     AuditLog.Add(db, clock, "summary_proposals_requested", actor, Ip(http), project.Id,
                         $"run:{created.Id} conversation:{conversation.Id}");
                     await db.SaveChangesAsync();
@@ -215,7 +215,7 @@ public static class SummaryProposalEndpoints
                 .Where(s => s.Id == proposal.StatementId && s.ProjectId == projectId).SingleOrDefaultAsync();
             // Edited, confirmed or removed since the run read it: the proposal no longer fits.
             if (statement is null || statement.RemovedAt != null || statement.Group == SummaryGroup.Confirmed
-                || statement.Version != proposal.StatementVersion)
+                || statement.Version != proposal.StatementVersion || statement.UpdatedAt != proposal.StatementUpdatedAt)
                 return new Approved(Conflict("statement_changed"), null);
             statementId = statement.Id;
 

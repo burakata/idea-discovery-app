@@ -90,6 +90,7 @@ namespace IdeaDiscovery.Api.Migrations
                     OriginalTextTr = table.Column<string>(type: "TEXT", nullable: false),
                     StatementId = table.Column<Guid>(type: "TEXT", nullable: true),
                     StatementVersion = table.Column<int>(type: "INTEGER", nullable: true),
+                    StatementUpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                     State = table.Column<string>(type: "TEXT", nullable: false),
                     DecidedById = table.Column<Guid>(type: "TEXT", nullable: true),
                     DecidedAt = table.Column<DateTime>(type: "TEXT", nullable: true),

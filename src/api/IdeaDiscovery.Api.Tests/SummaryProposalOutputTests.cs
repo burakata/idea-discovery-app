@@ -226,4 +226,39 @@ public class SummaryProposalOutputTests
         Assert.Equal("early", proposal.GetProperty("group").GetString());
         Assert.Equal(newest, Assert.Single(proposal.SourcesOf()).GetProperty("number").GetInt32());
     }
+
+    [Fact]
+    public async Task A_reword_of_a_statement_whose_group_changed_since_the_run_is_refused()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewProposalRoom(f);
+        await r.SetMode("off");
+        var said = await r.Says(r.Owner1, "Orders reach us by phone.");
+        var statement = (await r.Burak.AddStatement(r.ProjectId, "early", "Orders arrive by phone.", "Siparisler telefonla gelir.")).Id();
+        var finished = await r.AskAndWait(Answer(Reword("S1", "early", "Orders arrive by phone or email.", said)));
+        var proposal = Assert.Single(finished.Proposals).ProposalId();
+        f.Tick();
+        // Same wording, so the version stays; only the group moves.
+        Assert.Equal(HttpStatusCode.OK, (await r.Burak.Edit(r.ProjectId, statement, "Orders arrive by phone.", "Siparisler telefonla gelir.", group: "open")).StatusCode);
+
+        var refused = await r.Burak.Approve(r.ProjectId, proposal);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("statement_changed", await r.Burak.ErrorCode(refused));
+        Assert.Equal("open", (await r.Burak.StatementOf(r.ProjectId, statement)).Group());
+    }
+
+    [Fact]
+    public async Task The_context_names_who_said_a_statement()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewProposalRoom(f);
+        await r.SetMode("off");
+        var said = await r.Says(r.Owner1, "Orders reach us by phone.");
+        await r.Burak.AddStatement(r.ProjectId, "early", "Orders arrive by phone.", "Siparisler telefonla gelir.", saidBy: [r.Owner1Id, r.Owner2Id]);
+        var finished = await r.AskAndWait(Answer(Add("early", "Orders reach us by phone.", said)));
+        Assert.Single(finished.Proposals);
+
+        Assert.Contains("<statement ref=\"S1\" group=\"early\" said_by=\"Ayse Owner, Mehmet Owner\">", Assert.Single(f.Fake().Calls).Context);
+    }
 }

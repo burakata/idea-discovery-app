@@ -899,9 +899,12 @@ published, which stay as other people's messages that mention the person (the pr
 notice says so). An approved draft also keeps the model's unedited text, which Burak may
 have trimmed before approving, so in those conversations the script sets that copy to the
 published text. Drafts in conversations the person did not write in are not touched.
-The Lead's summary suggestions that rest on one of those messages go the same way: those not
-approved are deleted, an approved one keeps the wording Burak approved (its model original is set to
-it), and the links from suggestions and summary statements to the deleted messages are deleted.
+The Lead's summary suggestions are handled like the drafts: those not approved are deleted in
+every conversation the person wrote in and wherever they rest on one of those messages, an approved
+one keeps the wording Burak approved (its model original is set to it), and the links from
+suggestions and summary statements to the deleted messages are deleted. When the messages stay,
+the suggestions not approved in the projects the person is a member of are deleted anyway: they can
+restate the person's corrections, and they are short-lived and Burak's alone.
 (When the messages stay, the drafts stay too: they quote only messages that are still
 there.) The other messages keep their numbers. One rare effect: if the deleted message was the
 last in its conversation, the next new message reuses its number, and a browser that was
@@ -938,7 +941,7 @@ stay and lower by the drafts removed when they were deleted (the ones answering 
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
 what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
-their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (unchanged when the messages stay), and the other summary tables are unchanged. Look at the trial's account too:
+their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (with the messages kept, only the not-approved suggestions of the person's projects go), and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:

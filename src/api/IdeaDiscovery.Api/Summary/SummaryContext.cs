@@ -37,7 +37,10 @@ public static class SummaryContext
         var reactions = await db.SummaryReactions.AsNoTracking()
             .Where(r => ids.Contains(r.StatementId)).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(ct);
         var reactorIds = reactions.Select(r => r.UserId).Distinct().ToList();
-        var names = await db.Users.AsNoTracking().Where(u => reactorIds.Contains(u.Id))
+        var speakers = await db.SummaryStatementSpeakers.AsNoTracking()
+            .Where(x => ids.Contains(x.StatementId)).ToListAsync(ct);
+        var peopleIds = reactorIds.Concat(speakers.Select(x => x.UserId)).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
 
         var text = new StringBuilder();
@@ -48,8 +51,13 @@ public static class SummaryContext
         {
             var s = statements[i];
             var reference = $"S{i + 1}";
-            refs[reference] = new SummaryProposalOutput.StatementRef(s.Id, s.Group, s.Version);
-            text.AppendLine($"<statement ref=\"{reference}\" group=\"{EscapeAttribute(s.Group.ToString().ToLowerInvariant())}\">");
+            refs[reference] = new SummaryProposalOutput.StatementRef(s.Id, s.Group, s.Version, s.UpdatedAt);
+            // Who said it: the owners named on the statement, as Burak entered or approved them.
+            var saidBy = string.Join(", ", speakers.Where(x => x.StatementId == s.Id)
+                .Select(x => names.GetValueOrDefault(x.UserId))
+                .Select(n => string.IsNullOrWhiteSpace(n) ? FormerParticipant : n).Order(StringComparer.Ordinal));
+            var said = saidBy.Length == 0 ? "" : $" said_by=\"{EscapeAttribute(saidBy)}\"";
+            text.AppendLine($"<statement ref=\"{reference}\" group=\"{EscapeAttribute(s.Group.ToString().ToLowerInvariant())}\"{said}>");
             foreach (var language in Languages.All)
                 text.AppendLine($"Text ({language}): {EscapeText(s.Text(language))}");
             foreach (var r in reactions.Where(r => r.StatementId == s.Id))

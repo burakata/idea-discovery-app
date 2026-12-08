@@ -103,7 +103,7 @@ public sealed partial class LeadWorker
                 {
                     Id = Guid.NewGuid(), RunId = id, ProjectId = run.ProjectId, Position = i, Action = p.Action,
                     Group = p.Group, State = SummaryProposalState.Ready,
-                    StatementId = p.Statement?.Id, StatementVersion = p.Statement?.Version, CreatedAt = now,
+                    StatementId = p.Statement?.Id, StatementVersion = p.Statement?.Version, StatementUpdatedAt = p.Statement?.UpdatedAt, CreatedAt = now,
                 };
                 foreach (var (language, text) in p.Texts) proposal.SetModelText(language, text);
                 db.SummaryProposals.Add(proposal);

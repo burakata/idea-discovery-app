@@ -605,6 +605,91 @@ public sealed class CleanupScriptTests
         }
     }
 
+    // ---- the Lead's summary suggestions ----
+
+    private sealed record Suggestions(Guid Run, Guid Approved, Guid ReadyCitingA, Guid ReadyCitingB, Guid Statement);
+
+    // A run requested by A, an approved suggestion decided by A and a ready one, both citing A's
+    // message, a ready one citing only B's message (in the same conversation), and a statement
+    // that rests on A's message.
+    private static Suggestions SeedSuggestions(Databases f, World w)
+    {
+        Suggestions? seeded = null;
+        f.WithDb(w.Path, db =>
+        {
+            var conversation = db.Conversations.First(c => c.ProjectId == w.Project && c.Number == 1);
+            var statement = db.SummaryStatements.First(x => x.ProjectId == w.Project);
+            var run = new SummaryProposalRun
+            {
+                Id = Guid.NewGuid(), ProjectId = w.Project, ConversationId = conversation.Id, RequestedById = w.A,
+                State = SummaryProposalRunState.Done, PromptVersion = "v1", SeenSequence = 3, CreatedAt = Now, UpdatedAt = Now,
+            };
+            SummaryProposal Proposal(SummaryProposalState state, int position, string text, string original) => new()
+            {
+                Id = Guid.NewGuid(), RunId = run.Id, ProjectId = w.Project, Position = position, Action = SummaryProposalAction.Add,
+                Group = SummaryGroup.Early, TextEn = text, TextTr = text, OriginalTextEn = original, OriginalTextTr = original,
+                State = state, CreatedAt = Now,
+            };
+            var approved = Proposal(SummaryProposalState.Approved, 0, "approved wording", "model wording quoting A");
+            approved.DecidedById = w.A;
+            var readyA = Proposal(SummaryProposalState.Ready, 1, "ready citing A", "ready citing A");
+            var readyB = Proposal(SummaryProposalState.Ready, 2, "ready citing B", "ready citing B");
+            db.SummaryProposalRuns.Add(run);
+            db.SummaryProposals.AddRange(approved, readyA, readyB);
+            db.SaveChanges();
+            db.SummaryProposalSources.AddRange(
+                new SummaryProposalSource { ProposalId = approved.Id, MessageId = w.MessageA },
+                new SummaryProposalSource { ProposalId = readyA.Id, MessageId = w.MessageA },
+                new SummaryProposalSource { ProposalId = readyB.Id, MessageId = w.MessageB });
+            db.SummaryStatementSources.Add(new SummaryStatementSource { StatementId = statement.Id, MessageId = w.MessageA });
+            seeded = new Suggestions(run.Id, approved.Id, readyA.Id, readyB.Id, statement.Id);
+            return 0;
+        });
+        return seeded!;
+    }
+
+    [CleanupFact]
+    public void Deleting_a_person_with_their_messages_removes_the_suggestions_that_may_quote_them()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var s = SeedSuggestions(f, w);
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString(), "--with-messages");
+
+        Assert.True(run.Exit == 0, run.Text);
+        // Not approved, in a conversation the person wrote in: gone, with or without a cited message of theirs.
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposals WHERE lower(Id) IN ('{s.ReadyCitingA}', '{s.ReadyCitingB}')"));
+        // Approved: stays with the approved wording, and the model's original is set to it.
+        Assert.Equal("approved wording|approved wording|1", Text(w.Path,
+            $"SELECT OriginalTextEn || '|' || TextEn || '|' || (DecidedById IS NULL) FROM SummaryProposals WHERE Id = '{s.Approved}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposalSources WHERE MessageId = '{w.MessageA}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposalSources WHERE ProposalId IN (SELECT Id FROM SummaryProposals WHERE State <> 'Approved')"));
+        Assert.Equal(0, Count(w.Path, "SELECT COUNT(*) FROM SummaryStatementSources"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposalRuns WHERE Id = '{s.Run}' COLLATE NOCASE AND RequestedById IS NULL"));
+        Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
+    [CleanupFact]
+    public void Deleting_a_person_who_keeps_their_messages_removes_the_waiting_suggestions_of_their_projects()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var s = SeedSuggestions(f, w);
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString());
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposals WHERE lower(Id) IN ('{s.ReadyCitingA}', '{s.ReadyCitingB}')"));
+        Assert.Equal("approved wording|approved wording|1", Text(w.Path,
+            $"SELECT OriginalTextEn || '|' || TextEn || '|' || (DecidedById IS NULL) FROM SummaryProposals WHERE Id = '{s.Approved}' COLLATE NOCASE"));
+        // The messages stay, so the links to them stay.
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryStatementSources WHERE MessageId = '{w.MessageA}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposalSources WHERE ProposalId = '{s.Approved}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposalRuns WHERE Id = '{s.Run}' COLLATE NOCASE AND RequestedById IS NULL"));
+        Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
     // ---- reading a database and running the script ----
 
     private static SqliteConnection Connect(string path)

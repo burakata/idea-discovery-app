@@ -389,6 +389,8 @@ public class SummaryProposal
     // A reword: the statement, and the version of it the run read.
     public Guid? StatementId { get; set; }
     public int? StatementVersion { get; set; }
+    // The statement's UpdatedAt when the run read it: any later change (group, said by, source) refuses the approval.
+    public DateTime? StatementUpdatedAt { get; set; }
     public SummaryProposalState State { get; set; }
     public Guid? DecidedById { get; set; }
     public DateTime? DecidedAt { get; set; }

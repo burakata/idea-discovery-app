@@ -84,7 +84,7 @@ public static class SummaryEndpoints
             await Retrying(async () =>
             {
                 db.ChangeTracker.Clear(); // a retry must not add the rows twice
-                var conversationId = await SummaryChanges.CurrentConversation(db, project.Id);
+                var conversationId = (await SummaryChanges.CurrentConversation(db, project.Id))?.Id;
                 id = SummaryChanges.StageAdd(db, project.Id, conversationId, group, source, texts, speakers, actor, now);
                 AuditLog.Add(db, clock, "summary_statement_added", actor, Ip(http), project.Id, $"statement:{id} version:1");
                 await db.SaveChangesAsync();
@@ -135,7 +135,7 @@ public static class SummaryEndpoints
             return await Change(db, http, clock, project.Id, statementId, "summary_statement_edited",
                 async (s, actor, now) =>
                     await SummaryChanges.ApplyEditAsync(
-                        db, s, await SummaryChanges.CurrentConversation(db, s.ProjectId), actor, now, edit));
+                        db, s, (await SummaryChanges.CurrentConversation(db, s.ProjectId))?.Id, actor, now, edit));
         }).WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         consultant.MapPost("/projects/{projectId:guid}/summary/{statementId:guid}/remove", async (
