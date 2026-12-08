@@ -117,7 +117,7 @@ Read before planning: the Phase 1 PRD,
 The client runs as the demo (see PROTOTYPE.md) or against the API. Signing
 in and out, the project list, Burak's project and people screens and
 asking to join work against the API, and so do the room's idea page and
-shared summary, and the discussion (conversations, messages that update
+shared summary (owners' answers, Burak's add, confirm, edit and remove), and the discussion (conversations, messages that update
 by polling, Burak finishing and starting conversations, the participants), and so
 does Burak's queue of the Lead's drafts (approve, edit, reject, regenerate, and asking the
 Lead for one); only Burak's private notes are demo-only. The API in `src/api` answers under `/api` (and

@@ -1,5 +1,5 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { AiMode, Invitation, SignInSession } from './context'
+import type { AiMode, Invitation, SignInSession, SummarySource } from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -24,13 +24,26 @@ export interface Reaction {
   personId: string
   kind: 'right' | 'notRight'
   correction?: Written
+  // The version of the statement this answer was given to.
+  version: number
 }
 
+// A summary statement in the demo, with what the API keeps: where it came from, who said it,
+// its earlier wordings and who confirmed it.
 export interface Statement {
   id: string
   group: StatementGroup
   text: Text
   reactions: Reaction[]
+  source: SummarySource
+  conversationNumber: number | null
+  // Owners' ids.
+  saidBy: string[]
+  version: number
+  // The wording of each earlier version, by version number.
+  earlier: Record<number, Text>
+  confirmedBy?: string
+  confirmedAt?: string
 }
 
 // Who said it and the words it rests on, so Burak can check a proposal quickly.

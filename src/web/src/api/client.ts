@@ -34,6 +34,8 @@ const codeKeys: Record<string, ErrorKey> = {
   message_not_valid: 'messageNotValid',
   no_active_conversation: 'conversationFinished',
   conversation_active: 'conversationActive',
+  // The shared summary: the statement is no longer an early interpretation.
+  not_early: 'summaryChanged',
 }
 
 export function errorKey(status: number, code: string | null): ErrorKey {
@@ -63,6 +65,12 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   draft_not_ready: 'draftDealtWith',
   draft_not_open: 'draftDealtWith',
   draft_not_redraftable: 'draftDealtWith',
+  // The shared summary.
+  not_early: 'summaryNotEarly',
+  cannot_change_group: 'summaryCannotChangeGroup',
+  text_required: 'summaryTextRequired',
+  text_too_long: 'summaryTextTooLong',
+  unknown_speaker: 'summaryUnknownSpeaker',
 }
 
 export function consultantErrorKey(status: number, code: string | null): ConsultantErrorKey {
