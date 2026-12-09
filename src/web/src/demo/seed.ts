@@ -1,6 +1,6 @@
 // Invented demo data for the home-cooked meals room. None of it was said by
 // real people. Project content lives in projects/homeMeals.ts, not here.
-import type { Message, QueueItem, Reaction, Statement } from '../state/types'
+import type { Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
 import { opening, seededLine } from './script'
 
 export interface RoomSeed {
@@ -8,10 +8,15 @@ export interface RoomSeed {
   reactions: Record<string, Reaction[]>
   // What the sample says about where some statements came from, who said them and how they were
   // reworded; a statement not listed came from the discussion, in its first wording.
-  statements: Record<string, Partial<Pick<Statement, 'text' | 'source' | 'conversationNumber' | 'saidBy' | 'version' | 'earlier'>>>
+  statements: Record<
+    string,
+    Partial<Pick<Statement, 'text' | 'source' | 'conversationNumber' | 'saidBy' | 'version' | 'earlier' | 'sources'>>
+  >
   // Starting statements shown as already confirmed. Empty in the demo.
   confirmed: string[]
   queue: QueueItem[]
+  // What the demo's simulated "Suggest summary changes" finds next (see Room.suggestions).
+  suggestions: StatementProposal[]
   scriptIndex: number
 }
 
@@ -140,7 +145,8 @@ export const homeMealsSeed: RoomSeed = {
   },
   statements: {
     // Said by Tom in the discussion.
-    'cook-chooses': { saidBy: ['tom'] },
+    'cook-chooses': { saidBy: ['tom'], sources: ['seed-5'] },
+    'neighbours-buy': { sources: ['seed-2'] },
     // Burak reworded it after Elif marked it right: her answer shows the earlier words.
     'nearby-customers': {
       text: {
@@ -148,6 +154,7 @@ export const homeMealsSeed: RoomSeed = {
         tr: 'Müşteriler çoğunlukla yemek yapan kişiye yakın oturan insanlar.',
       },
       version: 2,
+      sources: ['seed-4'],
       earlier: {
         1: { en: 'Customers are mostly people who live nearby.', tr: 'Müşteriler çoğunlukla yakında oturan insanlar.' },
       },
@@ -175,13 +182,12 @@ export const homeMealsSeed: RoomSeed = {
       group: 'open',
       replaces: 'order-ahead',
       text: {
-        en: 'Are meals always ordered a day ahead? Elif thinks they should be, so nobody cooks food for nothing; Tom says some cooks make extra and sell what is left.',
-        tr: 'Yemekler her zaman bir gün önceden mi sipariş ediliyor? Elif öyle olması gerektiğini düşünüyor, böylece kimse boşuna yemek pişirmez; Tom ise bazı yemek yapanların fazladan pişirip kalanı sattığını söylüyor.',
+        en: 'Are meals always ordered a day ahead? Elif thinks they should be, so nobody cooks food for nothing.',
+        tr: 'Yemekler her zaman bir gün önceden mi sipariş ediliyor? Elif öyle olması gerektiğini düşünüyor, böylece kimse boşuna yemek pişirmez.',
       },
-      source: {
-        saidBy: 'elif',
-        quote: 'Bence yemekler bir gün önceden sipariş edilmeli, böylece kimse boşuna yemek pişirmez.',
-      },
+      // It claims only what Elif's message says; Tom's disagreement stays visible as his answer on the statement.
+      messageIds: ['seed-9'],
+      readVersion: 1,
     },
     // Records Tom's view of the handover. The step stays a question, because Elif has
     // not said how it works and Hasan has not joined.
@@ -199,6 +205,22 @@ export const homeMealsSeed: RoomSeed = {
       },
       unknown: true,
       source: { saidBy: 'tom', quote: 'agree a time to collect it' },
+    },
+  ],
+  // Found by the simulated run once the first suggestion has been dealt with or closed. It says no
+  // more than Tom's message: how a neighbour asks, not how the meal is collected or paid for.
+  suggestions: [
+    {
+      id: 'seed-q5',
+      kind: 'statement',
+      group: 'early',
+      replaces: 'how-ordered',
+      text: {
+        en: 'A neighbour sees what is on offer and asks the cook for a portion.',
+        tr: 'Komşu nelerin sunulduğunu görür ve yemek yapandan bir porsiyon ister.',
+      },
+      messageIds: ['seed-10'],
+      readVersion: 1,
     },
   ],
   scriptIndex: 3,

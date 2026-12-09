@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { Room } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
@@ -63,7 +63,8 @@ interface ShellProps {
 
 // Navy sidebar on desktop; compact header and bottom navigation on phones.
 export function AppShell({ room, queueCount = 0, children }: ShellProps) {
-  const { me, setLanguage, signOut, actionError } = useStore()
+  const store = useStore()
+  const { me, setLanguage, signOut, actionError } = store
   const { t, lang, englishOnly, pick } = useT()
   const { pathname } = useLocation()
   const isConsultant = me?.isConsultant === true
@@ -115,6 +116,28 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
   // The draft pill belongs to the room's three sections, not to Join or Burak's screens.
   const signedInAs = me ? fill(t.auth.signedInAs, { name: me.displayName }) : null
   const onSection = sections.some((section) => section.to === pathname)
+
+  // The draft pill says the summary has statements. The room's content is empty in the api build, so
+  // the summary is read through the store, as the Summary screen does, whenever the person is on a section.
+  const latest = useRef(store)
+  latest.current = store
+  // Kept with the room it was read for, so another room's answer is never shown.
+  const [read, setRead] = useState<{ roomId: string; has: boolean } | null>(null)
+  const roomId = room?.id
+  const hasStatements = read !== null && read.roomId === roomId && read.has
+  useEffect(() => {
+    if (!roomId || !onSection) return
+    let current = true
+    latest.current.loadSummary(roomId).then(
+      (statements) => {
+        if (current) setRead({ roomId, has: statements.length > 0 })
+      },
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [roomId, onSection, pathname, me?.id])
 
   return (
     <div className={styles.shell}>
@@ -175,7 +198,7 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
           </div>
           <div className={styles.topRight}>
             {signedInAs && <span className={styles.who}>{signedInAs}</span>}
-            {onSection && room && room.content.statements.length > 0 && (
+            {onSection && room && hasStatements && (
               <span className={styles.status}>
                 <Pill tone="amber">{t.status.draft}</Pill>
               </span>

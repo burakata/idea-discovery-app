@@ -8,7 +8,8 @@ import { NoticeBox } from './components/Card'
 import { PublicPage } from './components/PublicPage'
 import type { Room } from './state/context'
 import { DEMO_POLL_MS } from './state/conversationFeed'
-import { draftFeedEnabled, waitingCount } from './state/draftRules'
+import { noProposals } from './state/draftFeed'
+import { draftFeedEnabled, waitingTotal } from './state/draftRules'
 import { RoomSyncContext, sameConversations } from './state/roomSync'
 import { useStore } from './state/store'
 import { DraftsContext, useDraftFeed } from './state/useDraftFeed'
@@ -95,7 +96,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   }
 
   return (
-    <AppShell room={room} queueCount={queueCount ?? waitingCount(drafts?.drafts ?? [])}>
+    <AppShell room={room} queueCount={queueCount ?? waitingTotal(drafts?.drafts ?? [], drafts?.proposals ?? noProposals)}>
       <RoomSyncContext.Provider value={syncConversations}>
         <DraftsContext.Provider value={drafts}>
           <Outlet context={room} />

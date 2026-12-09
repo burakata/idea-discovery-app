@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import styles from './StatementCard.module.css'
 
@@ -23,10 +23,13 @@ interface Props {
   // Who confirmed it, and when. Always shown.
   confirmation?: string
   reactions?: ReactionView[]
+  // What it rests on, behind a heading that opens it; closed so the card stays calm.
+  sources?: { label: string; content: ReactNode }
   children?: ReactNode
 }
 
-export function StatementCard({ text, meta, status, confirmation, reactions = [], children }: Props) {
+export function StatementCard({ text, meta, status, confirmation, reactions = [], sources, children }: Props) {
+  const [showSources, setShowSources] = useState(false)
   return (
     <li className={styles.card}>
       <p className={styles.text}>{text}</p>
@@ -55,6 +58,22 @@ export function StatementCard({ text, meta, status, confirmation, reactions = []
             </li>
           ))}
         </ul>
+      )}
+      {sources && (
+        <div className={styles.sources}>
+          <button
+            type="button"
+            className={styles.sourcesToggle}
+            aria-expanded={showSources}
+            onClick={() => setShowSources(!showSources)}
+          >
+            {sources.label}
+            <span className={styles.chevron}>
+              <Icon name="chevron" size={16} />
+            </span>
+          </button>
+          {showSources && <div className={styles.sourcesBody}>{sources.content}</div>}
+        </div>
       )}
       {children && <div className={styles.actions}>{children}</div>}
     </li>

@@ -1,5 +1,5 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { AiMode, Invitation, SignInSession, SummarySource } from './context'
+import type { AiMode, Invitation, ProposalRun, SignInSession, SummarySource } from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -44,9 +44,11 @@ export interface Statement {
   earlier: Record<number, Text>
   confirmedBy?: string
   confirmedAt?: string
+  // Ids of the discussion messages it rests on. Only Burak's reads carry them.
+  sources: string[]
 }
 
-// Who said it and the words it rests on, so Burak can check a proposal quickly.
+// Who said it and the words it rests on, so Burak can check a job-flow proposal quickly.
 export interface Source {
   saidBy: string
   quote: string
@@ -68,7 +70,11 @@ export interface StatementProposal {
   // Set when this rewords an existing statement, or answers an open question,
   // instead of adding a new statement.
   replaces?: string
-  source: Source
+  // The messages it rests on, in the room's conversation, as the API's sources are.
+  messageIds: string[]
+  // The version of the replaced statement when the suggestion was written: a statement that has
+  // changed since refuses the approval, as the API does.
+  readVersion?: number
 }
 
 export interface JobFlowProposal {
@@ -112,6 +118,11 @@ export interface Room {
   statements: Statement[]
   jobFlow: JobFlowStep[]
   queue: QueueItem[]
+  // The suggestions the demo's simulated run finds next, in order. The Lead's real run reads the
+  // discussion; the demo has no reading, so what it finds is scripted here.
+  suggestions: StatementProposal[]
+  // The newest simulated run of summary suggestions; null before the first.
+  proposalRun: ProposalRun | null
   posted: PostedReply[]
   // Index of the next scripted line.
   scriptIndex: number

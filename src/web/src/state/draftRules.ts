@@ -1,5 +1,5 @@
 // Small rules of Burak's queue, as plain code so they can be tested.
-import type { Draft, Room } from './context'
+import type { Draft, ProposalList, Room } from './context'
 import { hasDiscussion } from './roomRules'
 
 // Drafts are Burak's alone. Owners never ask for them, never poll them and have no queue,
@@ -50,6 +50,17 @@ export function queueView(draft: Draft | undefined): QueueView {
 export function waitingCount(drafts: Draft[]): number {
   const view = queueView(newestDraft(drafts))
   return view === 'ready' || view === 'staleReady' || view === 'failed' ? 1 : 0
+}
+
+// How many things wait for Burak in the queue and on its badge: the draft above, and each
+// summary suggestion that is ready.
+export function waitingTotal(drafts: Draft[], proposals: ProposalList): number {
+  return waitingCount(drafts) + proposals.proposals.length
+}
+
+// Whether the Lead is writing summary suggestions now: the list is read again meanwhile.
+export function proposalsWriting(proposals: ProposalList): boolean {
+  return proposals.run?.state === 'queued' || proposals.run?.state === 'drafting'
 }
 
 // Whether the room asks for drafts at all: Burak only, and only once the room has a discussion.

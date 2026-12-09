@@ -2,16 +2,17 @@
 // Burak (the badge and the queue share it) and hands it down through DraftsContext; owners
 // get none: with `enabled` false no feed is made and no draft is ever requested.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { Draft } from './context'
+import type { Draft, ProposalList } from './context'
 import { createDraftFeed, type DraftFeed } from './draftFeed'
 
 export interface DraftsView {
   drafts: Draft[]
+  proposals: ProposalList
   loaded: boolean
   retrying: boolean
   refresh: () => void
-  // True while Burak edits a draft, so a poll does not reset his text.
-  setPaused: (paused: boolean) => void
+  // Held while Burak edits a draft, so a poll does not reset his text; call the result to let go.
+  pause: () => () => void
 }
 
 // Null for anyone but Burak.
@@ -24,7 +25,10 @@ export function useDrafts(): DraftsView | null {
 export function useDraftFeed(
   projectId: string,
   enabled: boolean,
-  source: { listDrafts: (projectId: string) => Promise<Draft[]> },
+  source: {
+    listDrafts: (projectId: string) => Promise<Draft[]>
+    listProposals: (projectId: string) => Promise<ProposalList>
+  },
   intervalMs?: number,
 ): DraftsView | null {
   const [feed, setFeed] = useState<DraftFeed | null>(null)
@@ -42,7 +46,10 @@ export function useDraftFeed(
     const made = createDraftFeed({
       projectId,
       intervalMs,
-      source: { listDrafts: (id) => latest.current.listDrafts(id) },
+      source: {
+        listDrafts: (id) => latest.current.listDrafts(id),
+        listProposals: (id) => latest.current.listProposals(id),
+      },
     })
     made.start()
     setFeed(made)
@@ -53,5 +60,5 @@ export function useDraftFeed(
   }, [projectId, enabled, intervalMs])
 
   if (!enabled || !feed || !state) return null
-  return { ...state, refresh: feed.refresh, setPaused: feed.setPaused }
+  return { ...state, refresh: feed.refresh, pause: feed.pause }
 }

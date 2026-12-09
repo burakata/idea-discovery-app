@@ -1,7 +1,7 @@
-// The demo's own queue pieces: the summary and job-flow proposals and the notes about the
-// scripted lines. They stand in for features that come later (the assistant proposing
-// summary and job-flow changes); the api build
-// leaves this file out (Queue.tsx only uses it behind __DEMO__).
+// The demo's own queue pieces: the job-flow proposals and the notes about the scripted lines.
+// They stand in for a feature that comes later (the assistant proposing job-flow changes); the
+// api build leaves this file out (Queue.tsx only uses it behind __DEMO__). The summary
+// suggestions are not here: they are the same card in both builds (SummarySuggestions.tsx).
 import { useState, type ReactNode } from 'react'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
@@ -13,7 +13,7 @@ import { scriptLine } from '../demo/script'
 import { otherLang } from '../languages'
 import type { Text } from '../projects/types'
 import { useDemoStore } from '../state/demoStore'
-import type { QueueItem, Source } from '../state/types'
+import type { JobFlowProposal, Source } from '../state/types'
 import { useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
@@ -33,7 +33,7 @@ export function DemoScriptNote({ roomId }: { roomId: string }) {
   return <p className={styles.done}>{demoConsultant.scriptDone}</p>
 }
 
-// The proposals that are not chat drafts. Chat drafts go through the store, as in the api build.
+// The job-flow proposals. Chat drafts and summary suggestions go through the store, as in the api build.
 export function DemoProposals({ roomId }: { roomId: string }) {
   const { state, dispatch } = useDemoStore()
   const { t, lang, pick, personName } = useT()
@@ -42,16 +42,13 @@ export function DemoProposals({ roomId }: { roomId: string }) {
   const [what, setWhat] = useState('')
 
   const room = state.rooms[roomId]
-  const proposals = room.queue.filter((item) => item.kind !== 'message')
+  const proposals = room.queue.filter((item): item is JobFlowProposal => item.kind === 'jobFlow')
   if (proposals.length === 0) return null
 
-  const startEdit = (item: QueueItem) => {
+  const startEdit = (item: JobFlowProposal) => {
     setEditing(item.id)
-    if (item.kind === 'statement') setText(pick(item.text).text)
-    else if (item.kind === 'jobFlow') {
-      setText(pick(item.who).text)
-      setWhat(pick(item.what).text)
-    }
+    setText(pick(item.who).text)
+    setWhat(pick(item.what).text)
   }
 
   const source = ({ saidBy, quote }: Source) => (
@@ -68,87 +65,59 @@ export function DemoProposals({ roomId }: { roomId: string }) {
     return <TranslationLine label={c.languages[otherLang(lang)]} text={other} />
   }
 
-  const renderItem = (item: QueueItem) => {
-    let label: string
-    let body: ReactNode
-
-    if (item.kind === 'statement') {
-      const replaced = room.statements.find((statement) => statement.id === item.replaces)
-      label = replaced
-        ? replaced.group === 'open' && item.group === 'early'
-          ? d.answeredQuestion
-          : d.rewordedStatement
-        : item.group === 'early'
-          ? d.proposedStatement
-          : d.proposedQuestion
-      body = (
-        <>
-          {replaced && (
-            <>
-              <p className={styles.meta}>{d.now}</p>
-              <p className={styles.current}>{pick(replaced.text).text}</p>
-              <p className={styles.meta}>{d.proposed}</p>
-            </>
-          )}
-          <div className={styles.draft}>
-            <p>{pick(item.text).text}</p>
-            {otherLanguage(item.text)}
-          </div>
-          {source(item.source)}
-        </>
-      )
-    } else if (item.kind === 'jobFlow') {
-      label = d.jobFlowChange
-      const current = room.jobFlow.find((step) => step.id === item.stepId)
-      body = (
-        <>
-          <div className={styles.change}>
-            {current && (
-              <div>
-                <p className={styles.meta}>{d.now}</p>
-                <ul>
-                  <JobFlowStep
-                    step={{ ...current, who: pick(current.who).text, what: pick(current.what).text }}
-                    unknownLabel={t.idea.unknownStep}
-                  />
-                </ul>
-              </div>
-            )}
+  const renderItem = (item: JobFlowProposal) => {
+    const label = d.jobFlowChange
+    const current = room.jobFlow.find((step) => step.id === item.stepId)
+    const body: ReactNode = (
+      <>
+        <div className={styles.change}>
+          {current && (
             <div>
-              <p className={styles.meta}>{d.proposed}</p>
+              <p className={styles.meta}>{d.now}</p>
               <ul>
                 <JobFlowStep
                   step={{
-                    id: item.id,
-                    icon: current?.icon ?? 'people',
-                    who: pick(item.who).text,
-                    what: pick(item.what).text,
-                    unknown: item.unknown ?? false,
-                    note: otherLanguage(item.what),
+                    ...current,
+                    who: pick(current.who).text,
+                    what: pick(current.what).text,
                   }}
                   unknownLabel={t.idea.unknownStep}
                 />
-                {item.stillUnknown && (
-                  <JobFlowStep
-                    step={{
-                      id: `${item.id}-unknown`,
-                      icon: current?.icon ?? 'people',
-                      who: pick(item.stillUnknown.who).text,
-                      what: pick(item.stillUnknown.what).text,
-                      unknown: true,
-                    }}
-                    unknownLabel={t.idea.unknownStep}
-                  />
-                )}
               </ul>
             </div>
+          )}
+          <div>
+            <p className={styles.meta}>{d.proposed}</p>
+            <ul>
+              <JobFlowStep
+                step={{
+                  id: item.id,
+                  icon: current?.icon ?? 'people',
+                  who: pick(item.who).text,
+                  what: pick(item.what).text,
+                  unknown: item.unknown ?? false,
+                  note: otherLanguage(item.what),
+                }}
+                unknownLabel={t.idea.unknownStep}
+              />
+              {item.stillUnknown && (
+                <JobFlowStep
+                  step={{
+                    id: `${item.id}-unknown`,
+                    icon: current?.icon ?? 'people',
+                    who: pick(item.stillUnknown.who).text,
+                    what: pick(item.stillUnknown.what).text,
+                    unknown: true,
+                  }}
+                  unknownLabel={t.idea.unknownStep}
+                />
+              )}
+            </ul>
           </div>
-          {item.source && source(item.source)}
-        </>
-      )
-    } else {
-      return null
-    }
+        </div>
+        {item.source && source(item.source)}
+      </>
+    )
 
     return (
       <li key={item.id}>
@@ -158,22 +127,10 @@ export function DemoProposals({ roomId }: { roomId: string }) {
           </div>
           {editing === item.id ? (
             <div className={styles.form}>
-              {item.kind === 'jobFlow' ? (
-                <>
-                  <label htmlFor={`who-${item.id}`}>{d.who}</label>
-                  <TextInput id={`who-${item.id}`} value={text} onChange={(event) => setText(event.target.value)} />
-                  <label htmlFor={`what-${item.id}`}>{d.what}</label>
-                  <TextArea id={`what-${item.id}`} value={what} onChange={(event) => setWhat(event.target.value)} />
-                </>
-              ) : (
-                <TextArea
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  aria-label={label}
-                  rows={3}
-                  autoFocus
-                />
-              )}
+              <label htmlFor={`who-${item.id}`}>{d.who}</label>
+              <TextInput id={`who-${item.id}`} value={text} onChange={(event) => setText(event.target.value)} />
+              <label htmlFor={`what-${item.id}`}>{d.what}</label>
+              <TextArea id={`what-${item.id}`} value={what} onChange={(event) => setWhat(event.target.value)} />
               <div className={styles.actions}>
                 <Button
                   variant="primary"

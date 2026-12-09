@@ -12,6 +12,7 @@ import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { MAX_SUMMARY_TEXT } from '../api/summary'
 import { ConfirmDialog } from './PeopleDialogs'
+import { SourceList } from './SourceList'
 import { SummaryForm } from './SummaryForm'
 import { SummaryView } from './SummaryView'
 import {
@@ -195,6 +196,17 @@ function SummaryScreen({ room }: { room: Room }) {
         status={statement.group === 'early' ? t.summary.awaiting : undefined}
         confirmation={confirmation}
         reactions={reactions}
+        // Burak only: an owner's read carries no sources.
+        sources={
+          isConsultant && statement.sources && statement.sources.length > 0
+            ? {
+                label:
+                  statement.sources.length === 1
+                    ? c.summary.fromDiscussionOne
+                    : fill(c.summary.fromDiscussionMany, { count: String(statement.sources.length) }),
+                content: <SourceList sources={statement.sources} /> }
+            : undefined
+        }
       >
         {ownerCanReact(statement, isConsultant) && !(open?.kind === 'correct' && open.id === statement.id) && (
           <>

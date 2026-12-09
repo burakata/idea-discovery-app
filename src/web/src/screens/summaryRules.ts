@@ -4,7 +4,15 @@
 import { ApiError, type ErrorKey } from '../api/client'
 import { LANGS, LANG_LABELS, type Lang } from '../languages'
 import type { Bilingual } from '../projects/types'
-import type { RoomMember, SummaryInput, SummaryPerson, SummarySource, SummaryStatement } from '../state/context'
+import type {
+  ProposalEdit,
+  RoomMember,
+  SummaryInput,
+  SummaryPerson,
+  SummarySource,
+  SummaryProposal,
+  SummaryStatement,
+} from '../state/context'
 import { fill } from '../strings'
 import type { Strings } from '../strings/en'
 
@@ -129,4 +137,15 @@ export function exportText(
     lines.push('')
   }
   return lines.join('\n')
+}
+
+// What Burak changed, left out where he changed nothing: the suggestion goes as the Lead wrote it.
+export function proposalEdit(proposal: SummaryProposal, text: Bilingual, group: 'early' | 'open'): ProposalEdit | undefined {
+  const textChanged = LANGS.some((lang) => text[lang].trim() !== proposal.text[lang])
+  const groupChanged = group !== proposal.group
+  if (!textChanged && !groupChanged) return undefined
+  return {
+    ...(textChanged ? { text: Object.fromEntries(LANGS.map((lang) => [lang, text[lang].trim()])) as Bilingual } : {}),
+    ...(groupChanged ? { group } : {}),
+  }
 }

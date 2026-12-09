@@ -9,7 +9,7 @@ import { Pill } from '../components/Pill'
 import { useDemoStore } from '../state/demoStore'
 import type { Draft, Room } from '../state/context'
 import { isOff } from '../state/aiMode'
-import { canReject, newestDraft, postedDrafts, queueView, waitingCount } from '../state/draftRules'
+import { canReject, newestDraft, postedDrafts, queueView, waitingTotal } from '../state/draftRules'
 import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useDrafts, type DraftsView } from '../state/useDraftFeed'
@@ -18,6 +18,7 @@ import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError, refusedWith409 } from './draftErrors'
 import { DemoModeNote, DemoProposals, DemoScriptNote } from './QueueDemo'
+import { SummarySuggestions } from './SummarySuggestions'
 import styles from './Queue.module.css'
 
 // Burak's queue: the AI assistant's newest draft, in both builds. Owners have no queue: the
@@ -25,7 +26,7 @@ import styles from './Queue.module.css'
 export default function Queue() {
   const room = useOutletContext<Room>()
   const drafts = useDrafts()
-  // The demo's own count also holds its summary and job-flow proposals.
+  // The demo's own count also holds its summary suggestions and job-flow proposals.
   const demoCount = __DEMO__ ? useDemoStore().state.rooms[room.id]?.queue.length ?? 0 : 0
 
   const list = drafts?.drafts ?? []
@@ -33,15 +34,18 @@ export default function Queue() {
   const posted = postedDrafts(list)
   // In Off nothing is asked for, approved or regenerated; the room's list says which mode.
   const off = isOff(room.conversations.find((conversation) => conversation.state === 'active'))
-  // The demo's summary and job-flow proposals fill the page on their own.
-  const nothingElse = !__DEMO__ || demoCount === 0
+  // The summary suggestions and the demo's job-flow proposals fill the page on their own.
+  const nothingElse = (!__DEMO__ || demoCount === 0) && (drafts?.proposals.proposals.length ?? 0) === 0
 
   return (
     <Page narrow>
       <PageTitle
         title={c.queue.title}
         sub={c.queue.sub}
-        count={{ value: __DEMO__ ? demoCount : waitingCount(list), label: c.nav.waiting }}
+        count={{
+          value: __DEMO__ ? demoCount : drafts ? waitingTotal(list, drafts.proposals) : 0,
+          label: c.nav.waiting,
+        }}
       />
 
       {drafts?.retrying && (
@@ -74,6 +78,7 @@ export default function Queue() {
         {drafts?.loaded &&
           posted.map((draft) => <DraftCard key={draft.id} room={room} draft={draft} drafts={drafts} aiOff={off} />)}
 
+        {drafts?.loaded && <SummarySuggestions room={room} drafts={drafts} />}
         {__DEMO__ && <DemoProposals roomId={room.id} />}
         {__DEMO__ && <DemoModeNote />}
         {__DEMO__ && <DemoScriptNote roomId={room.id} />}
@@ -129,11 +134,10 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
   }, [room.id, draft.id, draft.answersMessageId, draft.conversationNumber])
 
   // The list is not read while Burak edits, so a poll cannot reset his text.
-  const { setPaused } = drafts
+  const { pause } = drafts
   useEffect(() => {
-    setPaused(editing)
-    return () => setPaused(false)
-  }, [editing, setPaused])
+    if (editing) return pause()
+  }, [editing, pause])
 
   // Runs one action; the list is read again afterwards whatever happened, so a refusal
   // (the draft was dealt with elsewhere) shows the real state next to its line.

@@ -71,6 +71,11 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   text_required: 'summaryTextRequired',
   text_too_long: 'summaryTextTooLong',
   unknown_speaker: 'summaryUnknownSpeaker',
+  // The Lead's summary suggestions.
+  no_conversation: 'proposalNoConversation',
+  run_in_progress: 'proposalRunInProgress',
+  not_ready: 'proposalDealtWith',
+  statement_changed: 'proposalStatementChanged',
 }
 
 export function consultantErrorKey(status: number, code: string | null): ConsultantErrorKey {

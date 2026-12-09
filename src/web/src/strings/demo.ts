@@ -82,11 +82,9 @@ export const demoConsultant = {
   queue: {
     // The AI mode is chosen in the discussion, as in the real app; only the replies are scripted.
     modeNote:
-      'In the demo the assistant’s replies are scripted, whichever AI mode you choose. Summary and job-flow changes are samples.',
-    proposedStatement: 'Summary · Early interpretation',
-    rewordedStatement: 'Summary · Reworded interpretation',
-    answeredQuestion: 'Summary · Answers an open question',
-    proposedQuestion: 'Summary · Open question',
+      'In the demo the assistant’s replies are scripted, whichever AI mode you choose. Summary suggestions and job-flow changes are samples.',
+    // Said under the summary suggestions, so a sample is never taken for the assistant's reading.
+    proposalNote: 'These suggestions are scripted samples: nobody read the discussion.',
     jobFlowChange: 'Job-flow change',
     restsOn: 'Rests on',
     now: 'Now',
