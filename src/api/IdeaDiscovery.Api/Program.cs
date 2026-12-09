@@ -218,6 +218,8 @@ builder.Services.AddHostedService<RetentionWorker>();
 // (Development only) no drafts are made.
 builder.Services.AddSingleton(aiSettings);
 builder.Services.AddSingleton(LeadPrompt.LoadFromBuildOutput());
+// The same for the Lead's summary suggestions: their prompt, checked at startup too.
+builder.Services.AddSingleton(SummaryPrompt.LoadFromBuildOutput());
 builder.Services.AddSingleton<LeadDraftCreator>();
 switch (aiSettings.Provider)
 {
@@ -282,6 +284,7 @@ app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
 app.MapSummary();
+app.MapSummaryProposals();
 app.MapLead();
 app.MapPrivacy();
 

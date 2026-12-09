@@ -72,11 +72,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
             return new CreateResult(CreateKind.DraftOpen);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        // Drafts that were refused for a cap do not count towards it.
-        var counted = db.LeadDrafts.AsNoTracking().Where(d => d.FailureReason != CapReached || d.FailureReason == null);
-        var lastHour = await counted.CountAsync(d => d.ProjectId == projectId && d.CreatedAt >= now.AddHours(-1));
-        var lastDay = await counted.CountAsync(d => d.CreatedAt >= now.AddDays(-1));
-        var capped = lastHour >= ai.MaxDraftsPerProjectPerHour || lastDay >= ai.MaxDraftsPerDay;
+        var capped = await IsCappedAsync(db, projectId, now);
 
         var draft = new LeadDraft
         {
@@ -107,6 +103,21 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         }
         if (capped) log.LogWarning("The Lead's draft cap was reached for project {ProjectId}.", projectId);
         return new CreateResult(CreateKind.Created, draft);
+    }
+
+    // The model-call caps: chat drafts and summary runs count together, and those refused
+    // for a cap do not count.
+    public async Task<bool> IsCappedAsync(AppDbContext db, Guid projectId, DateTime now)
+    {
+        var drafts = db.LeadDrafts.AsNoTracking().Where(d => d.FailureReason != CapReached || d.FailureReason == null);
+        var runs = db.SummaryProposalRuns.AsNoTracking().Where(r => r.FailureReason != CapReached || r.FailureReason == null);
+        var hourAgo = now.AddHours(-1);
+        var dayAgo = now.AddDays(-1);
+        var lastHour = await drafts.CountAsync(d => d.ProjectId == projectId && d.CreatedAt >= hourAgo)
+            + await runs.CountAsync(r => r.ProjectId == projectId && r.CreatedAt >= hourAgo);
+        var lastDay = await drafts.CountAsync(d => d.CreatedAt >= dayAgo)
+            + await runs.CountAsync(r => r.CreatedAt >= dayAgo);
+        return lastHour >= ai.MaxDraftsPerProjectPerHour || lastDay >= ai.MaxDraftsPerDay;
     }
 
     // Finishing a conversation closes its open drafts, in the same transaction as the finish.

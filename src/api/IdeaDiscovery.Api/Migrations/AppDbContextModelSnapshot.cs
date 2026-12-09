@@ -601,6 +601,157 @@ namespace IdeaDiscovery.Api.Migrations
                     b.ToTable("SummaryCorrectionTranslations");
                 });
 
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DecidedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextTr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ResultStatementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("StatementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StatementUpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("StatementVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TextEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TextTr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedById");
+
+                    b.HasIndex("ResultStatementId");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("StatementId");
+
+                    b.HasIndex("ProjectId", "State");
+
+                    b.ToTable("SummaryProposals");
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposalRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("RequestedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeenSequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId");
+
+                    b.HasIndex("RequestedById");
+
+                    b.HasIndex("State");
+
+                    b.HasIndex("ProjectId", "CreatedAt");
+
+                    b.HasIndex(new[] { "ProjectId" }, "IX_SummaryProposalRuns_ProjectId_Open")
+                        .IsUnique()
+                        .HasFilter("\"State\" IN ('Queued', 'Drafting')");
+
+                    b.ToTable("SummaryProposalRuns");
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposalSource", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProposalId", "MessageId");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("SummaryProposalSources");
+                });
+
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryReaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -709,6 +860,21 @@ namespace IdeaDiscovery.Api.Migrations
                     b.HasIndex("RemovedById");
 
                     b.ToTable("SummaryStatements");
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryStatementSource", b =>
+                {
+                    b.Property<Guid>("StatementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("StatementId", "MessageId");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("SummaryStatementSources");
                 });
 
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryStatementSpeaker", b =>
@@ -1027,6 +1193,71 @@ namespace IdeaDiscovery.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposal", b =>
+                {
+                    b.HasOne("IdeaDiscovery.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("IdeaDiscovery.Api.Data.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryStatement", null)
+                        .WithMany()
+                        .HasForeignKey("ResultStatementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryProposalRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryStatement", null)
+                        .WithMany()
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposalRun", b =>
+                {
+                    b.HasOne("IdeaDiscovery.Api.Data.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryProposalSource", b =>
+                {
+                    b.HasOne("IdeaDiscovery.Api.Data.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryProposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryReaction", b =>
                 {
                     b.HasOne("IdeaDiscovery.Api.Data.SummaryStatement", null)
@@ -1070,6 +1301,21 @@ namespace IdeaDiscovery.Api.Migrations
                         .WithMany()
                         .HasForeignKey("RemovedById")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryStatementSource", b =>
+                {
+                    b.HasOne("IdeaDiscovery.Api.Data.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IdeaDiscovery.Api.Data.SummaryStatement", null)
+                        .WithMany()
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("IdeaDiscovery.Api.Data.SummaryStatementSpeaker", b =>

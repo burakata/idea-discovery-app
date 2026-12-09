@@ -10,7 +10,8 @@ namespace IdeaDiscovery.Api.Lead;
 // block, so a message can never pass for another speaker or for an instruction), then
 // which language to write in. Nothing else: no email addresses, no other conversation,
 // no other project, no drafts and no private notes. Every query is scoped by the
-// project and the conversation.
+// project and the conversation. The summary suggestions' context (SummaryContext) is
+// built from the same project block and message blocks.
 public static class LeadContext
 {
     public const string AssistantName = "AI assistant";
@@ -27,12 +28,42 @@ public static class LeadContext
 
     public sealed record Built(string Text, int LastSequence);
 
+    internal sealed record MessageRow(
+        Guid Id, int Sequence, MessageAuthorKind AuthorKind, string? Name, MemberRole? Role, string Language, string Text);
+
+    // A conversation's messages and how many of the oldest the budget leaves out.
+    internal sealed record Window(int Number, List<MessageRow> Rows, int LeftOut)
+    {
+        public IEnumerable<MessageRow> Sent => Rows.Skip(LeftOut);
+        public int LastSequence => Rows.Count == 0 ? 0 : Rows[^1].Sequence;
+    }
+
     public static async Task<Built?> BuildAsync(
         AppDbContext db, Guid projectId, Guid conversationId, string language, CancellationToken ct,
         Guid? calledByMessageId = null)
     {
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
+        var window = await LoadWindowAsync(db, projectId, conversationId, ct);
+        if (window is null) return null;
+
+        var text = new StringBuilder();
+        AppendProject(text, project);
+        AppendMessages(text, window);
+        // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
+        // escaped like every other name.
+        var caller = window.Rows.FirstOrDefault(r => r.Id == calledByMessageId && r.AuthorKind == MessageAuthorKind.Person);
+        if (caller is not null)
+            text.AppendLine($"<called_by writer=\"{EscapeAttribute(string.IsNullOrWhiteSpace(caller.Name) ? FormerParticipant : caller.Name)}\" message=\"{caller.Sequence}\"/>");
+        text.AppendLine($"Write your reply in the language with the code \"{language}\".");
+        return new Built(text.ToString(), window.LastSequence);
+    }
+
+    // The conversation's messages in order, and how many of the oldest the budget leaves
+    // out; null when the conversation is not this project's.
+    internal static async Task<Window?> LoadWindowAsync(
+        AppDbContext db, Guid projectId, Guid conversationId, CancellationToken ct)
+    {
         var number = await db.Conversations.AsNoTracking()
             .Where(c => c.Id == conversationId && c.ProjectId == projectId)
             .Select(c => (int?)c.Number).SingleOrDefaultAsync(ct);
@@ -47,11 +78,9 @@ public static class LeadContext
             from member in members.DefaultIfEmpty()
             where c.ProjectId == projectId && m.ConversationId == conversationId
             orderby m.Sequence
-            select new
-            {
-                m.Id, m.Sequence, m.AuthorKind, Name = author == null ? null : author.DisplayName,
-                Role = member == null ? (MemberRole?)null : member.Role, m.Language, m.Text,
-            }).ToListAsync(ct);
+            select new MessageRow(
+                m.Id, m.Sequence, m.AuthorKind, author == null ? null : author.DisplayName,
+                member == null ? (MemberRole?)null : member.Role, m.Language, m.Text)).ToListAsync(ct);
 
         // The budget counts the text as it is sent, after escaping.
         var escaped = rows.Select(r => EscapeText(r.Text)).ToList();
@@ -66,9 +95,11 @@ public static class LeadContext
             used += length;
             first--;
         }
-        var leftOut = first;
+        return new Window(number.Value, rows, first);
+    }
 
-        var text = new StringBuilder();
+    internal static void AppendProject(StringBuilder text, Project project)
+    {
         text.AppendLine("<project>");
         foreach (var code in Languages.All)
         {
@@ -76,26 +107,24 @@ public static class LeadContext
             text.AppendLine($"Introduction ({code}): {EscapeText(project.Intro(code))}");
         }
         text.AppendLine("</project>");
-        text.AppendLine($"<discussion number=\"{number}\"/>");
-        if (leftOut > 0) text.AppendLine($"<earlier_messages_left_out count=\"{leftOut}\"/>");
-        for (var i = first; i < rows.Count; i++)
+    }
+
+    // Which discussion this is, a note when the oldest messages were left out, and the
+    // messages that fit, each in its own block.
+    internal static void AppendMessages(StringBuilder text, Window window)
+    {
+        text.AppendLine($"<discussion number=\"{window.Number}\"/>");
+        if (window.LeftOut > 0) text.AppendLine($"<earlier_messages_left_out count=\"{window.LeftOut}\"/>");
+        foreach (var r in window.Sent)
         {
-            var r = rows[i];
             var (name, role) = r.AuthorKind == MessageAuthorKind.Assistant
                 ? (AssistantName, "assistant")
                 : (string.IsNullOrWhiteSpace(r.Name) ? FormerParticipant : r.Name,
                    r.Role is { } known ? known.ToString().ToLowerInvariant() : "former participant");
             text.AppendLine($"<message number=\"{r.Sequence}\" writer=\"{EscapeAttribute(name)}\" role=\"{EscapeAttribute(role)}\" language=\"{EscapeAttribute(r.Language)}\">");
-            text.AppendLine(escaped[i]);
+            text.AppendLine(EscapeText(r.Text));
             text.AppendLine("</message>");
         }
-        // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
-        // escaped like every other name.
-        var caller = rows.FirstOrDefault(r => r.Id == calledByMessageId && r.AuthorKind == MessageAuthorKind.Person);
-        if (caller is not null)
-            text.AppendLine($"<called_by writer=\"{EscapeAttribute(string.IsNullOrWhiteSpace(caller.Name) ? FormerParticipant : caller.Name)}\" message=\"{caller.Sequence}\"/>");
-        text.AppendLine($"Write your reply in the language with the code \"{language}\".");
-        return new Built(text.ToString(), rows.Count == 0 ? 0 : rows[^1].Sequence);
     }
 
     // So that no text can close its block or open another. Quotation marks in text stay
@@ -103,5 +132,5 @@ public static class LeadContext
     internal static string EscapeText(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    private static string EscapeAttribute(string value) => EscapeText(value).Replace("\"", "&quot;");
+    internal static string EscapeAttribute(string value) => EscapeText(value).Replace("\"", "&quot;");
 }

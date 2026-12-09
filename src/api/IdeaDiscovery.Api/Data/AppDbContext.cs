@@ -23,6 +23,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SummaryReaction> SummaryReactions => Set<SummaryReaction>();
     public DbSet<SummaryCorrectionTranslation> SummaryCorrectionTranslations => Set<SummaryCorrectionTranslation>();
     public DbSet<TranslationSpend> TranslationSpends => Set<TranslationSpend>();
+    public DbSet<SummaryProposalRun> SummaryProposalRuns => Set<SummaryProposalRun>();
+    public DbSet<SummaryProposal> SummaryProposals => Set<SummaryProposal>();
+    public DbSet<SummaryProposalSource> SummaryProposalSources => Set<SummaryProposalSource>();
+    public DbSet<SummaryStatementSource> SummaryStatementSources => Set<SummaryStatementSource>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     // SQLite hands times back with Kind Unspecified. All stored times are UTC,
@@ -218,6 +222,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UserId);
             e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryProposalRun>(e =>
+        {
+            e.Property(x => x.State).HasConversion<string>();
+            e.Property(x => x.PromptVersion).HasMaxLength(32);
+            e.Property(x => x.FailureReason).HasMaxLength(64);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
+            e.HasIndex(x => x.State);
+            // At most one open run per project, enforced here and not left to application code.
+            e.HasIndex(x => x.ProjectId, "IX_SummaryProposalRuns_ProjectId_Open")
+                .IsUnique()
+                .HasFilter("\"State\" IN ('Queued', 'Drafting')");
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryProposal>(e =>
+        {
+            e.Property(x => x.Action).HasConversion<string>();
+            e.Property(x => x.Group).HasConversion<string>();
+            e.Property(x => x.State).HasConversion<string>();
+            e.HasIndex(x => new { x.ProjectId, x.State });
+            e.HasIndex(x => x.RunId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SummaryProposalRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.ResultStatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.DecidedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryProposalSource>(e =>
+        {
+            e.HasKey(x => new { x.ProposalId, x.MessageId });
+            e.HasIndex(x => x.MessageId);
+            e.HasOne<SummaryProposal>().WithMany().HasForeignKey(x => x.ProposalId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SummaryStatementSource>(e =>
+        {
+            e.HasKey(x => new { x.StatementId, x.MessageId });
+            e.HasIndex(x => x.MessageId);
+            e.HasOne<SummaryStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AuditEvent>(e =>

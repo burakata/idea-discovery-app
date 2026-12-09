@@ -14,7 +14,8 @@ Turkish.
 deployed, and M2a's release gate was passed on 7 December 2026, so real
 business owners may join. M2b's code is merged; its check on the deployed app
 comes next. The shared summary's first part, without AI, is built ahead of M3,
-and the Lead's suggestions for it are being built now. See the
+and the Lead's suggestions for it are being built now (the API is done;
+the screens come next). See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 What works against the real API:
@@ -140,7 +141,8 @@ idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
 summary has statements in three groups, owners' Right and Not right (with a
 correction), and Burak's add, confirm, edit and remove, with their source and
-who said them; owners' corrections are translated beneath them. In
+who said them; owners' corrections are translated beneath them. The API also has the
+Lead's summary suggestions, with no screen for them yet. In
 Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it

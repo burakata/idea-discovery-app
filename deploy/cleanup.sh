@@ -95,11 +95,16 @@ standin_sql() {
     echo "CREATE TEMP TABLE $name ($columns);"
   # A migration that adds a table person_sql touches must add it to this list.
   done <<'TABLES'
-SummaryReactions|Id TEXT, UserId TEXT
+SummaryReactions|Id TEXT, UserId TEXT, StatementId TEXT
+SummaryStatements|Id TEXT, ProjectId TEXT
 SummaryCorrectionTranslations|ReactionId TEXT
 SummaryStatementSpeakers|UserId TEXT
 MessageTranslations|MessageId TEXT
 LeadDrafts|State TEXT, ConversationId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
+SummaryProposalRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
+SummaryProposals|Id TEXT, RunId TEXT, ProjectId TEXT, State TEXT, TextEn TEXT, TextTr TEXT, OriginalTextEn TEXT, OriginalTextTr TEXT, DecidedById TEXT
+SummaryProposalSources|ProposalId TEXT, MessageId TEXT
+SummaryStatementSources|MessageId TEXT
 TABLES
 }
 
@@ -123,11 +128,39 @@ UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND Conversat
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- The person's projects, found before the reactions go: where they are a member, and where they reacted
+-- (a removed member keeps their reactions, so those still lead to the project).
+CREATE TEMP TABLE target_project (Id TEXT, WithMessages INTEGER);
+INSERT INTO target_project SELECT pm.ProjectId, t.WithMessages FROM ProjectMembers pm JOIN target t ON t.Id = pm.UserId;
+INSERT INTO target_project SELECT st.ProjectId, t.WithMessages FROM SummaryReactions r
+  JOIN SummaryStatements st ON st.Id = r.StatementId JOIN target t ON t.Id = r.UserId;
 DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
+UPDATE SummaryProposalRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE SummaryProposals SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
+-- Summary suggestions (Burak-only, short-lived) may quote or restate the person. One not approved goes: when the
+-- messages are deleted, any in a conversation the person wrote in or resting on their messages; always, any in a
+-- project the person is or was a member of, or reacted in. An approved one keeps the wording Burak approved, and its original
+-- is set to that. Then the links to the deleted messages go.
+CREATE TEMP TABLE target_proposal (Id TEXT);
+INSERT INTO target_proposal SELECT ProposalId FROM SummaryProposalSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+INSERT INTO target_proposal SELECT p.Id FROM SummaryProposals p JOIN SummaryProposalRuns r ON r.Id = p.RunId
+  WHERE r.ConversationId IN
+    (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+INSERT INTO target_proposal SELECT Id FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target_project);
+UPDATE SummaryProposals SET OriginalTextEn = TextEn, OriginalTextTr = TextTr
+  WHERE State = 'Approved' AND Id IN (SELECT Id FROM target_proposal);
+DELETE FROM SummaryProposalSources WHERE ProposalId IN
+  (SELECT Id FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal));
+DELETE FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal);
+DELETE FROM SummaryProposalSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM SummaryStatementSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);

@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Summary;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
@@ -13,8 +14,11 @@ namespace IdeaDiscovery.Api.Lead;
 // lose a person's message. A draft reaches owners only through LeadPublisher: by
 // Burak's approval, or here when it was written in Automatic mode and nothing
 // changed meanwhile. Logs say what happened, never what was in it.
-public sealed class LeadWorker(
-    IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt,
+//
+// The same worker also writes summary suggestions (the SummaryProposalRun rows, see
+// LeadWorker.SummaryRuns.cs): one queue, oldest request first, one model call at a time.
+public sealed partial class LeadWorker(
+    IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt, SummaryPrompt summaryPrompt,
     LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
@@ -52,6 +56,9 @@ public sealed class LeadWorker(
             var count = await Retrying(() => db.LeadDrafts.Where(d => d.State == LeadDraftState.Drafting)
                 .ExecuteUpdateAsync(s => s.SetProperty(d => d.State, LeadDraftState.Queued).SetProperty(d => d.UpdatedAt, now)));
             if (count > 0) log.LogInformation("Put {Count} interrupted Lead drafts back in the queue.", count);
+            var runs = await Retrying(() => db.SummaryProposalRuns.Where(r => r.State == SummaryProposalRunState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, SummaryProposalRunState.Queued).SetProperty(r => r.UpdatedAt, now)));
+            if (runs > 0) log.LogInformation("Put {Count} interrupted summary runs back in the queue.", runs);
         }
         catch (Exception ex)
         {
@@ -65,9 +72,15 @@ public sealed class LeadWorker(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var id = await db.LeadDrafts.AsNoTracking().Where(d => d.State == LeadDraftState.Queued)
-            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Select(d => (Guid?)d.Id).FirstOrDefaultAsync(stop);
-        if (id is null) return false;
+        var oldestDraft = await db.LeadDrafts.AsNoTracking().Where(d => d.State == LeadDraftState.Queued)
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Select(d => new { d.Id, d.CreatedAt }).FirstOrDefaultAsync(stop);
+        var oldestRun = await db.SummaryProposalRuns.AsNoTracking().Where(r => r.State == SummaryProposalRunState.Queued)
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => new { r.Id, r.CreatedAt }).FirstOrDefaultAsync(stop);
+        if (oldestDraft is null && oldestRun is null) return false;
+        // Whichever was asked first goes first.
+        if (oldestRun is not null && (oldestDraft is null || oldestRun.CreatedAt < oldestDraft.CreatedAt))
+            return await ProcessRunAsync(db, oldestRun.Id, stop);
+        var id = oldestDraft!.Id;
 
         var now = clock.GetUtcNow().UtcDateTime;
         var version = prompt.Version;
@@ -81,7 +94,7 @@ public sealed class LeadWorker(
 
         try
         {
-            await DraftAsync(db, id.Value, stop);
+            await DraftAsync(db, id, stop);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -90,7 +103,7 @@ public sealed class LeadWorker(
         catch (Exception ex)
         {
             log.LogWarning("Lead draft {DraftId} failed unexpectedly ({Error}).", id, ex.GetType().Name);
-            try { await StoreAsync(db, id.Value, LeadDraftState.Failed, null, "error", 0); }
+            try { await StoreAsync(db, id, LeadDraftState.Failed, null, "error", 0); }
             catch (Exception inner)
             {
                 log.LogWarning("Lead draft {DraftId} could not be marked failed ({Error}).", id, inner.GetType().Name);
@@ -130,25 +143,7 @@ public sealed class LeadWorker(
             return;
         }
 
-        string? output = null;
-        string? failure = null;
-        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
-        {
-            limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
-            try
-            {
-                output = await model.DraftAsync(new LeadModelRequest(prompt.Text, built.Text, language), limit.Token);
-            }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-            catch (OperationCanceledException) { failure = "timeout"; }
-            catch (LeadModelException ex) { failure = ex.Reason; }
-            catch (Exception ex)
-            {
-                // The type only: provider messages can echo what was sent.
-                log.LogWarning("The Lead's model failed for draft {DraftId} ({Error}).", id, ex.GetType().Name);
-                failure = "error";
-            }
-        }
+        var (output, failure) = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), id, stop);
 
         if (failure is not null)
             await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
@@ -162,6 +157,27 @@ public sealed class LeadWorker(
         }
         else
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+    }
+
+    // One model call within the timeout, for a draft or a summary run: the answer, or a short
+    // failure code (never provider text). Stopping the app is not a failure: it throws.
+    private async Task<(string? Output, string? Failure)> CallModelAsync(LeadModelRequest request, Guid id, CancellationToken stop)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
+        try
+        {
+            return (await model.DraftAsync(request, limit.Token), null);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { return (null, "timeout"); }
+        catch (LeadModelException ex) { return (null, ex.Reason); }
+        catch (Exception ex)
+        {
+            // The type only: provider messages can echo what was sent.
+            log.LogWarning("The Lead's model failed for request {Id} ({Error}).", id, ex.GetType().Name);
+            return (null, "error");
+        }
     }
 
     // A chat reply written in Automatic mode, for a message (not Burak's Ask or a redraft), is

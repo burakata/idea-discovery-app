@@ -233,31 +233,7 @@ public static partial class ConversationEndpoints
         AppDbContext db, Guid projectId, Guid? conversationId, int after, Guid? messageId, string readerLanguage,
         int? upToSequence = null, DateTime? changedSince = null)
     {
-        var rows = await (
-            from m in db.Messages.AsNoTracking()
-            join c in db.Conversations on m.ConversationId equals c.Id
-            join u in db.Users on m.AuthorId equals (Guid?)u.Id into authors
-            from author in authors.DefaultIfEmpty()
-            join pm in db.ProjectMembers.Where(x => x.ProjectId == projectId) on m.AuthorId equals (Guid?)pm.UserId into members
-            from member in members.DefaultIfEmpty()
-            join t in db.MessageTranslations.Where(x => x.Language == readerLanguage && x.State == TranslationState.Done)
-                on m.Id equals t.MessageId into translations
-            from translation in translations.DefaultIfEmpty()
-            where c.ProjectId == projectId
-                && (conversationId == null || m.ConversationId == conversationId)
-                && (messageId == null || m.Id == messageId)
-                && m.Sequence > after
-                && (upToSequence == null || m.Sequence <= upToSequence)
-                && (changedSince == null || db.MessageTranslations.Any(x => x.MessageId == m.Id && x.UpdatedAt >= changedSince))
-            orderby m.Sequence
-            select new
-            {
-                m.Id, m.AuthorKind, m.AuthorId, DisplayName = author == null ? null : author.DisplayName,
-                Role = member == null ? (MemberRole?)null : member.Role,
-                m.Text, m.Language, m.CreatedAt, m.Sequence,
-                Translation = translation == null ? null : translation.Text,
-            }).ToListAsync();
-
+        var rows = await QueryMessages(db, projectId, conversationId, after, messageId, null, readerLanguage, upToSequence, changedSince);
         // The assistant has no author: no id, name or role, and it never "left".
         return rows.Select(r => new Row(r.Sequence, new
         {
@@ -273,6 +249,43 @@ public static partial class ConversationEndpoints
             translation = r.Language == readerLanguage ? null : r.Translation,
             createdAt = r.CreatedAt,
         })).ToList();
+    }
+
+    // One message as stored, with its author's name and role in this project now and the stored
+    // translation into the reader's language (whatever the message's own language is).
+    internal sealed record MessageData(
+        Guid Id, Guid ConversationId, int ConversationNumber, MessageAuthorKind AuthorKind, Guid? AuthorId,
+        string? DisplayName, MemberRole? Role, string Text, string Language, DateTime CreatedAt, int Sequence,
+        string? Translation);
+
+    // The query behind every message read, scoped to the project. `messageIds` limits it to those messages.
+    internal static async Task<List<MessageData>> QueryMessages(
+        AppDbContext db, Guid projectId, Guid? conversationId, int after, Guid? messageId,
+        IReadOnlyCollection<Guid>? messageIds, string readerLanguage, int? upToSequence = null, DateTime? changedSince = null)
+    {
+        return await (
+            from m in db.Messages.AsNoTracking()
+            join c in db.Conversations on m.ConversationId equals c.Id
+            join u in db.Users on m.AuthorId equals (Guid?)u.Id into authors
+            from author in authors.DefaultIfEmpty()
+            join pm in db.ProjectMembers.Where(x => x.ProjectId == projectId) on m.AuthorId equals (Guid?)pm.UserId into members
+            from member in members.DefaultIfEmpty()
+            join t in db.MessageTranslations.Where(x => x.Language == readerLanguage && x.State == TranslationState.Done)
+                on m.Id equals t.MessageId into translations
+            from translation in translations.DefaultIfEmpty()
+            where c.ProjectId == projectId
+                && (conversationId == null || m.ConversationId == conversationId)
+                && (messageId == null || m.Id == messageId)
+                && (messageIds == null || messageIds.Contains(m.Id))
+                && m.Sequence > after
+                && (upToSequence == null || m.Sequence <= upToSequence)
+                && (changedSince == null || db.MessageTranslations.Any(x => x.MessageId == m.Id && x.UpdatedAt >= changedSince))
+            orderby m.Sequence
+            select new MessageData(
+                m.Id, m.ConversationId, c.Number, m.AuthorKind, m.AuthorId, author == null ? null : author.DisplayName,
+                member == null ? (MemberRole?)null : member.Role,
+                m.Text, m.Language, m.CreatedAt, m.Sequence,
+                translation == null ? null : translation.Text)).ToListAsync();
     }
 
     // The cursor is opaque to clients: the conversation's number, the last
