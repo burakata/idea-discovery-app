@@ -44,15 +44,16 @@ context, so work from the brief and the files.
 ## Before you report
 
 Run the checks for what you changed:
-- `src/web`: `npm --prefix src/web run build` passes. The type check also
-  enforces identical keys in the English and Turkish strings files.
+- `src/web`: `npm --prefix src/web run build:demo` and `npm --prefix src/web
+  run build:api` pass. The type check also enforces identical keys in the
+  English and Turkish strings files.
 - `src/api`: `dotnet build` and `dotnet test` pass for the API solution.
 - The tests, if any exist, and every check in the brief's "Done when" that
   you can run.
 
 ## Report
 
-Under 300 words:
+Keep it short: the lead reads it and commits from it.
 - What you changed, one line per file.
 - Anything you left out or did differently from the brief, and why.
 - Every change to an existing test's assertions, cases or expected values,

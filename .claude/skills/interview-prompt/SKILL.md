@@ -7,7 +7,7 @@ description: Edit or review the AI prompts in prompts/ (interviewer, summary, tr
 
 | File | Used for | Who sees the output |
 |---|---|---|
-| `prompts/interviewer.md` | Draft messages in the Discussion | Owners, after Burak approves |
+| `prompts/interviewer.md` | The Lead's messages in the Discussion | Owners: after Burak approves in Review mode, directly in Automatic |
 | `prompts/summary.md` | Proposed changes to the shared summary and job flow | Owners, after Burak approves |
 | `prompts/translate.md` | Translation beneath a message | Owners, directly |
 | `prompts/consultant-notes.md` | Burak's private note | Burak only |
