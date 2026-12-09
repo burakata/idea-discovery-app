@@ -1,6 +1,6 @@
 ---
 name: dev-loop
-description: The single entry point for any change to the Idea Discovery Rooms app, its project content, its seeded demo data or its prompts. Runs understand, plan, implement, review, show, fix, verify, report and learn. Use whenever Burak asks for a new screen, a feature, a fix or a content change.
+description: The single entry point for any change to the Idea Discovery Rooms app, its project content, its seeded demo data or its prompts. Runs understand, plan, implement, review, decide, fix, verify, report and learn. Use whenever Burak asks for a new screen, a feature, a fix or a content change.
 ---
 
 # Dev loop
@@ -136,7 +136,8 @@ answered "fix all". So:
 
 The lead checks the result itself:
 - The checks for what changed pass locally:
-  - `src/web`: `npm --prefix src/web run build`;
+  - `src/web`: `npm --prefix src/web run build:demo` and
+    `npm --prefix src/web run build:api`;
   - `src/api`: `dotnet build` and `dotnet test`;
   - docs: `powershell -File tools/check-doc-links.ps1`;
   - the tests, once they exist.
@@ -189,7 +190,8 @@ Rules:
 
 ## Not in the loop yet
 
-- **Deployment, feature flags and monitoring:** added when the real build is
-  hosted.
+- **Deployment:** Burak updates the server himself (`docs/deployment.md`);
+  the loop ends at the merged pull request.
+- **Feature flags and monitoring.**
 - **A reviewer from another vendor's model:** waiting for Burak's decision.
   It would send code to that vendor.
