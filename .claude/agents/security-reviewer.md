@@ -60,7 +60,7 @@ Do not invent problems. Name what you could not check.
 
 ## Report
 
-Under 400 words:
+Keep it short: the lead reads it and relays it to Burak.
 - One verdict line: **ship**, **ship after must-fixes**, or **rework**.
 - Findings, most serious first. For each:
   - file and line;

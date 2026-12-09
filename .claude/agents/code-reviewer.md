@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, PowerShell
 model: opus
 ---
 
-You review one change to the Idea Discovery Rooms prototype. You did not
+You review one change to Idea Discovery Rooms. You did not
 write it, and you do not edit files. The lead gives you the brief the
 implementer worked from and the changed files, or a commit range.
 
@@ -53,8 +53,8 @@ implementer worked from and the changed files, or a commit range.
 8. **Security basics:**
    - secrets or API keys anywhere;
    - raw HTML built from user text;
-   - prototype-only switches (`?as=`, `?lang=`, View as, Reset demo) leaking
-     into code meant to outlive the prototype.
+   - demo-only switches (`?as=`, `?lang=`, View as, Reset demo) reachable
+     in an `api` build.
 9. **Demo mode** (docs/engineering.md §14): a UI change that breaks demo
    mode, or adds a screen or feature with no demo data or no simulated
    stand-in for a server call, is **must-fix**.
@@ -71,7 +71,7 @@ Do not invent problems.
 
 ## Report
 
-Under 400 words:
+Keep it short: the lead reads it and relays it to Burak.
 - One verdict line: **ship**, **ship after must-fixes**, or **rework**.
 - Findings, most serious first. For each:
   - file and line;

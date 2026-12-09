@@ -58,7 +58,7 @@ Check each draft against these:
 - Repeats a question already answered.
 - Picks a side when owners disagree.
 - Mentions drafts or approval.
-- Speaks when it should have returned `NO_REPLY`.
+- Speaks when it should have returned `NO_PUBLIC_REPLY`.
 - American spelling in English, or stiff, translated-sounding Turkish.
 
 ## Part 3: the shared summary
