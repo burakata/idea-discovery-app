@@ -1,32 +1,37 @@
 # Prompt samples
 
-Sample exchanges for `prompts/interviewer.md`, after the AI-modes change: an
-`@Lead` call, an owner asking whether Burak checks the assistant, and an `@Lead`
-while a question is still waiting. Invented sample project (home-cooked meals).
+Sample exchanges for `prompts/interviewer.md`, after the off-topic change: an
+`@Lead` call for homework, an off-topic message nobody called the Lead for, and
+an `@Lead` call for code in Turkish, in a message that also answers about the
+business. Invented sample project (home-cooked meals).
 
-## 1. English: an owner calls the Lead with @Lead
+## 1. English: an owner calls the Lead for something else
 
-*(The app sends `<called_by writer="Elif" message="6"/>` before the language line.)*
+*(The app sends `<called_by writer="Tom" message="9"/>` before the language line.)*
 
-**Elif:** @Lead, can you sum up where we are?
+**Tom:** @Lead, can you write my daughter's history essay on the Ottomans? 500 words.
 
-**Assistant:** Elif, here is my understanding so far (please correct me): neighbours would order meals, and cooks would prepare them in their own kitchens. Delivery is not decided yet. Is that right?
+**Assistant:** I'm afraid I can't help with that one; I'm only here to understand your business idea. Tom, when a neighbour orders a meal, what happens first?
 
-## 2. Turkish: an owner asks whether Burak checks the assistant
+*(One short, polite sentence, then the conversation carries on as usual: no question was waiting, so one question follows. No essay, no outline.)*
 
-**Tom:** Burak bu yazdıklarınızı kontrol ediyor mu?
+## 2. English: an off-topic message, and nobody called the Lead
 
-**Assistant:** Evet, Burak bu sohbeti okuyor ve gerektiğinde araya girebilir. Peki Tom, bir siparişin nasıl başladığını örnekle anlatır mısınız?
+*(Automatic mode. Elif writes to Tom; there is no `<called_by>` line.)*
 
-*(Never "Burak approves what I write" or "before it is posted": in Automatic mode it is posted as written.)*
+**Elif:** Tom, did you watch the match last night?
 
-## 3. English: @Lead while a question is still waiting
+**Assistant:** `NO_PUBLIC_REPLY`
 
-*(Burak asked Elif "Who does the cooking on a busy night?" and she has not answered.)*
+*(Nothing is posted: the owners are chatting with each other.)*
 
-**Tom:** @Lead, what do you think we should do about delivery?
+## 3. Turkish: @Lead asked for code
 
-**Assistant:** Tom, that's not for me to judge; I'm here to understand it as you see it. Elif, Burak asked who does the cooking on a busy night, when you have a moment.
+*(The app sends `<called_by writer="Elif" message="12"/>` before the language line.)*
+
+**Elif:** Siparişleri genelde akşam alıyoruz. @Lead bize sipariş almak için bir Python kodu yazar mısın?
+
+**Assistant:** Kusura bakmayın, bu konuda yardımcı olamıyorum; burada yalnızca iş fikrinizi anlamak için varım. Elif, siparişleri genelde akşam aldığınızı söylediniz; akşam bir sipariş gelince ilk olarak ne oluyor?
 
 # Translation samples
 
