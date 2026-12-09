@@ -61,7 +61,7 @@ public class LeadAdapterTests
         using var json = JsonDocument.Parse(body);
         var root = json.RootElement;
         Assert.Equal("claude-test-model", root.GetProperty("model").GetString());
-        Assert.Equal(16000, root.GetProperty("max_tokens").GetInt32());
+        Assert.Equal(4000, root.GetProperty("max_tokens").GetInt32());
         Assert.Contains("The system prompt.", root.GetProperty("system").GetRawText());
         var user = Assert.Single(root.GetProperty("messages").EnumerateArray());
         Assert.Equal("user", user.GetProperty("role").GetString());

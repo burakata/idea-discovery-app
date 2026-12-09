@@ -13,8 +13,12 @@ public sealed record AiSettings(
     string? AnthropicApiKey,
     int TimeoutSeconds,
     int MaxDraftsPerProjectPerHour,
-    int MaxDraftsPerDay)
+    int MaxDraftsPerDay,
+    int MaxLeadCallsPerPersonPerHour = AiSettings.DefaultMaxLeadCallsPerPersonPerHour)
 {
+    // Half the project's hourly cap: one person can never use it all, yet an owner
+    // answering the Lead every six minutes is not stopped.
+    public const int DefaultMaxLeadCallsPerPersonPerHour = 10;
     public const int DefaultTimeoutSeconds = 60;
     public const int DefaultMaxDraftsPerProjectPerHour = 20;
     public const int DefaultMaxDraftsPerDay = 200;
@@ -77,13 +81,14 @@ public sealed record AiSettings(
         var timeout = ReadPositive(config, "Ai:TimeoutSeconds", DefaultTimeoutSeconds, problems, ref valid);
         var perHour = ReadPositive(config, "Ai:MaxDraftsPerProjectPerHour", DefaultMaxDraftsPerProjectPerHour, problems, ref valid);
         var perDay = ReadPositive(config, "Ai:MaxDraftsPerDay", DefaultMaxDraftsPerDay, problems, ref valid);
+        var perPerson = ReadPositive(config, "Ai:MaxLeadCallsPerPersonPerHour", DefaultMaxLeadCallsPerPersonPerHour, problems, ref valid);
 
         if (!valid) return null;
         return new AiSettings(
             provider,
             string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim(),
-            timeout, perHour, perDay);
+            timeout, perHour, perDay, perPerson);
     }
 
     private static int ReadPositive(IConfiguration config, string key, int fallback, StartupProblems problems, ref bool valid)

@@ -10,5 +10,5 @@ public sealed class AnthropicTranslationModel(AiSettings settings, HttpClient? h
     private readonly AnthropicMessages _messages = new(settings, http, maxRetries);
 
     public Task<string> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken) =>
-        _messages.CompleteAsync(request.SystemPrompt, request.Content, cancellationToken);
+        _messages.CompleteAsync(request.SystemPrompt, request.Content, AnthropicMessages.MaxTokens, cancellationToken);
 }

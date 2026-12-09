@@ -17,6 +17,7 @@ public sealed class LeadModelException(string reason) : Exception(reason)
 // loop (each retry costs money).
 public sealed class AnthropicMessages
 {
+    // The default for calls that write long output (summary suggestions, translations).
     public const int MaxTokens = 16000;
 
     private readonly AnthropicClient _client;
@@ -34,7 +35,7 @@ public sealed class AnthropicMessages
     }
 
     // The model's text. Throws LeadModelException with a short reason on any failure.
-    public async Task<string> CompleteAsync(string systemPrompt, string content, CancellationToken cancellationToken)
+    public async Task<string> CompleteAsync(string systemPrompt, string content, int maxTokens, CancellationToken cancellationToken)
     {
         Message response;
         try
@@ -42,7 +43,7 @@ public sealed class AnthropicMessages
             response = await _client.Messages.Create(new MessageCreateParams
             {
                 Model = _model,
-                MaxTokens = MaxTokens,
+                MaxTokens = maxTokens,
                 System = systemPrompt,
                 // Opus 5.5 always thinks: no Thinking setting is sent, only how hard it thinks.
                 OutputConfig = new OutputConfig { Effort = Effort.Medium },
@@ -60,6 +61,8 @@ public sealed class AnthropicMessages
         catch (AnthropicApiException) { throw new LeadModelException("error"); }
 
         if (response.StopReason == "refusal") throw new LeadModelException("refusal");
+        // Cut off at the limit: never hand a half-finished text to any caller.
+        if (response.StopReason == "max_tokens") throw new LeadModelException("max_tokens");
         return string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
     }
 }
