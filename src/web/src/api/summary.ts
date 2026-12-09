@@ -4,6 +4,7 @@
 import { DEFAULT_LANG, isLang, LANGS } from '../languages'
 import type { Bilingual } from '../projects/types'
 import type {
+  SourceMessage,
   SummaryGroup,
   SummaryInput,
   SummaryKind,
@@ -24,7 +25,7 @@ const sources: readonly SummarySource[] = ['discussion', 'inPerson', 'onPaper']
 const kinds: readonly SummaryKind[] = ['right', 'notRight']
 
 // Text in every language of the app, or null when any is missing or empty.
-function toBilingual(value: unknown): Bilingual | null {
+export function toBilingual(value: unknown): Bilingual | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Row
   const text = {} as Bilingual
@@ -66,6 +67,33 @@ function toReaction(value: unknown): SummaryReaction | null {
   }
 }
 
+const roles: readonly SourceMessage['authorRole'][] = ['owner', 'consultant', 'former participant']
+
+// A source message with no id or text is left out: a statement never claims a message it cannot show.
+export function toSource(value: unknown): SourceMessage | null {
+  if (!value || typeof value !== 'object') return null
+  const m = value as Row
+  if (typeof m.messageId !== 'string' || m.messageId === '') return null
+  if (typeof m.text !== 'string' || m.text === '') return null
+  return {
+    messageId: m.messageId,
+    conversationNumber: typeof m.conversationNumber === 'number' ? m.conversationNumber : 0,
+    number: typeof m.number === 'number' ? m.number : 0,
+    authorName: typeof m.authorName === 'string' ? m.authorName : '',
+    authorRole: roles.includes(m.authorRole as SourceMessage['authorRole'])
+      ? (m.authorRole as SourceMessage['authorRole'])
+      : 'former participant',
+    authorLeft: m.authorLeft === true,
+    text: m.text,
+    language: isLang(m.language) ? m.language : DEFAULT_LANG,
+    createdAt: typeof m.createdAt === 'string' ? m.createdAt : '',
+    translation: typeof m.translation === 'string' && m.translation !== '' ? m.translation : null,
+  }
+}
+
+export const toSources = (rows: unknown): SourceMessage[] =>
+  Array.isArray(rows) ? rows.map(toSource).filter((source): source is SourceMessage => source !== null) : []
+
 export function toStatement(value: unknown): SummaryStatement | null {
   if (!value || typeof value !== 'object') return null
   const s = value as Row
@@ -86,6 +114,8 @@ export function toStatement(value: unknown): SummaryStatement | null {
     confirmedByName: typeof s.confirmedByName === 'string' ? s.confirmedByName : null,
     confirmedAt: typeof s.confirmedAt === 'string' ? s.confirmedAt : null,
     reactions: list(s.reactions, toReaction),
+    // Only Burak's read has the field; an owner's never does.
+    ...(Array.isArray(s.sources) ? { sources: toSources(s.sources) } : {}),
   }
 }
 

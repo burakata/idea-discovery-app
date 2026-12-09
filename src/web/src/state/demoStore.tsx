@@ -16,6 +16,7 @@ import {
   type NoticeKey,
   type ProjectCard,
   type ProjectDraft,
+  type ProposalEdit,
   type Store,
   type SummaryInput,
   type SummaryKind,
@@ -25,12 +26,13 @@ import * as imageRules from './demoImage'
 import * as joinRules from './demoJoin'
 import * as peopleRules from './demoPeople'
 import * as roomRules from './demoRoom'
+import * as proposalRules from './demoProposals'
 import * as summaryRules from './demoSummary'
-import type { AppState, Message, Person, QueueItem, Room } from './types'
+import type { AppState, JobFlowProposal, Message, MessageDraft, Person, QueueItem, Room } from './types'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 12
+const VERSION = 13
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -51,6 +53,10 @@ type Action =
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
   | { type: 'aiMode'; roomId: string; number: number; mode: AiMode }
+  // The simulated run of summary suggestions: asked, then written a moment later.
+  | { type: 'proposalRun'; roomId: string; now: string }
+  | { type: 'proposalWrite'; roomId: string }
+  | { type: 'approveProposal'; roomId: string; itemId: string; edit?: ProposalEdit }
   | { type: 'confirm'; roomId: string; statementId: string; now: string }
   | { type: 'editStatement'; roomId: string; statementId: string; input: SummaryInput; now: string }
   | { type: 'removeStatement'; roomId: string; statementId: string }
@@ -107,10 +113,13 @@ export function createInitialState(): AppState {
         saidBy: [],
         version: 1,
         earlier: {},
+        sources: [],
         ...seed?.statements[statement.id],
       })),
       jobFlow: project.jobFlow,
       queue: seed?.queue ?? [],
+      suggestions: seed?.suggestions ?? [],
+      proposalRun: null,
       posted: [],
       scriptIndex: seed?.scriptIndex ?? 0,
     }
@@ -149,6 +158,8 @@ function loadState(): AppState {
   } catch {
     // Unreadable demo data: start again from the seed.
   }
+  // A simulated run left unfinished by a reload is finished now: its timer is gone.
+  state = proposalRules.finishAllRuns(state)
   // Prototype-only: ?as=burak&lang=tr sets who is viewing (signed in) and in which language.
   const params = new URLSearchParams(window.location.search)
   const as = params.get('as')
@@ -329,11 +340,17 @@ export function reducer(state: AppState, action: Action): AppState {
       )
 
     case 'approve':
+      // A summary suggestion becomes a statement through demoProposals.ts (never Confirmed).
+      if (state.rooms[action.roomId]?.queue.some((entry) => entry.id === action.itemId && entry.kind === 'statement')) {
+        return attempt(state, () => proposalRules.approve(state, action.roomId, action.itemId).state)
+      }
       return updateRoom(
         state,
         action.roomId,
         (room) => {
-          const item = room.queue.find((entry) => entry.id === action.itemId)
+          const item = room.queue.find(
+            (entry): entry is MessageDraft | JobFlowProposal => entry.id === action.itemId && entry.kind !== 'statement',
+          )
           if (!item) return room
           const queue = room.queue.filter((entry) => entry.id !== item.id)
           if (item.kind === 'message') {
@@ -342,29 +359,6 @@ export function reducer(state: AppState, action: Action): AppState {
             return {
               ...roomRules.addToActive(room, assistantMessage(`m${state.seq}`, item.lang, item.text, item.translation)),
               queue,
-            }
-          }
-          if (item.kind === 'statement') {
-            // A replacement changes the statement it names, if that still exists: a
-            // rewording keeps its group, an answered open question becomes an early
-            // interpretation. Neither is ever moved to Confirmed.
-            if (room.statements.some((statement) => statement.id === item.replaces)) {
-              return {
-                ...room,
-                queue,
-                statements: room.statements.map((statement) =>
-                  statement.id === item.replaces ? summaryRules.reword(statement, item.text, item.group) : statement,
-                ),
-              }
-            }
-            // Approved proposals are never added as Confirmed.
-            return {
-              ...room,
-              queue,
-              statements: [
-                ...room.statements,
-                summaryRules.proposed(`s${state.seq}`, room, item.group, item.text),
-              ],
             }
           }
           return {
@@ -395,7 +389,8 @@ export function reducer(state: AppState, action: Action): AppState {
         queue: room.queue.map((item): QueueItem => {
           if (item.id !== action.itemId) return item
           if (item.kind === 'message') return { ...item, text: action.text, translation: undefined }
-          if (item.kind === 'statement') return { ...item, text: { [action.lang]: action.text } }
+          // A summary suggestion is edited as it is approved (approveProposal), not before.
+          if (item.kind === 'statement') return item
           return {
             ...item,
             who: { [action.lang]: action.text },
@@ -403,6 +398,15 @@ export function reducer(state: AppState, action: Action): AppState {
           }
         }),
       }))
+
+    case 'proposalRun':
+      return attempt(state, () => proposalRules.startRun(state, action.roomId, new Date(action.now)))
+
+    case 'proposalWrite':
+      return proposalRules.finishRun(state, action.roomId)
+
+    case 'approveProposal':
+      return attempt(state, () => proposalRules.approve(state, action.roomId, action.itemId, action.edit).state)
 
     case 'aiMode':
       // The same mode again changes nothing. Off closes the draft that waits; Review and
@@ -741,6 +745,7 @@ export function createRoomActions(
 export function createSummaryActions(
   latest: { current: AppState },
   dispatch: (action: Action) => void,
+  later: (run: () => void, ms: number) => void = (run, ms) => void setTimeout(run, ms),
 ) {
   const apply = (action: Action) => {
     latest.current = reducer(latest.current, action)
@@ -755,6 +760,10 @@ export function createSummaryActions(
     | 'confirmStatement'
     | 'editStatement'
     | 'removeStatement'
+    | 'listProposals'
+    | 'askForProposals'
+    | 'approveProposal'
+    | 'rejectProposal'
   > = {
     loadSummary: async (projectId) => summaryRules.readSummary(latest.current, projectId),
     reactToStatement: async (projectId, statementId, kind, correction) => {
@@ -788,6 +797,24 @@ export function createSummaryActions(
     removeStatement: async (projectId, statementId) => {
       summaryRules.remove(latest.current, projectId, statementId)
       apply({ type: 'removeStatement', roomId: projectId, statementId })
+    },
+
+    // The Lead's suggestions, simulated: the run is "written" a moment after it is asked for.
+    listProposals: async (projectId) => proposalRules.readProposals(latest.current, projectId),
+    askForProposals: async (projectId) => {
+      const now = new Date()
+      proposalRules.startRun(latest.current, projectId, now)
+      apply({ type: 'proposalRun', roomId: projectId, now: now.toISOString() })
+      later(() => apply({ type: 'proposalWrite', roomId: projectId }), proposalRules.DEMO_RUN_MS)
+    },
+    approveProposal: async (projectId, proposalId, edit) => {
+      const { statementId } = proposalRules.approve(latest.current, projectId, proposalId, edit)
+      apply({ type: 'approveProposal', roomId: projectId, itemId: proposalId, edit })
+      return summaryRules.readStatement(latest.current, projectId, statementId)
+    },
+    rejectProposal: async (projectId, proposalId) => {
+      proposalRules.checkToReject(latest.current, projectId, proposalId)
+      apply({ type: 'reject', roomId: projectId, itemId: proposalId })
     },
   }
   return actions

@@ -1,0 +1,23 @@
+/* The messages a statement or a suggestion rests on: quiet, so the card stays calm. */
+.list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.item {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.meta {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+}
+
+.quote {
+  margin: 0;
+  padding-left: var(--space-3);
+  color: var(--color-muted-strong);
+  border-left: 3px solid var(--color-line-strong);
+}

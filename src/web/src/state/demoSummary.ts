@@ -6,7 +6,7 @@ import { MAX_SUMMARY_TEXT } from '../api/summary'
 import { LANGS, type Lang } from '../languages'
 import type { Bilingual, Text } from '../projects/types'
 import type { SummaryInput, SummaryKind, SummaryPerson, SummaryStatement } from './context'
-import { activeOf, roomOf } from './demoRoom'
+import { activeOf, roomOf, sourceMessages } from './demoRoom'
 import type { AppState, Reaction, Room, Statement } from './types'
 
 // A text typed in one language only (a queue proposal, an edit) shows in the other one too, as
@@ -58,6 +58,8 @@ export function toStatement(state: AppState, projectId: string, statement: State
     version: statement.version,
     confirmedByName: statement.confirmedBy ? personOf(state, projectId, statement.confirmedBy).name : null,
     confirmedAt: statement.confirmedAt ?? null,
+    // Burak's read only: an owner's read has no such field.
+    ...(viewerOf(state).role === 'consultant' ? { sources: sourceMessages(state, projectId, statement.sources) } : {}),
     reactions: statement.reactions.map((reaction) => ({
       person: personOf(state, projectId, reaction.personId),
       kind: reaction.kind,
@@ -207,6 +209,7 @@ export function proposed(id: string, room: Room, group: 'early' | 'open', text: 
     saidBy: [],
     version: 1,
     earlier: {},
+    sources: [],
   }
 }
 
@@ -227,6 +230,7 @@ export function add(state: AppState, projectId: string, input: SummaryInput): Ap
     saidBy,
     version: 1,
     earlier: {},
+    sources: [],
   }
   return {
     ...state,

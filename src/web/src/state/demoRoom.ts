@@ -5,7 +5,7 @@ import { emptyContent } from '../api/room'
 import { DEFAULT_LANG } from '../languages'
 import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
-import type { AiMode, ConversationSummary, Draft, MessagePage, Room, RoomMessage } from './context'
+import type { AiMode, ConversationSummary, Draft, MessagePage, Room, RoomMessage, SourceMessage } from './context'
 import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
 import { MAX_MESSAGE_LENGTH } from './roomRules'
@@ -21,6 +21,8 @@ export function newDemoRoom(startedAt: string): DemoRoom {
     statements: [],
     jobFlow: [],
     queue: [],
+    suggestions: [],
+    proposalRun: null,
     posted: [],
     scriptIndex: 0,
   }
@@ -123,6 +125,36 @@ function toRoomMessage(state: AppState, projectId: string, message: Message): Ro
     createdAt: message.at,
     ...(message.scripted ? { tag: 'scripted' as const } : {}),
   }
+}
+
+// The messages a statement or a suggestion rests on, as the API's sources give them: as written,
+// with the other language's version as the translation. The assistant's lines are never a source.
+export function sourceMessages(state: AppState, projectId: string, ids: string[]): SourceMessage[] {
+  const room = state.rooms[projectId]
+  if (!room) return []
+  return ids.flatMap((id) => {
+    for (const conversation of room.conversations) {
+      const at = conversation.messages.findIndex((message) => message.id === id)
+      if (at === -1) continue
+      const message = toRoomMessage(state, projectId, conversation.messages[at])
+      if (message.authorRole === 'assistant') return []
+      return [
+        {
+          messageId: message.id,
+          conversationNumber: conversation.number,
+          number: at + 1,
+          authorName: message.authorName,
+          authorRole: message.authorRole ?? 'former participant',
+          authorLeft: message.authorLeft,
+          text: message.text,
+          language: message.language,
+          createdAt: message.createdAt,
+          translation: message.translation,
+        },
+      ]
+    }
+    return []
+  })
 }
 
 // The cursor is the number of messages read, like the API's opaque one.

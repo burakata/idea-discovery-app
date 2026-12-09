@@ -23,10 +23,12 @@ interface Props {
   // Who confirmed it, and when. Always shown.
   confirmation?: string
   reactions?: ReactionView[]
+  // What it rests on, behind a heading that opens it; closed so the card stays calm.
+  sources?: { label: string; content: ReactNode }
   children?: ReactNode
 }
 
-export function StatementCard({ text, meta, status, confirmation, reactions = [], children }: Props) {
+export function StatementCard({ text, meta, status, confirmation, reactions = [], sources, children }: Props) {
   return (
     <li className={styles.card}>
       <p className={styles.text}>{text}</p>
@@ -55,6 +57,12 @@ export function StatementCard({ text, meta, status, confirmation, reactions = []
             </li>
           ))}
         </ul>
+      )}
+      {sources && (
+        <details className={styles.sources}>
+          <summary>{sources.label}</summary>
+          {sources.content}
+        </details>
       )}
       {children && <div className={styles.actions}>{children}</div>}
     </li>

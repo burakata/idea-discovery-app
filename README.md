@@ -14,8 +14,7 @@ Turkish.
 deployed, and M2a's release gate was passed on 7 December 2026, so real
 business owners may join. M2b's code is merged; its check on the deployed app
 comes next. The shared summary's first part, without AI, is built ahead of M3,
-and the Lead's suggestions for it are being built now (the API is done;
-the screens come next). See the
+and the Lead's suggestions for it are built, with their screens. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 What works against the real API:
@@ -31,6 +30,12 @@ What works against the real API:
   it by writing `@Lead`.
 - **The shared summary:** owners answer Right or Not right (with a
   correction); Burak adds, confirms, edits and removes statements.
+- **The Lead's summary suggestions:** Burak asks (in any AI mode) and reads
+  each suggestion in both languages, with the discussion messages it rests on
+  and, for a reworded statement, the words now and the suggested ones. He
+  approves it (with or without his own edit) or rejects it; owners see nothing
+  until it is approved, and it is never Confirmed. Under each statement he can
+  open "From the discussion".
 - **Translations:** a message, or a summary correction, not in the reader's
   language shows a translation beneath it, made in the background and stored;
   the original is never changed.
@@ -141,8 +146,8 @@ idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared
 summary has statements in three groups, owners' Right and Not right (with a
 correction), and Burak's add, confirm, edit and remove, with their source and
-who said them; owners' corrections are translated beneath them. The API also has the
-Lead's summary suggestions, with no screen for them yet. In
+who said them; owners' corrections are translated beneath them. Burak's queue also
+holds the Lead's summary suggestions. In
 Development the API answers with a fake model, so no real AI call is made.
 
 ## Deploying it

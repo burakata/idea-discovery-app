@@ -2,11 +2,12 @@
 // Burak (the badge and the queue share it) and hands it down through DraftsContext; owners
 // get none: with `enabled` false no feed is made and no draft is ever requested.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { Draft } from './context'
-import { createDraftFeed, type DraftFeed } from './draftFeed'
+import type { Draft, ProposalList } from './context'
+import { createDraftFeed, noProposals, type DraftFeed } from './draftFeed'
 
 export interface DraftsView {
   drafts: Draft[]
+  proposals: ProposalList
   loaded: boolean
   retrying: boolean
   refresh: () => void
@@ -24,7 +25,10 @@ export function useDrafts(): DraftsView | null {
 export function useDraftFeed(
   projectId: string,
   enabled: boolean,
-  source: { listDrafts: (projectId: string) => Promise<Draft[]> },
+  source: {
+    listDrafts: (projectId: string) => Promise<Draft[]>
+    listProposals?: (projectId: string) => Promise<ProposalList>
+  },
   intervalMs?: number,
 ): DraftsView | null {
   const [feed, setFeed] = useState<DraftFeed | null>(null)
@@ -42,7 +46,10 @@ export function useDraftFeed(
     const made = createDraftFeed({
       projectId,
       intervalMs,
-      source: { listDrafts: (id) => latest.current.listDrafts(id) },
+      source: {
+        listDrafts: (id) => latest.current.listDrafts(id),
+        listProposals: (id) => latest.current.listProposals?.(id) ?? Promise.resolve(noProposals),
+      },
     })
     made.start()
     setFeed(made)

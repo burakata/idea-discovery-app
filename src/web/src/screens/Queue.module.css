@@ -115,3 +115,24 @@
 .notice {
   margin: var(--space-3) 0;
 }
+
+/* One text box and its label in an edit form. */
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* The messages a suggestion rests on, under its text. */
+.sources {
+  margin-top: var(--space-3);
+}
+
+.sources .meta {
+  margin-bottom: var(--space-2);
+}
+
+/* A line that says something without raising its voice. */
+.quiet {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}

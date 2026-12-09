@@ -49,7 +49,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      sample draft reply to Tom; like the real assistant, it keeps one draft
      waiting per conversation, so Hasan's message gets its own draft only once
      that one is approved or rejected. Approve it and it appears in the
-     Discussion. The queue also starts with seeded items: a proposed summary change where two owners disagree,
+     Discussion. The queue also starts with seeded items: a suggested summary change where two owners disagree
+     (with the message it rests on; "Suggest summary changes" simulates a run and finds one more),
      and a job-flow change that records one owner's view while the step stays
      a question.
   4. In the Discussion, set the AI mode to **Automatic** (Burak's
@@ -115,7 +116,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | The assistant steps through the example questions in `prompts/interviewer.md`, whatever anyone writes. They are read from that file when the app is built | The Claude API, called from the server, with `prompts/interviewer.md` as the system prompt. The prompt must never reach the browser |
 | After the last scripted line the assistant produces nothing more | A real discussion has no fixed end |
 | The assistant answers every owner message and never stays quiet | `NO_PUBLIC_REPLY` when a message is between people |
-| Proposed summary statements and the job-flow change are hand-written and seeded | Written by the Lead from `prompts/summary.md` when Burak asks, for statements only (the job flow comes later); it writes both languages of a suggestion for Burak to check and approve |
+| The summary suggestions are hand-written and seeded: "Suggest summary changes" only pretends to read the discussion and finds the next scripted one. The job-flow change is hand-written and seeded too | Written by the Lead from `prompts/summary.md` when Burak asks, for statements only (the job flow comes later); it writes both languages of a suggestion for Burak to check and approve |
 | The private note is one hand-written sample | Written by the AI from `prompts/consultant-notes.md` when Burak asks |
 | Translations of the seeded messages are hand-written. Anything typed in the demo shows no translation line (decided 2026-11-26: nothing until a real translation exists) | Translations from `prompts/translate.md` for every message and owners' corrections. Summary statements are not machine-translated: Burak types each one in English and Turkish |
 | The language of a typed message is taken to be the writer's language setting | Detect the language actually written |

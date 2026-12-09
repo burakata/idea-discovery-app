@@ -240,6 +240,63 @@ export interface SummaryStatement {
   confirmedByName: string | null
   confirmedAt: string | null
   reactions: SummaryReaction[]
+  // The discussion messages it rests on. Burak's reads only; an owner's never carry the field.
+  sources?: SourceMessage[]
+}
+
+// One message a statement or a suggestion rests on, as written, with its translation into the
+// reader's language when there is one. Burak's only.
+export interface SourceMessage {
+  messageId: string
+  conversationNumber: number
+  // Its place in the conversation, 1-based.
+  number: number
+  authorName: string
+  authorRole: 'owner' | 'consultant' | 'former participant'
+  authorLeft: boolean
+  text: string
+  language: Lang
+  createdAt: string
+  translation: string | null
+}
+
+// The Lead's suggestions for the shared summary, all Burak's. A suggestion is never shown to
+// owners and never confirms anything: Burak approves it, with or without his own edit, and
+// only then is it a statement.
+export type ProposalRunState = 'queued' | 'drafting' | 'done' | 'failed'
+
+export interface ProposalRun {
+  id: string
+  state: ProposalRunState
+  failureReason: DraftFailure | null
+  conversationNumber: number
+  createdAt: string
+}
+
+export interface SummaryProposal {
+  id: string
+  // Adds a statement, or rewords the one named by `statementId`.
+  action: 'add' | 'reword'
+  group: 'early' | 'open'
+  text: Bilingual
+  statementId: string | null
+  // That statement's wording now, for a reword.
+  statementText: Bilingual | null
+  // A person wrote in the conversation after the run read it.
+  stale: boolean
+  sources: SourceMessage[]
+}
+
+// The newest run (null before the first) and the suggestions that wait, oldest first.
+export interface ProposalList {
+  run: ProposalRun | null
+  proposals: SummaryProposal[]
+}
+
+// What Burak changes on approving; what he leaves out goes as the Lead wrote it.
+export interface ProposalEdit {
+  text?: Bilingual
+  group?: 'early' | 'open'
 }
 
 // What Burak writes when he adds a statement, or changes one. On an edit `group` and `saidBy`
@@ -369,6 +426,15 @@ export interface Store {
   confirmStatement: (projectId: string, statementId: string) => Promise<SummaryStatement>
   editStatement: (projectId: string, statementId: string, input: SummaryInput) => Promise<SummaryStatement>
   removeStatement: (projectId: string, statementId: string) => Promise<void>
+
+  // The Lead's suggestions for the summary, Burak's alone. A refusal throws an ApiError; the
+  // screens show text for its `consultantKey`. After a 409 the screen reads the list again.
+  listProposals: (projectId: string) => Promise<ProposalList>
+  // Asks for a run. It works in every AI mode; the run then shows in the list.
+  askForProposals: (projectId: string) => Promise<void>
+  // Returns the statement that came of it. It is never Confirmed.
+  approveProposal: (projectId: string, proposalId: string, edit?: ProposalEdit) => Promise<SummaryStatement>
+  rejectProposal: (projectId: string, proposalId: string) => Promise<void>
 
   // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
   // when it cannot be read. The demo answers with an invented sample.

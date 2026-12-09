@@ -86,3 +86,22 @@
 .actions:empty {
   display: none;
 }
+
+/* The messages a statement rests on: a quiet disclosure, closed by default. */
+.sources {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.sources summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+  cursor: pointer;
+}
+
+.sources[open] summary {
+  margin-bottom: var(--space-2);
+}

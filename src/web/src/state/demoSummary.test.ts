@@ -285,7 +285,7 @@ describe('a queue proposal that rewords a statement', () => {
               group: 'early',
               text: { en: 'Reworded.' },
               replaces: 'small-portions',
-              source: { saidBy: 'tom', quote: 'q' },
+              messageIds: ['seed-5'],
             },
           ],
         },

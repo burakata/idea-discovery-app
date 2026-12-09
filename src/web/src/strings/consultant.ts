@@ -47,12 +47,36 @@ export const consultant = {
     empty: 'Nothing is waiting for you.',
     emptyHint: 'When an owner sends a message, the assistant’s draft reply appears here.',
   },
+  // The Lead's suggestions for the shared summary, on the queue page.
+  proposals: {
+    heading: 'Summary suggestions',
+    hint: 'The assistant reads the discussion and suggests changes to the shared summary. Owners see nothing until you approve.',
+    ask: 'Suggest summary changes',
+    askAgain: 'Ask again',
+    writing: 'The assistant is reading the discussion…',
+    nothingNew: 'Nothing more to suggest from the discussion for now.',
+    failed: {
+      cap_reached: 'The suggestion limit was reached; try again later.',
+      timeout: 'The assistant took too long to answer. Ask again.',
+      error: 'The assistant could not write suggestions. Ask again.',
+      invalid_output: 'The assistant’s suggestions could not be used. Ask again.',
+    },
+    newStatement: 'Summary · Early interpretation',
+    newQuestion: 'Summary · Open question',
+    reworded: 'Summary · Reworded interpretation',
+    answeredQuestion: 'Summary · Answers an open question',
+    now: 'Now',
+    suggested: 'Suggested',
+    restsOn: 'Rests on',
+    kindLabel: 'This is',
+  },
   // Burak's discussion view.
   discussion: {
     // {queue} is the link to the queue.
     asked: 'Asked. The draft will appear in {queue}.',
   },
   summary: {
+    fromDiscussion: 'From the discussion',
     confirm: 'Confirm',
     edit: 'Edit',
     remove: 'Remove',
@@ -117,6 +141,10 @@ export const consultant = {
     summaryTextRequired: 'Write the text in every language.',
     summaryTextTooLong: 'One of the texts is too long. Shorten it and try again.',
     summaryUnknownSpeaker: 'Only owners of this project can be named. Reload the page.',
+    proposalNoConversation: 'There is no discussion to read yet.',
+    proposalRunInProgress: 'The assistant is already working on suggestions.',
+    proposalDealtWith: 'This suggestion has already been dealt with. The list is up to date now.',
+    proposalStatementChanged: 'That statement has changed since this was written. Reject this suggestion and ask again.',
     imageNotValid: 'That file is not a PNG, JPEG or WebP image, or it could not be read. Choose another.',
     imageTooLarge: 'That image is too large. Choose a smaller one.',
     notFound: 'That no longer exists. Reload the page.',
