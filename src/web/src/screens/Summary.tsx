@@ -199,7 +199,12 @@ function SummaryScreen({ room }: { room: Room }) {
         // Burak only: an owner's read carries no sources.
         sources={
           isConsultant && statement.sources && statement.sources.length > 0
-            ? { label: c.summary.fromDiscussion, content: <SourceList sources={statement.sources} /> }
+            ? {
+                label:
+                  statement.sources.length === 1
+                    ? c.summary.fromDiscussionOne
+                    : fill(c.summary.fromDiscussionMany, { count: String(statement.sources.length) }),
+                content: <SourceList sources={statement.sources} /> }
             : undefined
         }
       >

@@ -134,11 +134,10 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
   }, [room.id, draft.id, draft.answersMessageId, draft.conversationNumber])
 
   // The list is not read while Burak edits, so a poll cannot reset his text.
-  const { setPaused } = drafts
+  const { pause } = drafts
   useEffect(() => {
-    setPaused(editing)
-    return () => setPaused(false)
-  }, [editing, setPaused])
+    if (editing) return pause()
+  }, [editing, pause])
 
   // Runs one action; the list is read again afterwards whatever happened, so a refusal
   // (the draft was dealt with elsewhere) shows the real state next to its line.

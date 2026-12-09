@@ -53,6 +53,10 @@ export const consultant = {
     hint: 'The assistant reads the discussion and suggests changes to the shared summary. Owners see nothing until you approve.',
     ask: 'Suggest summary changes',
     askAgain: 'Ask again',
+    replaceTitle: 'Ask again?',
+    replaceOne: 'This replaces the 1 suggestion waiting.',
+    replaceMany: 'This replaces the {count} suggestions waiting.',
+    replaceConfirm: 'Replace and ask',
     writing: 'The assistant is reading the discussion…',
     nothingNew: 'Nothing more to suggest from the discussion for now.',
     failed: {
@@ -76,7 +80,8 @@ export const consultant = {
     asked: 'Asked. The draft will appear in {queue}.',
   },
   summary: {
-    fromDiscussion: 'From the discussion',
+    fromDiscussionOne: 'From the discussion · 1 message',
+    fromDiscussionMany: 'From the discussion · {count} messages',
     confirm: 'Confirm',
     edit: 'Edit',
     remove: 'Remove',

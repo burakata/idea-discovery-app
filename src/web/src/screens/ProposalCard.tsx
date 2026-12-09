@@ -42,11 +42,10 @@ export function ProposalCard({ roomId, proposal, rewordsOpenQuestion, drafts }: 
   const [sent, setSent] = useState(false)
 
   // The list is not read while Burak edits, so a poll cannot reset his text.
-  const { setPaused } = drafts
+  const { pause } = drafts
   useEffect(() => {
-    setPaused(editing)
-    return () => setPaused(false)
-  }, [editing, setPaused])
+    if (editing) return pause()
+  }, [editing, pause])
 
   const act = async (work: () => Promise<unknown>) => {
     if (busy) return

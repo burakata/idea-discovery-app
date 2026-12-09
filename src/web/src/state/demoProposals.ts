@@ -103,7 +103,12 @@ export function finishRun(state: AppState, projectId: string): AppState {
         ...room,
         queue: [
           ...room.queue,
-          ...room.suggestions.map((item, at) => ({ ...item, id: `${item.id}-${state.seq + at}` })),
+          // What the run "read" is the statement as it stands now, so an earlier edit does not refuse it.
+          ...room.suggestions.map((item, at) => ({
+            ...item,
+            id: `${item.id}-${state.seq + at}`,
+            readVersion: room.statements.find((statement) => statement.id === item.replaces)?.version,
+          })),
         ],
         suggestions: [],
         proposalRun: { ...room.proposalRun, state: 'done' },

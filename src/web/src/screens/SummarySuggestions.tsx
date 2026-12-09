@@ -5,10 +5,12 @@ import { Pill } from '../components/Pill'
 import type { Room } from '../state/context'
 import { proposalsWriting } from '../state/draftRules'
 import { useStore } from '../state/store'
+import { fill } from '../strings'
 import type { DraftsView } from '../state/useDraftFeed'
 import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError } from './draftErrors'
+import { ConfirmDialog } from './PeopleDialogs'
 import { ProposalCard } from './ProposalCard'
 import styles from './Queue.module.css'
 
@@ -47,8 +49,12 @@ export function SummarySuggestions({ room, drafts }: { room: Room; drafts: Draft
     }
   }, [room.id, wording])
 
+  // A new run closes what waits, so Burak is asked first only then.
+  const [confirming, setConfirming] = useState(false)
+
   const ask = async () => {
     if (busy || writing) return
+    setConfirming(false)
     setBusy(true)
     setProblem(null)
     try {
@@ -86,13 +92,25 @@ export function SummarySuggestions({ room, drafts }: { room: Room; drafts: Draft
             size="sm"
             icon="assistant"
             disabled={busy || writing}
-            onClick={() => void ask()}
+            onClick={() => (proposals.length > 0 ? setConfirming(true) : void ask())}
           >
             {failed ? p.askAgain : p.ask}
           </Button>
         </div>
         {__DEMO__ && <p className={styles.done}>{demoConsultant.queue.proposalNote}</p>}
       </Card>
+
+      {confirming && (
+        <ConfirmDialog
+          title={p.replaceTitle}
+          body={proposals.length === 1 ? p.replaceOne : fill(p.replaceMany, { count: String(proposals.length) })}
+          confirmLabel={p.replaceConfirm}
+          busy={busy}
+          error={null}
+          onConfirm={() => void ask()}
+          onClose={() => setConfirming(false)}
+        />
+      )}
 
       {proposals.length > 0 && (
         <ul className={styles.items}>

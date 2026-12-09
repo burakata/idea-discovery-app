@@ -26,10 +26,11 @@ export function SourceList({ sources }: { sources: SourceMessage[] }) {
         return (
           <li key={source.messageId} className={styles.item}>
             <p className={styles.meta}>{who(source).join(' · ')}</p>
-            <blockquote className={styles.quote} lang={source.language}>
-              {source.text}
-            </blockquote>
-            {translation && <TranslationLine {...translation} />}
+            {/* The translation belongs to the quoted message, under the same bar. */}
+            <div className={styles.quote}>
+              <blockquote lang={source.language}>{source.text}</blockquote>
+              {translation && <TranslationLine {...translation} />}
+            </div>
           </li>
         )
       })}

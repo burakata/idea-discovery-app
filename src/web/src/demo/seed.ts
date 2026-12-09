@@ -182,10 +182,10 @@ export const homeMealsSeed: RoomSeed = {
       group: 'open',
       replaces: 'order-ahead',
       text: {
-        en: 'Are meals always ordered a day ahead? Elif thinks they should be, so nobody cooks food for nothing; Tom says some cooks make extra and sell what is left.',
-        tr: 'Yemekler her zaman bir gün önceden mi sipariş ediliyor? Elif öyle olması gerektiğini düşünüyor, böylece kimse boşuna yemek pişirmez; Tom ise bazı yemek yapanların fazladan pişirip kalanı sattığını söylüyor.',
+        en: 'Are meals always ordered a day ahead? Elif thinks they should be, so nobody cooks food for nothing.',
+        tr: 'Yemekler her zaman bir gün önceden mi sipariş ediliyor? Elif öyle olması gerektiğini düşünüyor, böylece kimse boşuna yemek pişirmez.',
       },
-      // Elif's message. Tom's side is in his answer on the statement, not in a message.
+      // It claims only what Elif's message says; Tom's disagreement stays visible as his answer on the statement.
       messageIds: ['seed-9'],
       readVersion: 1,
     },

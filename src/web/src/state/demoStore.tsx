@@ -434,7 +434,22 @@ export function reducer(state: AppState, action: Action): AppState {
       )
 
     case 'removeStatement':
-      return attempt(state, () => summaryRules.remove(state, action.roomId, action.statementId))
+      return attempt(state, () => {
+        const removed = summaryRules.remove(state, action.roomId, action.statementId)
+        // A suggestion that rewords the removed statement can no longer be approved: it goes too, so
+        // the badges and the empty state count what is shown.
+        const room = removed.rooms[action.roomId]
+        return {
+          ...removed,
+          rooms: {
+            ...removed.rooms,
+            [action.roomId]: {
+              ...room,
+              queue: room.queue.filter((item) => !(item.kind === 'statement' && item.replaces === action.statementId)),
+            },
+          },
+        }
+      })
 
     case 'addStatement':
       return attempt(state, () => summaryRules.add(state, action.roomId, action.input))

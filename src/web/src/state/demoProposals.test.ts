@@ -194,17 +194,34 @@ describe('deciding in the demo', () => {
     expect((await demo.actions.listProposals(home.id)).proposals).toHaveLength(1)
   })
 
-  it('refuses a reword when the statement changed, was confirmed or was removed since it was written', async () => {
+  it('drops a suggestion for a statement that was removed, so nothing counts what cannot be shown', async () => {
+    const demo = demoAs('burak')
+    const id = await seededId(demo)
+    await demo.actions.removeStatement(home.id, 'order-ahead')
+    expect((await demo.actions.listProposals(home.id)).proposals).toEqual([])
+    expect(demo.latest.current.rooms[home.id].queue.some((item) => item.kind === 'statement')).toBe(false)
+    expect((await refusal(demo.actions.approveProposal(home.id, id))).code).toBe('not_ready')
+  })
+
+  it('finds the scripted suggestion even after its statement was edited earlier', async () => {
+    const demo = demoAs('burak')
+    await demo.actions.editStatement(home.id, 'how-ordered', {
+      text: { en: 'How does a neighbour ask?', tr: 'Komşu nasıl istiyor?' },
+      source: 'discussion',
+    })
+    await demo.actions.askForProposals(home.id)
+    demo.finishRun()
+    const [found] = (await demo.actions.listProposals(home.id)).proposals
+    expect((await demo.actions.approveProposal(home.id, found.id)).id).toBe('how-ordered')
+  })
+
+  it('refuses a reword when the statement changed or was confirmed since it was written', async () => {
     const edit = (demo: ReturnType<typeof demoAs>) =>
       demo.actions.editStatement(home.id, 'order-ahead', {
         text: { en: 'Meals are ordered ahead.', tr: 'Yemekler önceden sipariş ediliyor.' },
         source: 'discussion',
       })
-    for (const change of [
-      edit,
-      (d: ReturnType<typeof demoAs>) => d.actions.confirmStatement(home.id, 'order-ahead'),
-      (d: ReturnType<typeof demoAs>) => d.actions.removeStatement(home.id, 'order-ahead'),
-    ]) {
+    for (const change of [edit, (d: ReturnType<typeof demoAs>) => d.actions.confirmStatement(home.id, 'order-ahead')]) {
       const demo = demoAs('burak')
       const id = await seededId(demo)
       await change(demo)

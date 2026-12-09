@@ -74,3 +74,36 @@ describe('what waits for Burak', () => {
     expect(proposalsWriting(noProposals)).toBe(false)
   })
 })
+
+describe('pausing the feed while cards are edited', () => {
+  it('reads again only when the last card lets go', async () => {
+    let reads = 0
+    const feed = createDraftFeed({
+      projectId: 'p1',
+      timers: { set: () => 1, clear: () => {} },
+      visibility: { isHidden: () => false, subscribe: () => () => {} },
+      source: {
+        listDrafts: async () => {
+          reads += 1
+          return []
+        },
+      },
+    })
+    feed.start()
+    await settle()
+    expect(reads).toBe(1)
+    const first = feed.pause()
+    const second = feed.pause()
+    feed.refresh()
+    await settle()
+    expect(reads).toBe(1)
+    first()
+    first() // letting go twice counts once
+    await settle()
+    expect(reads).toBe(1)
+    second()
+    await settle()
+    expect(reads).toBe(2)
+    feed.stop()
+  })
+})

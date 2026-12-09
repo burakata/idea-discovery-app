@@ -25,7 +25,7 @@ export interface DraftFeedState {
 
 export interface DraftFeedOptions {
   projectId: string
-  // Without listProposals only drafts are read.
+  // Optional only so the feed can be tested on drafts alone; the app always passes both.
   source: {
     listDrafts: (projectId: string) => Promise<Draft[]>
     listProposals?: (projectId: string) => Promise<ProposalList>
@@ -45,10 +45,13 @@ export function createDraftFeed(options: DraftFeedOptions) {
   const listeners = new Set<() => void>()
   let timer: unknown
   let stopped = true
-  let paused = false
+  // How many cards hold a pause (each one Burak is editing); the feed reads only when none does.
+  let pauses = 0
+  const isPaused = () => pauses > 0
   let running = false
   let again = false
   let stopListening: (() => void) | undefined
+  let flagRelease: (() => void) | undefined
 
   function publish(change: Partial<DraftFeedState>) {
     state = { ...state, ...change }
@@ -80,7 +83,7 @@ export function createDraftFeed(options: DraftFeedOptions) {
       do {
         again = false
         // Paused: nothing is read, and the next round after the pause ends catches up.
-        if (paused) break
+        if (isPaused()) break
         try {
           const [drafts, proposals] = await Promise.all([
             source.listDrafts(projectId),
@@ -88,7 +91,7 @@ export function createDraftFeed(options: DraftFeedOptions) {
           ])
           if (stopped) return
           // A pause that began during the read keeps what is on screen as it was.
-          if (!paused) publish({ drafts, ...(proposals ? { proposals } : {}), loaded: true, retrying: false })
+          if (!isPaused()) publish({ drafts, ...(proposals ? { proposals } : {}), loaded: true, retrying: false })
         } catch (failure) {
           if (stopped) return
           if (failure instanceof ApiError && (failure.status === 401 || failure.status === 404)) {
@@ -134,11 +137,27 @@ export function createDraftFeed(options: DraftFeedOptions) {
       stopListening = undefined
     },
 
-    // While Burak edits a draft the list is left alone; ending the pause reads at once.
+    // While Burak edits a draft the list is left alone. Each holder gets its own release, so one
+    // card closing does not resume reading under another that is still open; the last release reads at once.
+    pause() {
+      pauses += 1
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        pauses -= 1
+        if (pauses === 0 && !stopped) void round()
+      }
+    },
+
+    // One holder's pause as a flag.
     setPaused(next: boolean) {
-      if (paused === next) return
-      paused = next
-      if (!next && !stopped) void round()
+      if (next === (flagRelease !== undefined)) return
+      if (next) flagRelease = feed.pause()
+      else {
+        flagRelease?.()
+        flagRelease = undefined
+      }
     },
 
     // Reads now, outside the usual rhythm: after Burak acted, or after a refusal.
