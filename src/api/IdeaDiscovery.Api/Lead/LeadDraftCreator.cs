@@ -73,6 +73,12 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
 
         var now = clock.GetUtcNow().UtcDateTime;
         var capped = await IsCappedAsync(db, projectId, now);
+        Guid? limitedPerson = null;
+        if (!capped && requestedById is null && answersMessageId is { } answered)
+        {
+            limitedPerson = await OverPersonLimitAsync(db, projectId, answered, now);
+            capped = limitedPerson is not null;
+        }
 
         var draft = new LeadDraft
         {
@@ -101,8 +107,35 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
             db.ChangeTracker.Clear();
             return new CreateResult(CreateKind.DraftOpen);
         }
-        if (capped) log.LogWarning("The Lead's draft cap was reached for project {ProjectId}.", projectId);
+        if (limitedPerson is { } person)
+            log.LogWarning("The Lead's draft limit per person was reached for user {UserId} in project {ProjectId}.", person, projectId);
+        else if (capped) log.LogWarning("The Lead's draft cap was reached for project {ProjectId}.", projectId);
         return new CreateResult(CreateKind.Created, draft);
+    }
+
+    // The per-person limit, counted within this project (like the project cap). Only an owner
+    // is limited: Burak's messages and his own asks and redrafts (requestedById is set) are not.
+    // Returns the person when the draft for their message is over the limit. Drafts refused
+    // for a cap do not count.
+    private async Task<Guid?> OverPersonLimitAsync(AppDbContext db, Guid projectId, Guid messageId, DateTime now)
+    {
+        var author = await db.Messages.AsNoTracking()
+            .Where(m => m.Id == messageId).Select(m => m.AuthorId).SingleOrDefaultAsync();
+        if (author is not { } person) return null;
+        var isOwner = await db.ProjectMembers.AsNoTracking()
+            .AnyAsync(pm => pm.ProjectId == projectId && pm.UserId == person && pm.Role == MemberRole.Owner);
+        if (!isOwner) return null;
+
+        var hourAgo = now.AddHours(-1);
+        var count = await (
+            from d in db.LeadDrafts.AsNoTracking()
+            join m in db.Messages.AsNoTracking() on d.AnswersMessageId equals (Guid?)m.Id
+            where d.ProjectId == projectId && d.CreatedAt >= hourAgo
+                && (d.FailureReason != CapReached || d.FailureReason == null)
+                && (d.Trigger == LeadDraftTrigger.OwnerMessage || d.Trigger == LeadDraftTrigger.Mention)
+                && m.AuthorId == person
+            select d.Id).CountAsync();
+        return count >= ai.MaxLeadCallsPerPersonPerHour ? person : null;
     }
 
     // The model-call caps: chat drafts and summary runs count together, and those refused

@@ -170,6 +170,11 @@ inherit it.
    - `Ai__Anthropic__ApiKey`: an Anthropic API key (Anthropic Console, API keys).
      Set a monthly spend limit in the Console too, so a mistake or a flood of
      messages cannot cost more than you decided.
+   - Optional limits on the Lead's calls, with their defaults:
+     `Ai__MaxDraftsPerProjectPerHour` (20), `Ai__MaxDraftsPerDay` (200) and
+     `Ai__MaxLeadCallsPerPersonPerHour` (10: the drafts one owner's messages can ask
+     for in an hour within one project, so one person cannot use the project's
+     whole hour; Burak is never limited by it). Each is a whole number above zero.
 
    **Set both `Privacy__` settings before you update to the build that has the
    privacy notice, and the three `Ai__` settings before you update to the build that
