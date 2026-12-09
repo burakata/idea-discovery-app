@@ -1,4 +1,5 @@
 using System.Net;
+using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -8,6 +9,7 @@ using static IdeaDiscovery.Api.Tests.AiModesTestSupport;
 using static IdeaDiscovery.Api.Tests.ConversationsTestSupport;
 using static IdeaDiscovery.Api.Tests.LeadHelpers;
 using static IdeaDiscovery.Api.Tests.LeadTestSupport;
+using static IdeaDiscovery.Api.Tests.TranslationTestSupport;
 
 namespace IdeaDiscovery.Api.Tests;
 
@@ -92,22 +94,74 @@ public class LeadAbuseLimitTests
     }
 
     [Fact]
-    public async Task Burak_is_not_limited_by_the_person_limit_for_a_mention_or_an_ask()
+    public async Task Burak_is_not_limited_by_the_person_limit_for_mentions_and_asks_beyond_the_limit()
     {
         using var f = new RoomsFactory();
-        var (r, seen) = await RoomAtTheLimit(f, 1);
+        var (r, seen) = await RoomAtTheLimit(f, 2);
 
-        // Burak's mention, then his ask: both are served although the limit is one.
-        var mention = await OwnerPostsAndWaits(r, r.Burak, "@Lead what do you make of this?", seen.ToArray());
-        Assert.Equal("ready", mention.State);
-        await Reject(r, mention);
-        seen.Add(mention.Id);
+        // Four of Burak's @Lead mentions and two asks, more than the limit of two: all served.
+        for (var i = 0; i < 6; i++)
+        {
+            Draft draft;
+            if (i < 4) draft = await OwnerPostsAndWaits(r, r.Burak, $"@Lead what do you make of this? ({i})", seen.ToArray());
+            else
+            {
+                r.F.Tick();
+                Assert.Equal(HttpStatusCode.Accepted, (await r.Burak.Post(AskLeadUrl(r.ProjectId, r.Number))).StatusCode);
+                draft = await r.Burak.WaitForDraft(r.ProjectId, seen.ToArray());
+            }
+            Assert.Equal("ready", draft.State);
+            Assert.Null(draft.FailureReason);
+            await Reject(r, draft);
+            seen.Add(draft.Id);
+        }
+        Assert.Equal(8, r.FakeOf().Calls.Count);
+    }
+
+    [Fact]
+    public async Task Burak_redrafting_an_owners_draft_does_not_count_against_that_owner()
+    {
+        using var f = new RoomsFactory();
+        var host = f.WithWebHostBuilder(b => b.UseSetting("Ai:MaxLeadCallsPerPersonPerHour", "2"));
+        var r = await NewRoom(host, f);
+        // A failed draft is what Burak redrafts.
+        r.FakeOf().Respond((_, _) => Task.FromException<string>(new LeadModelException("error")));
+        var first = await OwnerPostsAndWaits(r, r.Owner1, "My first message.");
+        Assert.Equal("failed", first.State);
+        r.FakeOf().Respond((_, _) => Task.FromResult("A question?"));
 
         r.F.Tick();
-        Assert.Equal(HttpStatusCode.Accepted, (await r.Burak.Post(AskLeadUrl(r.ProjectId, r.Number))).StatusCode);
-        var ask = await r.Burak.WaitForDraft(r.ProjectId, seen.ToArray());
-        Assert.Equal("ready", ask.State);
-        Assert.Equal(3, r.FakeOf().Calls.Count);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.Burak.Post(RedraftUrl(r.ProjectId, first.Id))).StatusCode);
+        var redrafted = await r.Burak.WaitForDraft(r.ProjectId, first.Id);
+        Assert.Equal("ready", redrafted.State);
+        await Reject(r, redrafted);
+
+        // One draft of the owner's own and one redraft: only the first counts, so a second message is served.
+        var next = await OwnerPostsAndWaits(r, r.Owner1, "My second message.", first.Id, redrafted.Id);
+        Assert.Equal("ready", next.State);
+        Assert.Null(next.FailureReason);
+    }
+
+    [Fact]
+    public async Task A_translation_cut_off_at_max_tokens_is_final_and_not_tried_again()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        f.SetLanguage(r.Owner2Id, "tr");
+        var fake = f.TranslationFake();
+        for (var i = 0; i < 3; i++) fake.Respond((_, _) => Task.FromException<string>(new LeadModelException("max_tokens")));
+
+        f.Tick();
+        await r.Owner1.PostMessage(r.ProjectId, "We move pallets by hand.");
+        await WaitUntil(() => f.Translations().Count == 1, "the first attempt");
+
+        var row = Assert.Single(f.Translations());
+        Assert.Equal(("max_tokens", 1), (row.FailureReason, row.Attempts));
+        f.Clock.Advance(TimeSpan.FromHours(2));
+        f.WakeTranslations();
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.Single(fake.Calls);
+        Assert.Equal(TranslationState.Failed, Assert.Single(f.Translations()).State);
     }
 
     [Fact]

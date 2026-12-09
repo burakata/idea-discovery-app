@@ -130,7 +130,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         var count = await (
             from d in db.LeadDrafts.AsNoTracking()
             join m in db.Messages.AsNoTracking() on d.AnswersMessageId equals (Guid?)m.Id
-            where d.ProjectId == projectId && d.CreatedAt >= hourAgo
+            where d.ProjectId == projectId && d.CreatedAt >= hourAgo && d.RequestedById == null
                 && (d.FailureReason != CapReached || d.FailureReason == null)
                 && (d.Trigger == LeadDraftTrigger.OwnerMessage || d.Trigger == LeadDraftTrigger.Mention)
                 && m.AuthorId == person

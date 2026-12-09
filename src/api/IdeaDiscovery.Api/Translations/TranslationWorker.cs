@@ -23,6 +23,8 @@ public sealed class TranslationWorker(
     public const string SameLanguageMarker = "SAME_LANGUAGE";
 
     public const int MaxAttempts = 3;
+    // A text too long for the model's limit would be cut off again: this failure is final, not retried.
+    private const string CutOff = "max_tokens";
 
     // A translation can be longer than its message.
     public const int MaxTranslationLength = 12_000;
@@ -150,6 +152,7 @@ public sealed class TranslationWorker(
                 from t in db.MessageTranslations.AsNoTracking()
                 join m in db.Messages.AsNoTracking() on t.MessageId equals m.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
+                    && t.FailureReason != CutOff
                     && m.Language != target
                 select new { m.Id, At = m.CreatedAt, m.Sequence, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var due = failed.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
@@ -172,6 +175,7 @@ public sealed class TranslationWorker(
                 join r in db.SummaryReactions.AsNoTracking() on t.ReactionId equals r.Id
                 join st in db.SummaryStatements.AsNoTracking() on r.StatementId equals st.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
+                    && t.FailureReason != CutOff
                     && r.Correction != null && r.CorrectionLanguage != target && st.RemovedAt == null
                 select new { r.Id, At = r.UpdatedAt, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var dueCorrection = failedCorrections.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
