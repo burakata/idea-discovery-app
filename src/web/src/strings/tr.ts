@@ -244,7 +244,7 @@ const tr: Strings = {
     link: 'Gizlilik bildirimi',
     back: 'Geri',
     title: 'Gizlilik bildirimi',
-    updated: 'Son güncelleme: 7 Aralık 2026',
+    updated: 'Son güncelleme: 10 Aralık 2026',
     intro:
       'Bir yazılım danışmanı bu uygulamayı, davet ettiği kişilerle birlikte bir iş fikrini netleştirmek için kullanır. Bu sayfa, kişisel verilerinizle neler yapıldığını anlatır.',
     responsibleTitle: 'Kim sorumlu',

@@ -262,7 +262,7 @@ const en = {
     link: 'Privacy notice',
     back: 'Back',
     title: 'Privacy notice',
-    updated: 'Last updated: 7 December 2026',
+    updated: 'Last updated: 10 December 2026',
     intro:
       'A software consultant uses this app to clarify a business idea together with the people they invite. This page says what is done with your personal data.',
     responsibleTitle: 'Who is responsible',
