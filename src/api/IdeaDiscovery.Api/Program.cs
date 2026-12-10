@@ -8,6 +8,7 @@ using IdeaDiscovery.Api.Mail;
 using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Specialists;
 using IdeaDiscovery.Api.Summary;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -221,6 +222,8 @@ builder.Services.AddSingleton(aiSettings);
 builder.Services.AddSingleton(LeadPrompt.LoadFromBuildOutput());
 // The same for the Lead's summary suggestions: their prompt, checked at startup too.
 builder.Services.AddSingleton(SummaryPrompt.LoadFromBuildOutput());
+// And the two private specialists' prompts.
+builder.Services.AddSingleton(SpecialistPrompts.LoadFromBuildOutput());
 builder.Services.AddSingleton<LeadDraftCreator>();
 switch (aiSettings.Provider)
 {
@@ -287,6 +290,7 @@ app.MapConversations();
 app.MapOutputs();
 app.MapSummary();
 app.MapSummaryProposals();
+app.MapSpecialists();
 app.MapLead();
 app.MapPrivacy();
 

@@ -105,6 +105,8 @@ SummaryProposalRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById 
 SummaryProposals|Id TEXT, RunId TEXT, ProjectId TEXT, State TEXT, TextEn TEXT, TextTr TEXT, OriginalTextEn TEXT, OriginalTextTr TEXT, DecidedById TEXT
 SummaryProposalSources|ProposalId TEXT, MessageId TEXT
 SummaryStatementSources|MessageId TEXT
+AgentRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
+AgentRunSources|RunId TEXT, MessageId TEXT
 ProjectInstructionVersions|CreatedById TEXT
 OutputVersions|CreatedById TEXT, DecidedById TEXT
 TABLES
@@ -142,6 +144,7 @@ DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 UPDATE SummaryProposalRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
+UPDATE AgentRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE SummaryProposals SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 UPDATE ProjectInstructionVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
 UPDATE OutputVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
@@ -164,6 +167,17 @@ DELETE FROM SummaryProposalSources WHERE ProposalId IN
 DELETE FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal);
 DELETE FROM SummaryProposalSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- Specialist runs (Burak-only) may quote or restate the person: always, every run in a project the person is or was
+-- a member of, or reacted in, goes, with its sources; when the messages are deleted, also every run in a conversation
+-- the person wrote in.
+DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
+DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project);
+DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1)));
+DELETE FROM AgentRunSources WHERE MessageId IN
+  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+DELETE FROM AgentRuns WHERE ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM SummaryStatementSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM MessageTranslations WHERE MessageId IN

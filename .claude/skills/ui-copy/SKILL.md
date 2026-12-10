@@ -59,7 +59,7 @@ Use these consistently.
 | Burak's role | Software consultant | Yazılım danışmanı | Admin, Developer |
 | The AI | AI assistant | Yapay zekâ yardımcısı | Bot, Interviewer |
 | Confirmed | Confirmed | Onaylandı | Approved, Verified |
-| Early interpretation | Early interpretation | İlk yorum | Assumption, Varsayım |
+| Early interpretation | Early interpretation | Şimdilik anladığımız (heading: Şimdilik anladıklarımız) | Assumption, Varsayım, İlk yorum |
 | Open question | Open question | Açık soru | Issue, Sorun |
 | Needs confirmation | Needs confirmation | Teyit bekliyor | Pending, Beklemede |
 | Owner agrees | Right | Doğru | OK, Approve |
