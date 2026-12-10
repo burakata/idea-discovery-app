@@ -85,6 +85,9 @@ export const demoConsultant = {
       'In the demo the assistant’s replies are scripted, whichever AI mode you choose. Summary suggestions and job-flow changes are samples.',
     // Said under the summary suggestions, so a sample is never taken for the assistant's reading.
     proposalNote: 'These suggestions are scripted samples: nobody read the discussion.',
+    // Said on every specialist answer, so a sample is never taken for a reading.
+    specialistNote:
+      'Simulated: the demo does not read the discussion. This answer is a sample built from its messages.',
     jobFlowChange: 'Job-flow change',
     restsOn: 'Rests on',
     now: 'Now',

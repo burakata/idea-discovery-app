@@ -7,6 +7,7 @@ import { createDraftApi } from '../api/drafts'
 import { createJoinApi } from '../api/join'
 import { createPrivacyApi } from '../api/privacy'
 import { createSummaryApi } from '../api/summary'
+import { createAgentRunApi } from '../api/agentRuns'
 import { createSummaryProposalApi } from '../api/summaryProposals'
 import { createConversationApi, emptyContent, toConversations } from '../api/room'
 import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
@@ -133,6 +134,7 @@ export function createApiSession(options: SessionOptions = {}) {
   const draftApi = createDraftApi(api)
   const summaryApi = createSummaryApi(api)
   const proposalApi = createSummaryProposalApi(api)
+  const agentRunApi = createAgentRunApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
 
   // Loads can overlap (right after start, or during createProject). Only the newest
@@ -298,6 +300,10 @@ export function createApiSession(options: SessionOptions = {}) {
     askForProposals: proposalApi.ask,
     approveProposal: proposalApi.approve,
     rejectProposal: proposalApi.reject,
+    // The private specialists, Burak's alone: the server refuses anyone else.
+    listAgentRuns: agentRunApi.list,
+    askSpecialist: agentRunApi.ask,
+    sendRunToQueue: agentRunApi.sendToQueue,
 
     privacyContact: privacyApi.contact,
 

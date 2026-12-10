@@ -16,7 +16,8 @@ public enum LeadDraftState { Queued, Drafting, Ready, NoReply, Failed, Approved,
 // approval, Automatic posts its chat replies itself. Only Burak changes it.
 public enum AiMode { Off, Review, Automatic }
 
-public enum LeadDraftTrigger { OwnerMessage, Consultant, Mention }
+// Specialist: Burak sent a specialist's suggested text to his queue (see AgentRunId).
+public enum LeadDraftTrigger { OwnerMessage, Consultant, Mention, Specialist }
 
 // Times are UTC DateTime, because SQLite cannot order DateTimeOffset.
 // Languages are the codes in Languages.All.
@@ -212,6 +213,8 @@ public class LeadDraft
     // The owner message that triggered it; null when Burak asked.
     public Guid? AnswersMessageId { get; set; }
     public Guid? RequestedById { get; set; }
+    // The specialist run whose suggested text this draft holds; null for the Lead's own drafts.
+    public Guid? AgentRunId { get; set; }
     // The last message sequence the draft read; a newer message makes it stale.
     public int SeenSequence { get; set; }
     // A short hash of the prompt file the draft was written with.

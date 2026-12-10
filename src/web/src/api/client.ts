@@ -58,6 +58,8 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   image_not_valid: 'imageNotValid',
   // The assistant's drafts.
   conversation_not_active: 'conversationNotActive',
+  not_active: 'conversationNotActive',
+  nothing_to_send: 'nothingToSend',
   draft_open: 'draftOpen',
   ai_off: 'aiOff',
   invalid_mode: 'invalidRequest',
