@@ -24,6 +24,7 @@ export function newDemoRoom(startedAt: string): DemoRoom {
     suggestions: [],
     proposalRun: null,
     posted: [],
+    agentRuns: [],
     scriptIndex: 0,
   }
 }
@@ -243,7 +244,7 @@ export function startNext(
 
 // The demo's drafts are the message drafts in its queue, all scripted and all ready. The API's
 // codes for a refused call are used, plus one of its own when the scripted lines have run out.
-const messageDrafts = (room: DemoRoom): MessageDraft[] =>
+export const messageDrafts = (room: DemoRoom): MessageDraft[] =>
   room.queue.filter((item): item is MessageDraft => item.kind === 'message')
 
 function toDraft(state: AppState, item: MessageDraft, active: DemoConversation): Draft {
@@ -258,7 +259,7 @@ function toDraft(state: AppState, item: MessageDraft, active: DemoConversation):
     state: 'ready',
     text: item.text,
     language: item.lang,
-    trigger: item.mention ? 'mention' : writer.role === 'consultant' ? 'consultant' : 'owner_message',
+    trigger: item.fromSpecialist ? 'specialist' : item.mention ? 'mention' : writer.role === 'consultant' ? 'consultant' : 'owner_message',
     answersMessageId: answered?.id ?? null,
     stale: false,
     failureReason: null,

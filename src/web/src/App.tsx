@@ -6,6 +6,7 @@ import { PrototypeBar } from './components/PrototypeBar'
 import { DemoRoomLayout, demoRoutes } from './DemoRoutes'
 import { RoomLayout } from './RoomLayout'
 import AskToJoin from './screens/AskToJoin'
+import Activity from './screens/Activity'
 import Discussion from './screens/Discussion'
 import Home from './screens/Home'
 import Privacy from './screens/Privacy'
@@ -32,12 +33,12 @@ function ConsultantScreen({ children }: { children: ReactNode }) {
   return me?.isConsultant ? <AppShell>{children}</AppShell> : <Navigate to="/" replace />
 }
 
-// Burak's queue: anyone else goes back to the room's idea page.
-function QueueScreen() {
+// Burak's queue and AI activity: anyone else goes back to the room's idea page.
+function QueueScreen({ activity }: { activity?: boolean }) {
   const { me } = useStore()
   const { projectId } = useParams()
   if (!me?.isConsultant) return <Navigate to={projectId ? roomPath(projectId) : '/'} replace />
-  return <Queue />
+  return activity ? <Activity /> : <Queue />
 }
 
 function AppRoutes() {
@@ -87,6 +88,7 @@ function AppRoutes() {
           <Route path="discussion" element={<Discussion />} />
           <Route path="summary" element={<Summary />} />
           <Route path="queue" element={<QueueScreen />} />
+          <Route path="activity" element={<QueueScreen activity />} />
           {/* The demo's private notes. */}
           {__DEMO__ && demoRoutes}
         </Route>

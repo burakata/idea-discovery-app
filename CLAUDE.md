@@ -141,7 +141,7 @@ and the Lead's suggestions for the shared summary, all Burak's (`/consultant/pro
 ask and to read, and `.../{proposalId}/approve` and `reject`; allowed in every AI mode, never confirmed, and
 owners never see them),
 and the private specialists' runs, all Burak's (`POST` and `GET /consultant/projects/{id}/agent-runs`: the Clarity Reviewer
-or the Domain Specialist reads the active conversation, allowed in every AI mode, never shown to owners),
+or the Domain Specialist reads the active conversation, allowed in every AI mode, never shown to owners; `.../agent-runs/{runId}/to-queue` turns a suggested text into an ordinary draft for his queue; his queue and the AI activity screen show them),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
 `.../conversations/{number}/lead` to ask for one, and
 `.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode

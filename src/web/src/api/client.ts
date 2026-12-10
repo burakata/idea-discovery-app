@@ -48,6 +48,7 @@ export function errorKey(status: number, code: string | null): ErrorKey {
 
 const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   invalid_request: 'invalidRequest',
+  invalid: 'invalidRequest',
   already_member: 'alreadyMember',
   already_invited: 'alreadyInvited',
   cannot_invite_consultant: 'ownEmail',

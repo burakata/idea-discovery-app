@@ -41,17 +41,19 @@ function toReviewer(r: Row): ReviewerResult | null {
 
   let ambiguity: ReviewerResult['ambiguity'] = null
   if (r.ambiguity != null) {
-    if (!isRow(r.ambiguity)) return null
-    const kind = ambiguityKinds.find((k) => k === r.ambiguity.kind)
-    const said = text(r.ambiguity.text)
+    const raw = r.ambiguity
+    if (!isRow(raw)) return null
+    const kind = ambiguityKinds.find((k) => k === raw.kind)
+    const said = text(raw.text)
     if (!kind || !said) return null
     ambiguity = { kind, text: said }
   }
 
-  if (!isRow(r.nextAction)) return null
-  const kind = actionKinds.find((k) => k === r.nextAction.kind)
-  const when = r.nextAction.when === 'now' || r.nextAction.when === 'later' ? r.nextAction.when : null
-  const rawLanguage = r.nextAction.language
+  const action = r.nextAction
+  if (!isRow(action)) return null
+  const kind = actionKinds.find((k) => k === action.kind)
+  const when = action.when === 'now' || action.when === 'later' ? action.when : null
+  const rawLanguage = action.language
   if (!kind || !when || (rawLanguage != null && !isLang(rawLanguage))) return null
   const language = isLang(rawLanguage) ? rawLanguage : null
   return {
@@ -60,7 +62,7 @@ function toReviewer(r: Row): ReviewerResult | null {
     evidence,
     ambiguity,
     interviewerIssue: textOrNull(r.interviewerIssue),
-    nextAction: { kind, text: textOrNull(r.nextAction.text), language, when },
+    nextAction: { kind, text: textOrNull(action.text), language, when },
     why,
     caution: textOrNull(r.caution),
   }
