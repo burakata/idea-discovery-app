@@ -30,6 +30,23 @@ public static class SummaryContext
         var window = await LoadWindowAsync(db, projectId, conversationId, ct);
         if (window is null) return null;
 
+        var text = new StringBuilder();
+        var instructions = await LoadInstructionsAsync(db, projectId, ct);
+        AppendProject(text, project, instructions);
+        var refs = await AppendSummaryAsync(db, projectId, text, ct);
+        AppendMessages(text, window);
+        text.AppendLine("Answer with the JSON object only, as your instructions describe. Use the statement refs and message numbers above.");
+
+        var people = window.Sent.Where(r => r.AuthorKind == MessageAuthorKind.Person).Select(r => r.Sequence).ToHashSet();
+        return new Built(text.ToString(), refs, people, window.LastSequence, instructions?.Number);
+    }
+
+    // The current summary as the model reads it: every statement that is not removed, in the order
+    // the summary read shows them. Returns the refs ("S1" ...) so an answer can name a statement.
+    // Shared with the specialists' context, so both show the summary the same way.
+    internal static async Task<Dictionary<string, SummaryProposalOutput.StatementRef>> AppendSummaryAsync(
+        AppDbContext db, Guid projectId, StringBuilder text, CancellationToken ct)
+    {
         // The same order as the summary read, so "S2" is the second statement the owners see.
         var statements = await db.SummaryStatements.AsNoTracking()
             .Where(s => s.ProjectId == projectId && s.RemovedAt == null)
@@ -44,9 +61,6 @@ public static class SummaryContext
         var names = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
 
-        var text = new StringBuilder();
-        var instructions = await LoadInstructionsAsync(db, projectId, ct);
-        AppendProject(text, project, instructions);
         text.AppendLine("<summary>");
         var refs = new Dictionary<string, SummaryProposalOutput.StatementRef>();
         for (var i = 0; i < statements.Count; i++)
@@ -80,10 +94,6 @@ public static class SummaryContext
             text.AppendLine("</statement>");
         }
         text.AppendLine("</summary>");
-        AppendMessages(text, window);
-        text.AppendLine("Answer with the JSON object only, as your instructions describe. Use the statement refs and message numbers above.");
-
-        var people = window.Sent.Where(r => r.AuthorKind == MessageAuthorKind.Person).Select(r => r.Sequence).ToHashSet();
-        return new Built(text.ToString(), refs, people, window.LastSequence, instructions?.Number);
+        return refs;
     }
 }

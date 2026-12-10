@@ -19,9 +19,11 @@
 
   <ItemGroup>
     <Content Include="Mail\Templates\*.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The Lead's, the summary and the translation prompts live in prompts/ at the repository root and are loaded from the build output. -->
+    <!-- The Lead's, the summary, the specialists' and the translation prompts live in prompts/ at the repository root and are loaded from the build output. -->
     <Content Include="..\..\..\prompts\interviewer.md" Link="Prompts\interviewer.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\summary.md" Link="Prompts\summary.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\prompts\clarity-reviewer.md" Link="Prompts\clarity-reviewer.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\prompts\domain-specialist.md" Link="Prompts\domain-specialist.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\translate.md" Link="Prompts\translate.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
