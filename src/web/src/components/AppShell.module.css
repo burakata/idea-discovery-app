@@ -408,7 +408,7 @@
 }
 
 /* Beside the sidebar the header is tight: the name alone, with the full line for screen readers. */
-@media (min-width: 900px) and (max-width: 1099px) {
+@media (min-width: 900px) and (max-width: 1279px) {
   .whoFull {
     position: absolute;
     width: 1px;
@@ -419,5 +419,12 @@
 
   .whoName {
     display: inline;
+  }
+}
+
+/* The sidebar beside it already names the app, so the project name gets the room. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .crumbPath {
+    display: none;
   }
 }
