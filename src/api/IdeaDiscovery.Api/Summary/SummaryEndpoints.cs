@@ -215,7 +215,7 @@ public static class SummaryEndpoints
                 var spent = await db.SummaryCorrectionTranslations.AsNoTracking().Where(t => t.ReactionId == reaction.Id).ToListAsync();
                 db.TranslationSpends.AddRange(spent.Select(t => new TranslationSpend
                 {
-                    Id = Guid.NewGuid(), Attempts = t.Attempts, At = t.UpdatedAt,
+                    Id = Guid.NewGuid(), UserId = reaction.UserId, Attempts = t.Attempts, At = t.UpdatedAt,
                 }));
                 await db.SummaryCorrectionTranslations.Where(t => t.ReactionId == reaction.Id).ExecuteDeleteAsync();
             }

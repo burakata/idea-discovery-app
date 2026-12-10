@@ -25,6 +25,8 @@ public sealed class TranslationWorker(
     public const int MaxAttempts = 3;
     // A text too long for the model's limit would be cut off again: this failure is final, not retried.
     private const string CutOff = "max_tokens";
+    // The author's daily limit was reached, so no call was made: also final, not retried.
+    public const string PersonLimit = "cap_reached";
 
     // A translation can be longer than its message.
     public const int MaxTranslationLength = 12_000;
@@ -91,6 +93,14 @@ public sealed class TranslationWorker(
                 .Select(m => m.Text).SingleAsync(stop);
         if (text is null) return true; // the correction was taken back since it was picked
 
+        var author = await AuthorOfAsync(db, item, stop);
+        if (author is { } person && await IsOverPersonLimitAsync(db, person, since, stop))
+        {
+            await StoreCapReachedAsync(db, item);
+            log.LogWarning("The daily translation limit per person was reached for user {UserId}.", person);
+            return true;
+        }
+
         string? output = null;
         string? failure = null;
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
@@ -114,8 +124,85 @@ public sealed class TranslationWorker(
         }
 
         var (state, translation, invalid) = failure is null ? Interpret(output!) : (TranslationState.Failed, null, failure);
-        await StoreAsync(db, item, text, state, translation, invalid);
+        await StoreAsync(db, item, text, state, translation, invalid, author);
         return true;
+    }
+
+    // Whose words the text is, when that person is limited: an owner who wrote the message, or
+    // reacted with the correction. Null for the assistant's messages and for the consultant, who
+    // are never limited.
+    private static async Task<Guid?> AuthorOfAsync(AppDbContext db, Item item, CancellationToken stop)
+    {
+        Guid? author = item.Correction
+            ? await db.SummaryReactions.AsNoTracking().Where(r => r.Id == item.SourceId)
+                .Select(r => (Guid?)r.UserId).SingleOrDefaultAsync(stop)
+            : await db.Messages.AsNoTracking()
+                .Where(m => m.Id == item.SourceId && m.AuthorKind == MessageAuthorKind.Person)
+                .Select(m => m.AuthorId).SingleOrDefaultAsync(stop);
+        if (author is not { } person) return null;
+        var consultant = await db.Users.AsNoTracking().Where(u => u.Id == person)
+            .Select(u => u.IsConsultant).SingleOrDefaultAsync(stop);
+        return consultant ? null : person;
+    }
+
+    // The person's model calls for translations in the last day. Deliberately across all projects
+    // (no project filter): the limit protects the app-wide daily pool, which every project shares.
+    // Rows refused for this limit have no attempts, so they add nothing.
+    private async Task<bool> IsOverPersonLimitAsync(AppDbContext db, Guid person, DateTime since, CancellationToken stop)
+    {
+        var used =
+            (await (from t in db.MessageTranslations.AsNoTracking()
+                    join m in db.Messages.AsNoTracking() on t.MessageId equals m.Id
+                    where m.AuthorKind == MessageAuthorKind.Person && m.AuthorId == person && t.UpdatedAt >= since
+                    select (int?)t.Attempts).SumAsync(stop) ?? 0)
+            + (await (from t in db.SummaryCorrectionTranslations.AsNoTracking()
+                    join r in db.SummaryReactions.AsNoTracking() on t.ReactionId equals r.Id
+                    where r.UserId == person && t.UpdatedAt >= since
+                    select (int?)t.Attempts).SumAsync(stop) ?? 0)
+            + (await db.TranslationSpends.AsNoTracking().Where(t => t.UserId == person && t.At >= since)
+                .SumAsync(t => (int?)t.Attempts, stop) ?? 0);
+        return used >= ai.MaxTranslationsPerPersonPerDay;
+    }
+
+    // No model call: the pair is final, so the original stays shown alone. A new row has no
+    // attempts, so it adds nothing to any count; a row that failed before keeps the attempts it made.
+    private async Task StoreCapReachedAsync(AppDbContext db, Item item)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        await Retrying(async () =>
+        {
+            db.ChangeTracker.Clear(); // a retry must not add the row twice
+            if (item.Correction)
+            {
+                var changed = await db.SummaryCorrectionTranslations
+                    .Where(t => t.ReactionId == item.SourceId && t.Language == item.Target)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
+                        .SetProperty(t => t.UpdatedAt, now));
+                if (changed > 0) return 0;
+                db.SummaryCorrectionTranslations.Add(new SummaryCorrectionTranslation
+                {
+                    Id = Guid.NewGuid(), ReactionId = item.SourceId, Language = item.Target, State = TranslationState.Failed,
+                    Attempts = 0, FailureReason = PersonLimit, CreatedAt = now, UpdatedAt = now,
+                });
+            }
+            else
+            {
+                var changed = await db.MessageTranslations
+                    .Where(t => t.MessageId == item.SourceId && t.Language == item.Target)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
+                        .SetProperty(t => t.UpdatedAt, now));
+                if (changed > 0) return 0;
+                db.MessageTranslations.Add(new MessageTranslation
+                {
+                    Id = Guid.NewGuid(), MessageId = item.SourceId, Language = item.Target, State = TranslationState.Failed,
+                    Attempts = 0, FailureReason = PersonLimit, CreatedAt = now, UpdatedAt = now,
+                });
+            }
+            await db.SaveChangesAsync();
+            return 0;
+        });
     }
 
     // The marker alone means the message is already in the target language. Otherwise the
@@ -152,7 +239,7 @@ public sealed class TranslationWorker(
                 from t in db.MessageTranslations.AsNoTracking()
                 join m in db.Messages.AsNoTracking() on t.MessageId equals m.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
-                    && t.FailureReason != CutOff
+                    && t.FailureReason != CutOff && t.FailureReason != PersonLimit
                     && m.Language != target
                 select new { m.Id, At = m.CreatedAt, m.Sequence, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var due = failed.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
@@ -175,7 +262,7 @@ public sealed class TranslationWorker(
                 join r in db.SummaryReactions.AsNoTracking() on t.ReactionId equals r.Id
                 join st in db.SummaryStatements.AsNoTracking() on r.StatementId equals st.Id
                 where t.Language == target && t.State == TranslationState.Failed && t.Attempts < MaxAttempts
-                    && t.FailureReason != CutOff
+                    && t.FailureReason != CutOff && t.FailureReason != PersonLimit
                     && r.Correction != null && r.CorrectionLanguage != target && st.RemovedAt == null
                 select new { r.Id, At = r.UpdatedAt, t.Attempts, t.UpdatedAt }).ToListAsync(stop);
             var dueCorrection = failedCorrections.Where(f => f.UpdatedAt <= now.AddMinutes(-f.Attempts))
@@ -196,7 +283,8 @@ public sealed class TranslationWorker(
     // sets the text's language label to the target, in the same transaction; that column is
     // the only part of a message or correction this worker ever writes.
     private async Task StoreAsync(
-        AppDbContext db, Item item, string translated, TranslationState state, string? text, string? failure)
+        AppDbContext db, Item item, string translated, TranslationState state, string? text, string? failure,
+        Guid? author)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var stored = await Retrying(async () =>
@@ -209,7 +297,7 @@ public sealed class TranslationWorker(
             if (item.Correction && !await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId
                     && r.Correction == translated && r.CorrectionLanguage != item.Target))
             {
-                db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), Attempts = 1, At = now });
+                db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), UserId = author, Attempts = 1, At = now });
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
                 return false;

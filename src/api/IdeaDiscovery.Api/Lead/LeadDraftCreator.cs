@@ -113,10 +113,11 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         return new CreateResult(CreateKind.Created, draft);
     }
 
-    // The per-person limit, counted within this project (like the project cap). Only an owner
-    // is limited: Burak's messages and his own asks and redrafts (requestedById is set) are not.
-    // Returns the person when the draft for their message is over the limit. Drafts refused
-    // for a cap do not count.
+    // The per-person limits. The hourly one is counted within this project (like the project cap).
+    // The daily one is deliberately counted across all projects: it protects the app-wide daily
+    // pool, which every project shares. Only an owner is limited: Burak's messages and his own
+    // asks and redrafts (requestedById is set) are not. Returns the person when the draft for
+    // their message is over either limit. Drafts refused for a cap do not count.
     private async Task<Guid?> OverPersonLimitAsync(AppDbContext db, Guid projectId, Guid messageId, DateTime now)
     {
         var author = await db.Messages.AsNoTracking()
@@ -127,15 +128,20 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         if (!isOwner) return null;
 
         var hourAgo = now.AddHours(-1);
-        var count = await (
+        var dayAgo = now.AddDays(-1);
+        var theirs =
             from d in db.LeadDrafts.AsNoTracking()
             join m in db.Messages.AsNoTracking() on d.AnswersMessageId equals (Guid?)m.Id
-            where d.ProjectId == projectId && d.CreatedAt >= hourAgo && d.RequestedById == null
+            where d.RequestedById == null
                 && (d.FailureReason != CapReached || d.FailureReason == null)
                 && (d.Trigger == LeadDraftTrigger.OwnerMessage || d.Trigger == LeadDraftTrigger.Mention)
                 && m.AuthorId == person
-            select d.Id).CountAsync();
-        return count >= ai.MaxLeadCallsPerPersonPerHour ? person : null;
+            select new { d.ProjectId, d.CreatedAt };
+        var count = await theirs.CountAsync(d => d.ProjectId == projectId && d.CreatedAt >= hourAgo);
+        if (count >= ai.MaxLeadCallsPerPersonPerHour) return person;
+        // Across projects on purpose: no ProjectId filter.
+        var today = await theirs.CountAsync(d => d.CreatedAt >= dayAgo);
+        return today >= ai.MaxLeadCallsPerPersonPerDay ? person : null;
     }
 
     // The model-call caps: chat drafts and summary runs count together, and those refused
