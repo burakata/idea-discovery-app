@@ -238,6 +238,7 @@ Once, on your computer:
    SSH config.
 3. If your SSH key has a passphrase, add it to the Windows ssh-agent once
    (`ssh-add`), or the script asks for the passphrase at each of its four connections.
+   It uses Windows' own `ssh`, `scp` and `tar`, even when started from Git Bash.
 4. Make sure the server has the `sqlite3` tool (`sudo apt install -y sqlite3`); the
    script checks and stops without it, because a rollback needs it.
 
@@ -266,8 +267,11 @@ The script:
   already runs, and an older one: going back is a rollback (below).
 - shows what it will do. With `-DryRun` it stops there, having changed nothing.
   Otherwise it asks you to type `yes`.
-- copies the files to the server one by one, then runs `./update.sh <id>` there and shows
-  its output. It stops at the first failure and prints the rollback command.
+- copies each file by name to a staging folder on the server, moves them into place, then
+  runs `./update.sh <id>` there and shows its output. It stops at the first failure. If
+  `update.sh` fails, follow its last lines: up to step 3/5 nothing was switched (start the
+  API again with `docker compose up -d` if it was stopped); from step 4/5 on, go back with
+  `./rollback.sh`, as below. The script prints the command with the right tag.
 
 ### By hand, if the script cannot run
 

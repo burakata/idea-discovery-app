@@ -24,6 +24,19 @@ $DeployFiles = @(
 )
 $Scripts = @('update.sh', 'rollback.sh', 'cleanup.sh', 'lib.sh')
 $NamePattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+# The one repository whose CI decides what counts as "published".
+$Repo = 'burakata/idea-discovery-app'
+$Tools = @{}
+
+function Resolve-Tool {
+  # Prefers Windows' own tool over whatever comes first on PATH (Git Bash puts
+  # Git's GNU tar and ssh first, which read C:\ as a host and skip the ssh-agent).
+  param([string]$Name, [string]$WindowsPath)
+  if ($WindowsPath -and (Test-Path -LiteralPath $WindowsPath -PathType Leaf)) { return $WindowsPath }
+  $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $cmd) { throw "$Name was not found (looked in $WindowsPath and on PATH)." }
+  return $cmd.Source
+}
 
 function Invoke-Native {
   # Runs an executable and throws when it fails. With -Capture returns its
@@ -68,14 +81,14 @@ function Get-DeploySettings {
 function Get-RunState {
   # Says whether a commit on main was published by CI, and if not, why not.
   param([string]$Sha)
-  $json = (Invoke-Native -Exe 'gh' -CmdArgs @('run', 'list', '--workflow', 'ci.yml', '--branch', 'main', '--event', 'push', '--commit', $Sha, '--json', 'databaseId,status,conclusion') -Capture) -join "`n"
+  $json = (Invoke-Native -Exe 'gh' -CmdArgs @('run', 'list', '--workflow', 'ci.yml', '--branch', 'main', '--event', 'push', '--commit', $Sha, '--json', 'databaseId,status,conclusion', '--repo', $Repo) -Capture) -join "`n"
   $runs = @()
-  if ($json.Trim()) { $runs = @($json | ConvertFrom-Json) }
+  if ($json.Trim()) { $parsed = $json | ConvertFrom-Json; $runs = @($parsed) }
   if ($runs.Count -eq 0) { return @{ Deployable = $false; Reason = 'no CI run on main yet' } }
   $publishFailed = $false
   foreach ($r in $runs) {
     if ($r.status -ne 'completed' -or $r.conclusion -ne 'success') { continue }
-    $jobsJson = (Invoke-Native -Exe 'gh' -CmdArgs @('run', 'view', [string]$r.databaseId, '--json', 'jobs') -Capture) -join "`n"
+    $jobsJson = (Invoke-Native -Exe 'gh' -CmdArgs @('run', 'view', [string]$r.databaseId, '--json', 'jobs', '--repo', $Repo) -Capture) -join "`n"
     $jobs = @(($jobsJson | ConvertFrom-Json).jobs)
     $pub = @($jobs | Where-Object { $_.name -eq 'Publish images' })
     if ($pub.Count -gt 0 -and $pub[0].conclusion -eq 'success') { return @{ Deployable = $true; Reason = '' } }
@@ -129,12 +142,23 @@ function Select-DeployCommit {
 }
 
 function Invoke-Main {
-  foreach ($tool in @('git', 'gh', 'ssh', 'scp', 'tar')) {
+  foreach ($tool in @('git', 'gh')) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool was not found on PATH." }
   }
+  $sys = $env:SystemRoot
+  $Tools['tar'] = Resolve-Tool -Name 'tar' -WindowsPath (Join-Path $sys 'System32\tar.exe')
+  $Tools['ssh'] = Resolve-Tool -Name 'ssh' -WindowsPath (Join-Path $sys 'System32\OpenSSH\ssh.exe')
+  $Tools['scp'] = Resolve-Tool -Name 'scp' -WindowsPath (Join-Path $sys 'System32\OpenSSH\scp.exe')
   $root = (& git -C $PSScriptRoot rev-parse --show-toplevel)
   if ($LASTEXITCODE -ne 0) { throw 'This script must run inside the repository.' }
   $root = $root.Trim()
+
+  $origin = ((& git -C $root remote get-url origin) -join '').Trim()
+  if ($LASTEXITCODE -ne 0) { throw 'This repository has no remote called origin.' }
+  $okOrigins = @("https://github.com/$Repo", "https://github.com/$Repo.git", "git@github.com:$Repo", "git@github.com:$Repo.git")
+  if ($okOrigins -cnotcontains $origin) {
+    throw "origin is $origin, not github.com/$Repo. Deploys only use builds published by $Repo; with another origin (a fork) the script could not tell what was published."
+  }
 
   $cfg = Get-DeploySettings -Root $root
   $target = $cfg.Host
@@ -160,7 +184,13 @@ function Invoke-Main {
     $out = Join-Path $tmp 'out'
     $null = New-Item -ItemType Directory -Path $out
     Invoke-Native -Exe 'git' -CmdArgs (@('-C', $root, 'archive', "--output=$tarFile", $sha) + $DeployFiles) -What 'git archive'
-    Invoke-Native -Exe 'tar' -CmdArgs @('-xf', $tarFile, '-C', $out) -What 'tar'
+    # Relative paths from inside the temp folder, so even a GNU tar never sees a drive letter.
+    Push-Location $tmp
+    try {
+      Invoke-Native -Exe $Tools['tar'] -CmdArgs @('-xf', 'deploy.tar', '-C', 'out') -What 'tar'
+    } finally {
+      Pop-Location
+    }
     foreach ($p in $DeployFiles) {
       $f = Join-Path $out ($p -replace '/', '\')
       if (-not (Test-Path -LiteralPath $f)) { throw "$p is missing from commit $short." }
@@ -175,7 +205,7 @@ function Invoke-Main {
       'echo sqlite3=$(command -v sqlite3 >/dev/null 2>&1 && echo yes || echo no); ' +
       'echo docker=$(docker info >/dev/null 2>&1 && echo yes || echo no); ' +
       'echo image=$(docker ps --filter label=com.docker.compose.project=idea-discovery --filter label=com.docker.compose.service=api --format ''{{.Image}}'' 2>/dev/null | head -n 1)'
-    $lines = Invoke-Native -Exe 'ssh' -CmdArgs ($sshOpts + @($target, $check)) -Capture -What "ssh to $target"
+    $lines = Invoke-Native -Exe $Tools['ssh']-CmdArgs ($sshOpts + @($target, $check)) -Capture -What "ssh to $target"
     $state = @{}
     foreach ($l in $lines) {
       if ($l -match '^(env|sqlite3|docker|image)=(.*)$') { $state[$Matches[1]] = $Matches[2].Trim() }
@@ -197,7 +227,7 @@ function Invoke-Main {
       & git -C $root rev-parse --verify --quiet "${running}^{commit}" | ForEach-Object { $known = $_ }
       if ($known) {
         if (Test-GitAncestor -Root $root -Older $sha -Newer $running) {
-          throw "Commit $short is older than the running build. Going back is a rollback; on the server: ./rollback.sh $sha"
+          throw "Commit $short is older than the running build. Going back is a rollback, done on the server with rollback.sh; see docs/deployment.md section 8 (Roll back)."
         }
         $runInfo = Get-CommitInfo -Root $root -Sha $running
         $runningNote = "$running ($($runInfo.Subject))"
@@ -230,12 +260,12 @@ function Invoke-Main {
 
     # a. Fresh private folder for the incoming files.
     try {
-      Invoke-Native -Exe 'ssh' -CmdArgs ($sshOpts + @($target, 'rm -rf ~/idea-discovery/.incoming && mkdir -m 700 ~/idea-discovery/.incoming')) -What 'Preparing the server folder'
+      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOpts + @($target, 'rm -rf ~/idea-discovery/.incoming && mkdir -m 700 ~/idea-discovery/.incoming')) -What 'Preparing the server folder'
       # b. Copy the files one by one, from inside the extraction folder so no drive letter looks like a host.
       $names = $DeployFiles | ForEach-Object { 'deploy\' + (Split-Path $_ -Leaf) }
       Push-Location $out
       try {
-        Invoke-Native -Exe 'scp' -CmdArgs ($sshOpts + $names + @("${target}:idea-discovery/.incoming/")) -What 'scp'
+        Invoke-Native -Exe $Tools['scp']-CmdArgs ($sshOpts + $names + @("${target}:idea-discovery/.incoming/")) -What 'scp'
       } finally {
         Pop-Location
       }
@@ -247,17 +277,18 @@ function Invoke-Main {
     $moves = ($DeployFiles | ForEach-Object { $n = Split-Path $_ -Leaf; "mv .incoming/$n $n" }) -join ' && '
     $remote = "cd ~/idea-discovery && $moves && rmdir .incoming && chmod +x " + ($Scripts -join ' ') + " && ./update.sh $sha"
     try {
-      Invoke-Native -Exe 'ssh' -CmdArgs ($sshOpts + @($target, $remote)) -What 'The update on the server'
+      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOpts + @($target, $remote)) -What 'The update on the server'
     } catch {
-      $back = 'the previous tag update.sh printed above'
+      $back = 'the previous tag update.sh printed'
       if ($running) { $back = $running }
       Write-Host ''
       Write-Host "ERROR: $($_.Exception.Message)"
-      Write-Host 'Read the last lines update.sh printed first: if it failed before switching builds (for example the image download), the old build is still running.'
-      Write-Host 'To go back to the previous build:'
+      Write-Host 'Follow the last lines update.sh printed. If they show no update.sh step at all, it never ran and nothing changed.'
+      Write-Host 'If it stopped at step 3/5 or earlier, nothing was switched. If the API is stopped, start it on the server:'
       Write-Host "  ssh $target"
-      Write-Host '  cd ~/idea-discovery'
-      Write-Host "  ./rollback.sh $back"
+      Write-Host '  cd ~/idea-discovery && docker compose up -d'
+      Write-Host 'If it reached step 4/5 or 5/5, go back on the server:'
+      Write-Host "  cd ~/idea-discovery && ./rollback.sh $back"
       Write-Host 'More in docs/deployment.md section 8.'
       throw 'Deploy did not finish.'
     }
