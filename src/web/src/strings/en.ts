@@ -156,7 +156,7 @@ const en = {
     seeSummary: 'Open shared summary',
     similarTitle: 'Similar businesses',
     similarSub: 'Only here to help the conversation. Your idea does not have to match any of them.',
-    similarQuestion: 'Which of these feels closest to your idea, and what would be different?',
+    similarQuestion: 'What would be different in your idea?',
     visit: 'Visit website',
     empty: 'Nothing here yet.',
   },
