@@ -249,7 +249,7 @@ export const consultant = {
     summaryTextTooLong: 'One of the texts is too long. Shorten it and try again.',
     summaryUnknownSpeaker: 'Only owners of this project can be named. Reload the page.',
     proposalNoConversation: 'There is no discussion to read yet.',
-    proposalRunInProgress: 'The assistant is already working on this. Wait for it to finish.',
+    proposalRunInProgress: 'This is already being worked on. Wait for it to finish.',
     nothingToSend: 'There is nothing in this answer to send to the owners.',
     proposalDealtWith: 'This suggestion has already been dealt with. The list is up to date now.',
     proposalStatementChanged: 'That statement has changed since this was written. Reject this suggestion and ask again.',

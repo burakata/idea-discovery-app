@@ -100,7 +100,7 @@ SummaryStatements|Id TEXT, ProjectId TEXT
 SummaryCorrectionTranslations|ReactionId TEXT
 SummaryStatementSpeakers|UserId TEXT
 MessageTranslations|MessageId TEXT
-LeadDrafts|State TEXT, ConversationId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
+LeadDrafts|State TEXT, ConversationId TEXT, AgentRunId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
 SummaryProposalRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
 SummaryProposals|Id TEXT, RunId TEXT, ProjectId TEXT, State TEXT, TextEn TEXT, TextTr TEXT, OriginalTextEn TEXT, OriginalTextTr TEXT, DecidedById TEXT
 SummaryProposalSources|ProposalId TEXT, MessageId TEXT
@@ -167,6 +167,10 @@ DELETE FROM SummaryProposalSources WHERE MessageId IN
 -- Specialist runs (Burak-only) may quote or restate the person: always, every run in a project the person is or was
 -- a member of, or reacted in, goes, with its sources; when the messages are deleted, also every run in a conversation
 -- the person wrote in.
+-- A draft made from such a run (Send to my queue) holds the run's text: one not approved goes with it. (In a
+-- conversation the person wrote in, the drafts already went above.)
+DELETE FROM LeadDrafts WHERE State <> 'Approved' AND AgentRunId IN
+  (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
 DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
 DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project);
 DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ConversationId IN

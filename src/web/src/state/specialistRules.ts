@@ -2,6 +2,9 @@
 import type { AgentRole, AgentRun, Draft } from './context'
 import { hasOpenDraft } from './draftRules'
 
+// The longest topic the Domain Specialist takes; the API refuses more.
+export const MAX_TOPIC_LENGTH = 500
+
 // The newest run of a role (the list is newest first), whatever its state.
 export const latestRun = (runs: AgentRun[], role: AgentRole): AgentRun | undefined =>
   runs.find((run) => run.role === role)
@@ -12,7 +15,7 @@ export const runWorking = (run: AgentRun | undefined): boolean => run?.state ===
 export const anyRunWorking = (runs: AgentRun[]): boolean => runs.some(runWorking)
 
 // The owner-facing words a finished run suggests; the same rule as the server's to-queue.
-export function suggestedText(run: AgentRun): string | null {
+export function suggestedText(run: Pick<AgentRun, 'state' | 'result'>): string | null {
   const result = run.state === 'done' ? run.result : null
   if (result?.role === 'domain_specialist') return `${result.explanation}\n\n${result.question}`
   if (result?.role === 'clarity_reviewer' && result.nextAction.kind !== 'none') return result.nextAction.text

@@ -151,6 +151,25 @@ public class SpecialistToQueueTests
         Assert.Single(await r.Burak.Drafts(r.ProjectId));
     }
 
+    [Fact]
+    public async Task A_redraft_of_a_specialists_draft_is_an_ordinary_lead_redraft()
+    {
+        using var f = new RoomsFactory();
+        var (r, runId) = await FinishedReviewer(f);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.Burak.Post(ToQueueUrl(r.ProjectId, runId))).StatusCode);
+        // A new message makes the draft stale, so it can be redrafted.
+        await r.Says(r.Owner2, "We also take orders by email.");
+        var first = Assert.Single(await r.Burak.Drafts(r.ProjectId), d => d.Trigger == "specialist");
+        Assert.True(first.Stale);
+
+        var response = await r.Burak.Post(RedraftUrl(r.ProjectId, first.Id));
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var next = await r.Burak.WaitForDraft(r.ProjectId, first.Id);
+        Assert.Equal("consultant", next.Trigger);
+        Assert.NotEqual(Marker, next.Text);
+    }
+
     [Theory]
     [InlineData("none", null)]
     [InlineData("none", "Some text the model left behind.")]

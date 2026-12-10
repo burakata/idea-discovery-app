@@ -83,7 +83,7 @@ describe('the demo’s specialists as the API would give them', () => {
     expect((await refusal(demo.actions.sendRunToQueue(home.id, seeded.id))).code).toBe('draft_open')
   })
 
-  it('refuses to send in Off, after the discussion finished, and a result with nothing to send', async () => {
+  it('refuses to send in Off, after the discussion finished, and a run that does not exist', async () => {
     const off = demoAs('burak')
     await off.actions.rejectDraft(home.id, 'seed-q1')
     await off.actions.setAiMode(home.id, 1, 'off')
@@ -97,5 +97,28 @@ describe('the demo’s specialists as the API would give them', () => {
     const empty = demoAs('burak')
     await empty.actions.rejectDraft(home.id, 'seed-q1')
     expect((await refusal(empty.actions.sendRunToQueue(home.id, 'nope'))).status).toBe(404)
+  })
+
+  it('refuses a result whose next action is none with nothing_to_send', async () => {
+    const state = createInitialState()
+    const room = state.rooms[home.id]
+    const [seeded] = room.agentRuns
+    const result = seeded.result
+    if (result?.role !== 'clarity_reviewer') throw new Error('the seeded run is a review')
+    const quiet = {
+      ...state,
+      rooms: {
+        ...state.rooms,
+        [home.id]: {
+          ...room,
+          queue: room.queue.filter((item) => item.kind !== 'message'),
+          agentRuns: [
+            { ...seeded, result: { ...result, nextAction: { kind: 'none' as const, text: null, language: null, when: 'later' as const } } },
+          ],
+        },
+      },
+    }
+    const demo = demoAs('burak', quiet)
+    expect((await refusal(demo.actions.sendRunToQueue(home.id, seeded.id))).code).toBe('nothing_to_send')
   })
 })

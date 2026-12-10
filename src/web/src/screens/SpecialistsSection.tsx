@@ -5,7 +5,7 @@ import { TextArea } from '../components/Field'
 import { Pill } from '../components/Pill'
 import { isOff } from '../state/aiMode'
 import type { AgentRole, AgentRun, Room } from '../state/context'
-import { latestRun, runWorking, sendBlock, suggestedText } from '../state/specialistRules'
+import { MAX_TOPIC_LENGTH, latestRun, runWorking, sendBlock, suggestedText } from '../state/specialistRules'
 import { useStore } from '../state/store'
 import type { DraftsView } from '../state/useDraftFeed'
 import { fill } from '../strings'
@@ -17,7 +17,6 @@ import styles from './Specialists.module.css'
 import queueStyles from './Queue.module.css'
 
 const s = c.specialists
-export const MAX_TOPIC_LENGTH = 500
 
 // Burak's specialists on his queue page, in both builds: ask each one, and read its latest answer.
 // Only he sees this, and it is not counted in the queue's badge. The runs come from the drafts feed.

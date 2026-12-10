@@ -7,12 +7,12 @@ import { DEFAULT_LANG, otherLang, type Lang } from '../languages'
 import { fill } from '../strings'
 import { demoConsultant } from '../strings/demo'
 import type { AgentResult, AgentRole, AgentRun, AgentSource } from './context'
+import { MAX_TOPIC_LENGTH, suggestedText as suggestedTextOf } from './specialistRules'
 import { activeOf, messageDrafts } from './demoRoom'
 import type { AppState, DemoAgentRun, DemoConversation, MessageDraft, Room } from './types'
 
 // The simulated run takes this long, so "working" is seen once.
 export const DEMO_AGENT_RUN_MS = 1500
-export const MAX_TOPIC_LENGTH = 500
 
 const sample = demoConsultant.queue.specialistSample
 
@@ -152,15 +152,13 @@ export function finishAllRuns(state: AppState): AppState {
   )
 }
 
-// The owner-facing words a finished run suggests, as the API's to-queue reads them.
+// The owner-facing words a finished run suggests (the rule is specialistRules.ts's) and their language.
 export function suggestedText(run: DemoAgentRun): { text: string; language: Lang } | null {
-  const result = run.state === 'done' ? run.result : null
-  if (result?.role === 'domain_specialist') return { text: `${result.explanation}\n\n${result.question}`, language: result.language }
-  if (result?.role === 'clarity_reviewer') {
-    const action = result.nextAction
-    if (action.kind !== 'none' && action.text) return { text: action.text, language: action.language ?? DEFAULT_LANG }
-  }
-  return null
+  const text = suggestedTextOf(run)
+  const result = run.result
+  if (!text || !result) return null
+  const language = result.role === 'domain_specialist' ? result.language : result.nextAction.language
+  return { text, language: language ?? DEFAULT_LANG }
 }
 
 // Refuses as POST .../to-queue does: 404, not_active, ai_off, nothing_to_send, draft_open.

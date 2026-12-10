@@ -708,7 +708,7 @@ public sealed class CleanupScriptTests
 
     // ---- the specialists' runs ----
 
-    private sealed record Runs(Guid InProject, Guid OtherProject);
+    private sealed record Runs(Guid InProject, Guid OtherProject, Guid UnapprovedDraft);
 
     // A run in A's project that cites A's message (requested by A), and a run in another project A
     // is not part of (also requested by A), which stays.
@@ -741,7 +741,16 @@ public sealed class CleanupScriptTests
             db.AgentRuns.AddRange(inProject, elsewhere);
             db.SaveChanges();
             db.AgentRunSources.Add(new AgentRunSource { RunId = inProject.Id, MessageId = w.MessageA });
-            seeded = new Runs(inProject.Id, elsewhere.Id);
+            // A draft made from the run (Send to my queue), waiting in the queue: it holds the run's text.
+            var draft = new LeadDraft
+            {
+                Id = Guid.NewGuid(), ProjectId = w.Project, ConversationId = conversation.Id, State = LeadDraftState.Ready,
+                Trigger = LeadDraftTrigger.Specialist, AgentRunId = inProject.Id, RequestedById = w.Consultant,
+                PromptVersion = "v1", Text = "A suggested question.", OriginalText = "A suggested question.",
+                CreatedAt = Now, UpdatedAt = Now,
+            };
+            db.LeadDrafts.Add(draft);
+            seeded = new Runs(inProject.Id, elsewhere.Id, draft.Id);
             return 0;
         });
         return seeded!;
@@ -777,6 +786,8 @@ public sealed class CleanupScriptTests
         Assert.Equal(0, Count(w.Path, "SELECT COUNT(*) FROM AgentRunSources"));
         // Another project: the run stays, and A is no longer named as who asked.
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM AgentRuns WHERE Id = '{s.OtherProject}' COLLATE NOCASE AND RequestedById IS NULL"));
+        // The draft made from a removed run goes with it.
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE Id = '{s.UnapprovedDraft}' COLLATE NOCASE"));
         Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
     }
 

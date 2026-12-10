@@ -53,6 +53,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      (with the message it rests on; "Suggest summary changes" simulates a run and finds one more),
      and a job-flow change that records one owner's view while the step stays
      a question.
+     Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. The sidebar's "AI activity" lists every run.
   4. In the Discussion, set the AI mode to **Automatic** (Burak's
      participants panel on desktop, **More** › **AI mode** on phones), switch
      to an owner and send another message. The reply arrives by itself after
@@ -117,6 +118,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | After the last scripted line the assistant produces nothing more | A real discussion has no fixed end |
 | The assistant answers every owner message and never stays quiet | `NO_PUBLIC_REPLY` when a message is between people |
 | The summary suggestions are hand-written and seeded: "Suggest summary changes" only pretends to read the discussion and finds the next scripted one. The job-flow change is hand-written and seeded too | Written by the Lead from `prompts/summary.md` when Burak asks, for statements only (the job flow comes later); it writes both languages of a suggestion for Burak to check and approve |
+| The specialists are simulated: asking only pretends to read the discussion and shows a generic sample answer built from the real message numbers (one review is seeded). "Send to my queue" makes a real demo draft, and the AI activity screen lists the simulated runs | The Clarity Reviewer and the Domain Specialist, called from the server with `prompts/clarity-reviewer.md` and `prompts/domain-specialist.md`; Burak alone sees their answers and the log |
 | The private note is one hand-written sample | Written by the AI from `prompts/consultant-notes.md` when Burak asks |
 | Translations of the seeded messages are hand-written. Anything typed in the demo shows no translation line (decided 2026-11-26: nothing until a real translation exists) | Translations from `prompts/translate.md` for every message and owners' corrections. Summary statements are not machine-translated: Burak types each one in English and Turkish |
 | The language of a typed message is taken to be the writer's language setting | Detect the language actually written |
