@@ -4,6 +4,7 @@
 // build includes this file (it is imported by demoStore.tsx).
 import { ApiError } from '../api/client'
 import { projects } from '../projects'
+import { emptyBilingual } from '../projects/types'
 import { imageVersionOf } from './demoImage'
 import type {
   Invitation,
@@ -117,7 +118,13 @@ export function detailsOf(state: AppState, projectId: string): ProjectDetails {
     }
   })
   members.sort((a, b) => Number(b.role === 'consultant') - Number(a.role === 'consultant'))
-  return { id: projectId, title: texts.title, intro: texts.intro, imageVersion: imageVersionOf(state, projectId), members }
+  // Burak's own instructions if he has saved any, else the sample's, else none.
+  const sample = projects.find((project) => project.id === projectId)
+  const instructions = texts.instructions ?? sample?.aiInstructions ?? emptyBilingual()
+  return {
+    id: projectId, title: texts.title, intro: texts.intro, instructions,
+    imageVersion: imageVersionOf(state, projectId), members,
+  }
 }
 
 export function invitationsOf(state: AppState, projectId: string): Invitation[] {

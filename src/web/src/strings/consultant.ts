@@ -190,6 +190,11 @@ export const consultant = {
     imageRemoveBody: 'Owners will see the plain illustration again.',
     imageRemoveConfirm: 'Remove',
     imageRemoving: 'Removing…',
+    instructionsTitle: 'Instructions for the AI assistant',
+    instructionsHint:
+      'Background and guidance for the assistant on this project. Owners never see this. The assistant’s core rules always apply.',
+    instructionsHintLimit: 'Optional. Up to {max} characters.',
+    instructionsTooLong: 'The instructions are longer than {max} characters.',
   },
   people: {
     title: 'People',

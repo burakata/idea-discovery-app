@@ -11,7 +11,7 @@ import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoProjectForm } from '../strings/demo'
 import { ConfirmDialog } from './PeopleDialogs'
-import { cleanDraft, emptyDraft, formGroups, PROJECT_LIMITS, validateDraft } from './projectFormRules'
+import { cleanDraft, emptyDraft, formGroups, INSTRUCTIONS_LIMIT, PROJECT_LIMITS, validateDraft } from './projectFormRules'
 import styles from './ProjectForm.module.css'
 
 // Create a project, or edit one: the same form, prefilled when editing.
@@ -41,7 +41,7 @@ export default function ProjectForm() {
     getProject(projectId).then(
       (project) => {
         if (!current) return
-        setDraft({ title: project.title, intro: project.intro })
+        setDraft({ title: project.title, intro: project.intro, instructions: project.instructions })
         setImageVersion(project.imageVersion)
       },
       (error: unknown) => {
@@ -69,7 +69,7 @@ export default function ProjectForm() {
   const errors = draft ? validateDraft(draft) : {}
   const editing = projectId !== undefined
 
-  const change = (kind: 'title' | 'intro', lang: keyof ProjectDraft['title'], value: string) => {
+  const change = (kind: 'title' | 'intro' | 'instructions', lang: keyof ProjectDraft['title'], value: string) => {
     if (!draft) return
     setDraft({ ...draft, [kind]: { ...draft[kind], [lang]: value } })
     setFailure(null)
@@ -130,11 +130,17 @@ export default function ProjectForm() {
     }
   }
 
-  const limits = { title: String(PROJECT_LIMITS.title), intro: String(PROJECT_LIMITS.intro) }
+  const limits = {
+    title: String(PROJECT_LIMITS.title),
+    intro: String(PROJECT_LIMITS.intro),
+    instructions: String(INSTRUCTIONS_LIMIT),
+  }
   const message = (key: string | undefined) =>
     key === undefined
       ? null
-      : fill(t[key as keyof typeof t], { max: key.startsWith('title') ? limits.title : limits.intro })
+      : fill(t[key as keyof typeof t], {
+          max: key.startsWith('title') ? limits.title : key.startsWith('instructions') ? limits.instructions : limits.intro,
+        })
 
   return (
     <Page narrow>
@@ -178,6 +184,31 @@ export default function ProjectForm() {
               </fieldset>
             )
           })}
+          <section className={styles.group} aria-labelledby="project-instructions-title">
+            <h2 id="project-instructions-title" className={styles.groupTitle}>
+              {t.instructionsTitle}
+            </h2>
+            <p className={styles.hint}>{t.instructionsHint}</p>
+            {formGroups().map(({ lang, label }) => {
+              const error = shown ? message(errors[`instructions.${lang}`]) : null
+              return (
+                <div key={lang} className={styles.field}>
+                  <label htmlFor={`instructions-${lang}`}>{label}</label>
+                  <TextArea
+                    id={`instructions-${lang}`}
+                    rows={6}
+                    value={draft.instructions?.[lang] ?? ''}
+                    onChange={(event) => change('instructions', lang, event.target.value)}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={`instructions-${lang}-note`}
+                  />
+                  <p id={`instructions-${lang}-note`} className={error ? styles.error : styles.hint}>
+                    {error ?? fill(t.instructionsHintLimit, { max: limits.instructions })}
+                  </p>
+                </div>
+              )
+            })}
+          </section>
           {editing && projectId && (
             <section className={styles.group} aria-labelledby="project-image-title">
               <h2 id="project-image-title" className={styles.groupTitle}>

@@ -55,6 +55,12 @@ public sealed partial class LeadWorker
             return;
         }
 
+        // Which instructions this run was written under.
+        var instructionsVersion = built.InstructionsVersion;
+        await Retrying(() => db.SummaryProposalRuns
+            .Where(r => r.Id == id && r.ProjectId == run.ProjectId && r.State == SummaryProposalRunState.Drafting)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.InstructionsVersion, instructionsVersion), stop));
+
         // The prompt asks for both languages together, so no single reply language is passed.
         var (output, failure) = await CallModelAsync(
             new LeadModelRequest(summaryPrompt.Text, built.Text, Languages.Default, LeadRequestKind.SummaryProposals), id, stop);

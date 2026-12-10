@@ -139,6 +139,8 @@ export interface DemoMember {
 export interface DemoTexts {
   title: Bilingual
   intro: Bilingual
+  // Burak's instructions for the AI; absent until he saves some (a sample's own are in its config).
+  instructions?: Bilingual
 }
 
 // A request to join, in the demo: the person's side (name, device) and Burak's decision.

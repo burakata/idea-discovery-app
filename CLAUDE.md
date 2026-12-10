@@ -115,7 +115,7 @@ Read before planning: the Phase 1 PRD,
 
 ## Commands
 The client runs as the demo (see PROTOTYPE.md) or against the API. Signing
-in and out, the project list, Burak's project and people screens and
+in and out, the project list, Burak's project screens (his instructions for the AI are on the project form, and the Lead and the summary read them) and people screens and
 asking to join work against the API, and so do the room's idea page and
 shared summary (owners' answers, Burak's add, confirm, edit and remove, and the sources under a statement), and the discussion (conversations, messages that update
 by polling, Burak finishing and starting conversations, the participants), and so
