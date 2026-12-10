@@ -2,7 +2,7 @@
 ## Phase 1 Product Requirements Document & Future Roadmap
 
 **Version:** 0.9.3 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, scene sketches in the discussion, a Lead pilot with the first customer (Milestone 2a), the shared summary without AI built ahead of Milestone 3, and Milestone 4 hardening alongside Milestone 3  
-**Prepared:** 19 November 2026; updated 7 December 2026  
+**Prepared:** 19 November 2026; updated 10 December 2026  
 **Status:** Planning document; not a development contract or an approved technical architecture  
 **Product owner / initial consultant:** Private-tool owner  
 **First pilot:** A pallet-transport business-idea discussion (project-specific content, not part of the generic app)
@@ -404,6 +404,7 @@ Security, authentication and data-protection obligations are release blockers fo
 
 - Polish bilingual translations, notification preferences/actionable emails, mobile access and error flows.
 - Permissions, deletion inside the app, operational logs and accessibility QA; re-check the retention, backups and privacy notice delivered in Milestone 2a.
+  - Built alongside Milestone 3, not after it (0.9.3): the emails, deletion, error flows, logs and accessibility QA first; the re-check of retention, backups and the privacy notice last, once the specialists and outputs have landed.
 - Continue the pilot begun in Milestone 2a with the full Phase 1 features; evaluate **whether AI added understanding**, not message count.
 - Add consultant-triggered exploratory clickable concept prototype generator if time and output reliability allow; otherwise retain it as explicitly planned Phase 1-late scope, not a hidden omission. It is best requested once the shared summary is largely confirmed.
 - **Exit:** real participants can complete and finish one discovery conversation safely; issues from pilot are tracked.

@@ -143,7 +143,7 @@ const tr: Strings = {
     interpretationsTitle: 'Şimdilik anladıklarımız',
     unclearTitle: 'Henüz net olmayanlar',
     unclearSub: 'Sohbette size sormak istediğimiz sorular.',
-    noteTitle: 'Bunlar şimdilik anladıklarımız',
+    noteTitle: 'Lütfen bunlara bir göz atın',
     note: 'Bunlar not ve varsayımdır, kesinleşmiş istekler değildir. Neyin doğru, neyin farklı olduğunu bize söyleyin.',
     seeSummary: 'Ortak özeti aç',
     similarTitle: 'Benzer işletmeler',
@@ -212,7 +212,7 @@ const tr: Strings = {
   },
   summary: {
     title: 'Ortak özet',
-    sub: 'Onaylananlar, şimdilik düşündüklerimiz ve hâlâ açık olanlar.',
+    sub: 'Onaylananlar, şimdilik anladıklarımız ve hâlâ açık olanlar.',
     confirmed: 'Onaylananlar',
     confirmedHelp: 'Danışmanınızın onayladığı noktalar.',
     early: 'Şimdilik anladıklarımız',
