@@ -1,0 +1,9 @@
+Subject: Something is waiting for you in "{project}"
+
+Hello {name},
+
+Something in "{project}" on Idea Discovery Rooms is waiting for your review: a draft from the AI assistant, a suggested change to the shared summary, or a request to join. Open the project to see it:
+
+{link}
+
+You will not get another email about this project until you have opened it. If you are asked to sign in, ask for a new sign-in link on the sign-in page. You can turn these emails off with the "Email me when something is waiting for me" switch in the app.

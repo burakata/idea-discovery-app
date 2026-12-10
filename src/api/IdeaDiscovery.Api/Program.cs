@@ -5,6 +5,7 @@ using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
+using IdeaDiscovery.Api.Notifications;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
 using IdeaDiscovery.Api.Summary;
@@ -78,6 +79,9 @@ switch (emailSettings.Provider)
         break;
 }
 builder.Services.AddHostedService<EmailDispatcher>();
+// "Something is waiting for you" emails (R21): the worker only queues jobs; tests call it directly.
+builder.Services.AddSingleton<NotificationWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationWorker>());
 // One clock for the whole app, so tests can move it.
 builder.Services.TryAddSingleton(TimeProvider.System);
 

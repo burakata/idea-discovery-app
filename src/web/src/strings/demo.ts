@@ -25,6 +25,7 @@ const en = {
     tryExplain: 'Open the demo as the sample consultant. Everything is invented and stays in this browser.',
     tryButton: 'Try the demo',
     noEmail: 'This is the demo: no email is sent, whatever you write here.',
+    notifySimulated: 'Demo only: no email is sent.',
     linkTitle: 'Sample sign-in link',
     linkExplain: 'In the real app this page opens from the emailed link. Here it is only a sample.',
     joinNote:
@@ -58,6 +59,7 @@ const tr: DemoStrings = {
     tryExplain: 'Demoyu örnek danışman olarak açın. Tüm bilgiler örnektir ve bu tarayıcıda kalır.',
     tryButton: 'Demoyu dene',
     noEmail: 'Burası demo: buraya ne yazarsanız yazın e-posta gönderilmez.',
+    notifySimulated: 'Yalnızca demo: e-posta gönderilmez.',
     linkTitle: 'Örnek giriş bağlantısı',
     linkExplain: 'Gerçek uygulamada bu sayfa e-postadaki bağlantıdan açılır. Burada yalnızca bir örnektir.',
     joinNote:

@@ -10,6 +10,8 @@ export interface Me {
   displayName: string
   uiLanguage: Lang
   isConsultant: boolean
+  // The switch for "something is waiting for you" emails; on unless the person turned it off.
+  emailNotifications: boolean
 }
 
 export type SessionStatus = 'checking' | 'signedOut' | 'signedIn'
@@ -330,6 +332,8 @@ export interface Store {
   // The language the app shows: the account's when signed in, the visitor's choice otherwise.
   language: Lang
   setLanguage: (lang: Lang) => void
+  // Turns the "something is waiting for you" emails on or off for the signed-in person. In the demo it is simulated.
+  setEmailNotifications: (enabled: boolean) => void
   // Counts the language changes the server has saved (API build only). The discussion reads
   // its messages again when it changes, so translations match the new language.
   languageSaves?: number

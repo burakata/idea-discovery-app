@@ -292,6 +292,17 @@
     color: var(--color-paper);
   }
 
+  .sideSwitch {
+    margin-top: auto;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-navy-text);
+  }
+
+  .sideSwitch + .sideLink {
+    margin-top: 0;
+  }
+
   .sideLink + .sideNote {
     margin-top: 0;
   }
@@ -384,6 +395,33 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
+/* The switch for "something is waiting" emails: a row under the signed-in line on phones, in the sidebar on desktop. */
+.notifyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--size-touch);
+  cursor: pointer;
+}
+
+.notifyPhone {
+  flex: none;
+  padding: 0 var(--space-4);
+  line-height: 1.4;
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+  background: var(--color-paper);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.notifyPhone small,
+.sideSwitch small {
+  display: block;
+  padding-bottom: var(--space-2);
+  font-size: var(--text-xs);
+}
+
 @media (min-width: 900px) {
   .who {
     display: inline;
@@ -391,7 +429,8 @@
     color: var(--color-muted-strong);
   }
 
-  .whoPhone {
+  .whoPhone,
+  .notifyPhone {
     display: none;
   }
 

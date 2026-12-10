@@ -43,6 +43,7 @@ interface MeResponse {
   displayName: string
   uiLanguage: string
   isConsultant: boolean
+  emailNotifications?: boolean
 }
 
 type ProjectResponse = Record<string, unknown> & { id: string }
@@ -54,6 +55,8 @@ function toMe(body: MeResponse): Me {
     displayName: body.displayName,
     uiLanguage: isLang(body.uiLanguage) ? body.uiLanguage : DEFAULT_LANG,
     isConsultant: body.isConsultant === true,
+    // On unless the server says it was turned off.
+    emailNotifications: body.emailNotifications !== false,
   }
 }
 
@@ -205,6 +208,17 @@ export function createApiSession(options: SessionOptions = {}) {
         .catch(() => {})
     },
 
+    // Shown at once; if the server does not take it, the switch goes back and the person is told.
+    setEmailNotifications(enabled: boolean) {
+      const me = state.me
+      if (!me) return
+      set({ me: { ...me, emailNotifications: enabled } })
+      api.put('/me/notifications', { enabled }).catch(() => {
+        const current = state.me
+        if (current) set({ me: { ...current, emailNotifications: !enabled }, actionError: 'generic' })
+      })
+    },
+
     // The answer is the same whatever happened, so nothing is passed on.
     async requestLink(email: string) {
       set({ notice: null })
@@ -250,6 +264,8 @@ export function createApiSession(options: SessionOptions = {}) {
         consultantApi.getProject(projectId),
         api.get<unknown>(`/projects/${encodeURIComponent(projectId)}/conversations`),
       ])
+      // The room opened: that arms the person's next "something is waiting" email. Best effort.
+      void api.post(`/projects/${encodeURIComponent(projectId)}/opened`).catch(() => {})
       return {
         id: project.id,
         title: project.title,

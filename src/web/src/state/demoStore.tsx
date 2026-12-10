@@ -43,6 +43,7 @@ type Action =
   | { type: 'guestLanguage'; lang: Lang }
   | { type: 'viewAs'; id: string }
   | { type: 'language'; lang: Lang }
+  | { type: 'emailNotifications'; enabled: boolean }
   | { type: 'send'; roomId: string; text: string }
   // The scripted reply Automatic mode posts by itself; `mention` when it answers @Lead.
   | { type: 'autoReply'; roomId: string; replyTo: string; mention: boolean }
@@ -241,6 +242,9 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'language':
       return updateViewer(state, { language: action.lang })
+
+    case 'emailNotifications':
+      return updateViewer(state, { emailNotifications: action.enabled })
 
     case 'send': {
       const message: Message = {
@@ -886,7 +890,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [state])
 
   const me: Me | null = state.signedIn
-    ? { id: viewer.id, displayName: viewer.name, uiLanguage: viewer.language, isConsultant: viewer.role === 'consultant' }
+    ? {
+        id: viewer.id,
+        displayName: viewer.name,
+        uiLanguage: viewer.language,
+        isConsultant: viewer.role === 'consultant',
+        emailNotifications: viewer.emailNotifications !== false,
+      }
     : null
 
   const store: Store = {
@@ -894,6 +904,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     me,
     language: state.signedIn ? viewer.language : state.guestLanguage,
     setLanguage: (lang) => dispatch(state.signedIn ? { type: 'language', lang } : { type: 'guestLanguage', lang }),
+    setEmailNotifications: (enabled) => dispatch({ type: 'emailNotifications', enabled }),
     projects: state.signedIn ? cardsFor(state, viewer) : null,
     projectsError: null,
     notice,

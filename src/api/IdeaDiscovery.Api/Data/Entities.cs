@@ -30,6 +30,8 @@ public class User
     public string DisplayName { get; set; } = "";
     public string UiLanguage { get; set; } = Languages.Default;
     public bool IsConsultant { get; set; }
+    // The one switch for the emails that say something waits for this person (R21). On by default.
+    public bool EmailNotifications { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }
 
@@ -121,6 +123,10 @@ public class ProjectMember
     // User.IsConsultant, which comes from configuration.
     public MemberRole Role { get; set; }
     public DateTime JoinedAt { get; set; }
+    // When this member last opened the project's room (written at most every 5 minutes), and when
+    // the last "something is waiting" email for it was claimed. See Notifications/NotificationRules.
+    public DateTime? LastOpenedAt { get; set; }
+    public DateTime? NotifiedAt { get; set; }
 }
 
 public class Invitation
