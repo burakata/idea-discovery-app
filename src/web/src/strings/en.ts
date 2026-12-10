@@ -287,6 +287,7 @@ const en = {
           'The project’s title, introduction and image.',
           'Sign-in records: the date and time, your browser or device, and your IP address (the number that identifies your internet connection).',
           'If you ask to join through a shared link: the date and time, your browser or device, and your IP address.',
+          'When you last opened each project, and when we last emailed you that something was waiting.',
           'A log of actions: who did what and when, with the IP address.',
         ],
       },

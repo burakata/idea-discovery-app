@@ -30,7 +30,7 @@ const tr: Strings = {
     label: 'Dil',
   },
   notifications: {
-    label: 'Bir şey beni beklediğinde bana e-posta gönder',
+    label: 'Beni bekleyen bir şey olduğunda bana e-posta gönder',
   },
   auth: {
     signOut: 'Çıkış yap',
@@ -268,6 +268,7 @@ const tr: Strings = {
           'Projenin başlığı, tanıtımı ve görseli.',
           'Giriş kayıtları: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz (internet bağlantınızı tanımlayan numara).',
           'Paylaşılan bir bağlantıyla katılmak isterseniz: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz.',
+          'Her projeyi en son ne zaman açtığınız ve size en son ne zaman “sizi bekleyen bir şey var” diye e-posta gönderdiğimiz.',
           'İşlem kaydı: kimin ne zaman ne yaptığı, IP adresiyle birlikte.',
         ],
       },

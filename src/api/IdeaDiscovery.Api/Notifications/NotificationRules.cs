@@ -14,6 +14,7 @@ public sealed record DueNotification(
 // the database, never from events, so a restart or a second run cannot lose or repeat one:
 //  - A member is "armed" when no email has gone out for this waiting period: none ever, or the
 //    last one was before the member last opened the project.
+//  - Nobody is due while they are in the room: opened (or polling) within the last OpenedInterval.
 //  - Burak is due when armed and something waits for him that started after he last opened it.
 //  - An owner is due when armed, nothing went out in the last day, and since they last opened the
 //    project Burak or the AI assistant wrote in the active conversation, or an early interpretation
@@ -44,6 +45,8 @@ public static class NotificationRules
         foreach (var m in await members.AsNoTracking().ToListAsync(ct))
         {
             if (!Armed(m.NotifiedAt, m.LastOpenedAt)) continue;
+            // Opened a moment ago (the room's polling counts): they are in the room and see it live.
+            if (m.LastOpenedAt is { } opened && now - opened < OpenedInterval) continue;
             var since = m.LastOpenedAt ?? m.JoinedAt;
             NotificationAudience audience;
             if (m.IsConsultant)

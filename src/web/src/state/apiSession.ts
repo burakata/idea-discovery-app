@@ -120,6 +120,19 @@ export function createApiSession(options: SessionOptions = {}) {
     },
   })
 
+  // "Opened" arms the person's next "something is waiting" email, and tells the server they are here
+  // now. Best effort. The server throttles its own write; this only saves most of the requests.
+  const openedAt = new Map<string, number>()
+  const recordOpened = (projectId: string) => {
+    openedAt.set(projectId, Date.now())
+    void api.post(`/projects/${encodeURIComponent(projectId)}/opened`).catch(() => {})
+  }
+  // The room that was opened is still being read, at most once a minute.
+  const stillOpen = (projectId: string) => {
+    const last = openedAt.get(projectId)
+    if (last !== undefined && Date.now() - last >= 60_000) recordOpened(projectId)
+  }
+
   const rememberLanguage = (lang: Lang) => {
     set({ guestLanguage: lang })
     try {
@@ -264,8 +277,7 @@ export function createApiSession(options: SessionOptions = {}) {
         consultantApi.getProject(projectId),
         api.get<unknown>(`/projects/${encodeURIComponent(projectId)}/conversations`),
       ])
-      // The room opened: that arms the person's next "something is waiting" email. Best effort.
-      void api.post(`/projects/${encodeURIComponent(projectId)}/opened`).catch(() => {})
+      recordOpened(projectId)
       return {
         id: project.id,
         title: project.title,
@@ -279,7 +291,13 @@ export function createApiSession(options: SessionOptions = {}) {
     },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
     listConversations: conversationApi.list,
-    readMessages: conversationApi.read,
+    // Reading the thread is being in the room, so polling keeps the person "here": no email about
+    // what they are watching live.
+    async readMessages(projectId: string, number: number, cursor?: string) {
+      const page = await conversationApi.read(projectId, number, cursor)
+      stillOpen(projectId)
+      return page
+    },
     postMessage: conversationApi.post,
     finishConversation: conversationApi.finish,
     startConversation: conversationApi.start,

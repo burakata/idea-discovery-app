@@ -17,10 +17,11 @@ public sealed class ActionEmailTests : IDisposable
     {
         public ConcurrentQueue<SentMail> Messages { get; } = new();
         public int FailNext;
+        public Exception Failure = new EmailDeliveryException("timeout", 3);
 
         public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
         {
-            if (Interlocked.Decrement(ref FailNext) >= 0) throw new InvalidOperationException("send failed");
+            if (Interlocked.Decrement(ref FailNext) >= 0) throw Failure;
             Messages.Enqueue(new SentMail(to, subject, body));
             return Task.CompletedTask;
         }
@@ -84,7 +85,7 @@ public sealed class ActionEmailTests : IDisposable
         // He opens the project; the next thing that starts waiting is mailed again.
         var burak = await SignIn(_burak);
         Assert.Equal(HttpStatusCode.NoContent, (await burak.Post($"/projects/{_project}/opened")).StatusCode);
-        Later(TimeSpan.FromMinutes(1));
+        Later(TimeSpan.FromMinutes(10));
         SeedJoinRequest();
         Assert.Equal(2, (await Pass()).Count);
     }
@@ -393,14 +394,81 @@ public sealed class ActionEmailTests : IDisposable
         Assert.Equal(3, (await Settled()).Count);
     }
 
-    [Fact]
-    public async Task A_failed_send_is_tried_again_on_the_next_pass_and_then_sent_once()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task A_send_that_failed_for_a_passing_reason_is_tried_again_on_the_next_pass_and_then_sent_once(int? status)
     {
         SeedDraft(LeadDraftState.Ready);
+        _sender.Failure = new EmailDeliveryException("failed", 3, status);
         _sender.FailNext = 1;
         Assert.Empty(await Pass());
         Assert.Single(await Pass());
         Assert.Single(await Pass());
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(422)]
+    public async Task A_send_that_was_refused_is_not_tried_again_until_the_person_opens_the_project(int status)
+    {
+        SeedDraft(LeadDraftState.Ready);
+        _sender.Failure = new EmailDeliveryException("refused", 1, status);
+        _sender.FailNext = 1;
+        Assert.Empty(await Pass());
+        Assert.Empty(await Pass());
+        Later(TimeSpan.FromHours(1));
+        Assert.Empty(await Pass());
+
+        var burak = await SignIn(_burak);
+        await burak.Post($"/projects/{_project}/opened");
+        Later(TimeSpan.FromMinutes(10));
+        SeedProposal();
+        Assert.Single(await Pass());
+    }
+
+    // ---- In the room ----
+
+    [Fact]
+    public async Task Burak_in_the_room_is_not_emailed_about_a_draft_that_turns_ready_a_minute_later()
+    {
+        var burak = await SignIn(_burak);
+        await burak.Post($"/projects/{_project}/opened");
+        Later(TimeSpan.FromMinutes(1));
+        SeedDraft(LeadDraftState.Ready);
+        Assert.Empty(await Pass());
+
+        // Gone for a while without opening it again: now it is mailed.
+        Later(TimeSpan.FromMinutes(10));
+        Assert.Single(await Pass());
+    }
+
+    [Fact]
+    public async Task An_owner_in_the_room_is_not_emailed_about_Buraks_message_a_minute_later()
+    {
+        var ayse = await SignIn(_ayse);
+        await ayse.Post($"/projects/{_project}/opened");
+        Later(TimeSpan.FromMinutes(1));
+        PostMessage(_burak, MessageAuthorKind.Person);
+        var mails = await Pass();
+        Assert.DoesNotContain(mails, m => m.To == "ayse@example.com");
+        Assert.Contains(mails, m => m.To == "mehmet@example.com");
+    }
+
+    [Fact]
+    public async Task Burak_writing_a_message_does_not_email_Burak()
+    {
+        PostMessage(_burak, MessageAuthorKind.Person);
+        Assert.DoesNotContain(await Pass(), m => m.To == "consultant@rooms.test");
+    }
+
+    [Fact]
+    public async Task An_owners_reaction_on_a_statement_sends_nothing()
+    {
+        var statement = SeedStatement(SummaryGroup.Confirmed);
+        React(_ayse, statement, version: 1);
+        Assert.Empty(await Pass());
     }
 
     // ---- Helpers ----

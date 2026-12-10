@@ -113,7 +113,9 @@ public sealed class EmailDispatcher(
 
     // "Something is waiting for you". The rules are checked again now, and the email is claimed (NotifiedAt)
     // before it is sent, so a second job for the same waiting period, or a restart, finds nothing due. If
-    // the send fails the claim is given back, so the next pass tries again.
+    // the send fails for a reason that may pass (a timeout, 429 or 5xx) the claim is given back, so the next pass
+    // tries again. Any other failure keeps it: a timeout can come after Resend accepted the email, and a refused
+    // one (a wrong key) would only fail again, so there is no retry until the person opens the project.
     private async Task HandleNotificationAsync(NotificationEmail job, CancellationToken cancellationToken)
     {
         string to, subject, body;
@@ -147,7 +149,8 @@ public sealed class EmailDispatcher(
             (to, memberId, previous) = (due.Email, due.MemberId, previousValue);
         }
 
-        if (await SendAsync(OpsLog.Notification, job.UserId, to, subject, body, cancellationToken)) return;
+        var outcome = await SendAsync(OpsLog.Notification, job.UserId, to, subject, body, cancellationToken);
+        if (outcome is null || !Transient(outcome)) return;
         await using var undo = scopes.CreateAsyncScope();
         await undo.ServiceProvider.GetRequiredService<AppDbContext>().ProjectMembers
             .Where(m => m.Id == memberId && m.NotifiedAt == claimedAt)
@@ -155,7 +158,8 @@ public sealed class EmailDispatcher(
     }
 
     // One line per email: the kind, the outcome and the person's id, never the address, subject, body or link.
-    private async Task<bool> SendAsync(
+    // Null when sent, otherwise why it failed.
+    private async Task<Exception?> SendAsync(
         string kind, Guid? userId, string to, string subject, string body, CancellationToken cancellationToken)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -163,7 +167,7 @@ public sealed class EmailDispatcher(
         {
             await sender.SendAsync(to, subject, body, cancellationToken);
             log.EmailSent(kind, OpsLog.Since(started), userId);
-            return true;
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -171,9 +175,13 @@ public sealed class EmailDispatcher(
             // The type only: messages can hold the email body, and so the link.
             var delivery = ex as EmailDeliveryException;
             log.EmailFailed(kind, delivery?.Attempts ?? 1, OpsLog.Since(started), userId, ex.GetType().Name, delivery?.Status);
-            return false;
+            return ex;
         }
     }
+
+    // The failures worth another try: nothing was refused for good. Anything unknown is not retried.
+    private static bool Transient(Exception ex) =>
+        ex is EmailDeliveryException { Status: null or 429 or >= 500 };
 
     private async Task HandleAsync(SignInLinkRequest job, CancellationToken cancellationToken)
     {

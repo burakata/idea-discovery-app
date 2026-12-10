@@ -87,7 +87,9 @@ otherwise Caddy cannot get its certificate and the app sees the proxy's
 address instead of the visitor's. Check later with
 `nslookup rooms.<your domain>`.
 
-## 4. Resend: sending sign-in emails
+## 4. Resend: sending the app's emails
+
+Resend sends the sign-in, invitation and “something is waiting” emails. Its free plan allows 100 emails a day, and the notification emails count towards that.
 
 1. Create an account at <https://resend.com>.
 2. **Domains, Add domain**: enter `rooms.<your domain>` and choose the region
