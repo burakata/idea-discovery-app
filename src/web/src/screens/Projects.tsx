@@ -84,6 +84,9 @@ export default function Projects() {
                   <Button variant="secondary" icon="people" to={roomPath(project.id, 'people')}>
                     {c.projects.people}
                   </Button>
+                  <Button variant="secondary" icon="idea" to={roomPath(project.id, 'idea-page')}>
+                    {c.projects.ideaPage}
+                  </Button>
                   <Button variant="quiet" icon="edit" to={roomPath(project.id, 'edit')}>
                     {c.projects.edit}
                   </Button>

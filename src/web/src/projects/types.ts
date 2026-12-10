@@ -54,7 +54,6 @@ export interface Project {
   aiInstructions?: Bilingual
   jobFlow: JobFlowStep[]
   understanding: Bilingual[]
-  unclear: Bilingual[]
   similarBusinesses: SimilarBusiness[]
   participants: Participant[]
   statements: StartingStatement[]

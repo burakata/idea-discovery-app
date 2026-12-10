@@ -144,6 +144,7 @@ const tr: Strings = {
     understandingTitle: 'Şimdiye kadar ne anladık?',
     understandingSub: 'Şimdiye kadar düşündüklerimiz. Hiçbiri kesin değil.',
     interpretationsTitle: 'Şimdilik anladıklarımız',
+    loadFailed: 'Fikir sayfası yüklenemedi. Tekrar denemek için sayfayı yenileyin.',
     unclearTitle: 'Henüz net olmayanlar',
     unclearSub: 'Sohbette size sormak istediğimiz sorular.',
     noteTitle: 'Lütfen bunlara bir göz atın',

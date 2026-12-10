@@ -108,6 +108,7 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
   const consultantItems: NavItem[] = room
     ? [
         { to: `${base}/people`, icon: 'people', label: t.nav.people, short: t.nav.people },
+        { to: `${base}/idea-page`, icon: 'edit', label: c.nav.ideaPage, short: c.nav.ideaPageShort },
         ...(hasDiscussion(room)
           ? [
               {

@@ -164,7 +164,7 @@ describe('the demo discussion: finishing and starting', () => {
     const demo = demoAs('burak')
     const item = demo.latest.current.rooms[home.id].queue.find((entry) => entry.kind === 'message')!
     await demo.room.finishConversation(home.id)
-    const after = reducer(demo.latest.current, { type: 'approve', roomId: home.id, itemId: item.id })
+    const after = reducer(demo.latest.current, { type: 'approve', roomId: home.id, itemId: item.id, now: '2026-12-10T10:00:00.000Z' })
     expect(after.rooms[home.id].conversations[0].messages).toEqual(demo.latest.current.rooms[home.id].conversations[0].messages)
     expect(after.rooms[home.id].queue.some((entry) => entry.id === item.id)).toBe(true)
   })

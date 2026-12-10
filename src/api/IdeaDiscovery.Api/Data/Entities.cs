@@ -77,6 +77,32 @@ public class ProjectInstructionVersion
     public Guid? CreatedById { get; set; }
 }
 
+public enum OutputKind { JobFlow, SimilarBusinesses }
+
+public enum OutputState { Draft, Approved, Rejected }
+
+// One version of something the idea page or the discussion shows owners (PRD section 9's
+// Output and OutputVersion in one table: an output is a project and a kind). The content is
+// normalised JSON checked where it came in. An Approved version is never updated; a change is
+// a new row with the next Number. Owners see the highest Approved Number of each kind.
+public class OutputVersion
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public OutputKind Kind { get; set; }
+    // 1, 2, 3 ... within the project and kind.
+    public int Number { get; set; }
+    public string ContentJson { get; set; } = "";
+    public OutputState State { get; set; }
+    // The conversation a version came from; null for what Burak typed.
+    public Guid? ConversationId { get; set; }
+    // Null once that person's account is deleted by hand.
+    public Guid? CreatedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? DecidedById { get; set; }
+    public DateTime? DecidedAt { get; set; }
+}
+
 // A project's one image, always re-encoded WebP. Kept apart from Project so
 // project reads never load the bytes. Version changes on every replacement.
 public class ProjectImage
