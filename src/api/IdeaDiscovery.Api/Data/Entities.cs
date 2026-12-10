@@ -267,10 +267,13 @@ public class SummaryCorrectionTranslation
 }
 
 // Model calls whose translation rows are gone (the correction changed or was taken back, or the
-// answer came too late to keep). The daily cap still counts them. No personal data.
+// answer came too late to keep). The daily cap still counts them, and so does the author's own
+// daily limit.
 public class TranslationSpend
 {
     public Guid Id { get; set; }
+    // Whose words the spent call translated; null for spends from before this was recorded.
+    public Guid? UserId { get; set; }
     public int Attempts { get; set; }
     public DateTime At { get; set; }
 }

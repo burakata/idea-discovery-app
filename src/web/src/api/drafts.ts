@@ -7,7 +7,7 @@ import type { ApiClient } from './client'
 type Row = Record<string, unknown>
 
 const states: readonly DraftState[] = ['queued', 'drafting', 'ready', 'no_reply', 'failed', 'approved', 'rejected', 'closed', 'published']
-const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output']
+const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output', 'max_tokens']
 
 // A row without an id or a state this client knows is left out: it is never shown as something
 // Burak can approve. An unknown failure reason is shown as a plain error.

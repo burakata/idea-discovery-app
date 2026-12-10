@@ -191,7 +191,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<SummaryReaction>().WithMany().HasForeignKey(x => x.ReactionId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        b.Entity<TranslationSpend>(e => e.HasIndex(x => x.At));
+        b.Entity<TranslationSpend>(e =>
+        {
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => new { x.UserId, x.At });
+        });
 
         b.Entity<SummaryStatement>(e =>
         {

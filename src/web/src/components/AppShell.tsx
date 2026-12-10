@@ -197,7 +197,15 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
             {conversationLine && <small className={`${styles.crumbSub} ${styles.phoneOnly}`}>{conversationLine}</small>}
           </div>
           <div className={styles.topRight}>
-            {signedInAs && <span className={styles.who}>{signedInAs}</span>}
+            {signedInAs && me && (
+              <span className={styles.who}>
+                <span className={styles.whoFull}>{signedInAs}</span>
+                {/* Where the header is tight, only the name shows; screen readers keep the full line. */}
+                <span className={styles.whoName} aria-hidden="true">
+                  {me.displayName}
+                </span>
+              </span>
+            )}
             {onSection && room && hasStatements && (
               <span className={styles.status}>
                 <Pill tone="amber">{t.status.draft}</Pill>

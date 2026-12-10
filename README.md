@@ -158,7 +158,8 @@ Development the API answers with a fake model, so no real AI call is made.
 The app runs on one small server behind Caddy, from two Docker images that CI
 builds. [docs/deployment.md](docs/deployment.md) is the step-by-step guide
 (server, DNS, email, first start, updates and rollback, backups and a tested
-restore, and how to handle a privacy request by hand). It was first deployed
+restore, and how to handle a privacy request by hand). Updates run with one
+command from Burak's computer, `tools/deploy.ps1`. It was first deployed
 on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 
 ## What is where
@@ -179,7 +180,7 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 | `docs/integrations.md` | Every outside service and main building block: what it is for, what data it sees, its status |
 | `docs/design-review/` | Design and owner-test reports, with screenshots |
 | `docs/reference/` | The earlier prototype and the printed feedback document, for reference only |
-| `tools/` | The docs link check, the CI checks for the built client and the Docker images, and `tools/screenshots/` for review screenshots |
+| `tools/` | The deploy script (`deploy.ps1`), the docs link check, the CI checks for the built client and the Docker images, and `tools/screenshots/` for review screenshots |
 | `.claude/` | The Claude Code setup: the dev loop, subagents and skills |
 
 ## How work is done

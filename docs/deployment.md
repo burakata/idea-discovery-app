@@ -174,7 +174,12 @@ inherit it.
      `Ai__MaxDraftsPerProjectPerHour` (20), `Ai__MaxDraftsPerDay` (200) and
      `Ai__MaxLeadCallsPerPersonPerHour` (10: the drafts one owner's messages can ask
      for in an hour within one project, so one person cannot use the project's
-     whole hour; Burak is never limited by it). Each is a whole number above zero.
+     whole hour; Burak is never limited by it),
+     `Ai__MaxLeadCallsPerPersonPerDay` (50: the same per owner over 24 hours, across
+     all projects, so one person cannot use up the app's daily drafts) and
+     `Ai__MaxTranslationsPerPersonPerDay` (50: the translations of one owner's
+     words over 24 hours, across all projects; past it their messages stay in the
+     original language only). Each is a whole number above zero.
 
    **Set both `Privacy__` settings before you update to the build that has the
    privacy notice, and the three `Ai__` settings before you update to the build that
@@ -216,9 +221,7 @@ arrive, check that the DNS record points at the server and that ports 80 and
 
 ## 8. Day to day
 
-**Update** to a new build (use a commit whose **Publish images** job in GitHub Actions is green; a quick
-merge after another can cancel the earlier run, so that commit was never
-published, and `update.sh` then stops safely at the download). **The first update to a
+**Update** to a new build with the deploy script, from your computer. **The first update to a
 build with the privacy notice:** add `Privacy__ControllerName` and `Privacy__ContactEmail`
 to `.env` first (step 6), or the new API will not start and the app stays down until you
 add them and run `docker compose up -d`. **The first update to a build with the Lead (the
@@ -227,10 +230,61 @@ AI assistant):** add `Ai__Provider` (`Anthropic`), `Ai__Model` (`claude-opus-5-5
 app stays down until you add them and run `docker compose up -d`. Set a monthly spend
 limit in the Anthropic Console before the first update.
 
-**If anything in `deploy/` changed** since your last update (`update.sh`, `rollback.sh`,
+### The deploy script
+
+Once, on your computer:
+
+1. Install the GitHub command-line tool (`winget install GitHub.cli`) and sign in with
+   `gh auth login`. The script uses it to read CI's results; it changes nothing on GitHub.
+2. Copy `tools/deploy.example.psd1` to `tools/deploy.local.psd1` and fill in the server's
+   address and your user (`burak`). Git ignores that file, so the address never reaches the
+   repository. Instead of the file you can set `IDR_DEPLOY_HOST` and `IDR_DEPLOY_USER` as
+   environment variables; they win over it. The address can also be a `Host` alias from your
+   SSH config.
+3. If your SSH key has a passphrase, add it to the Windows ssh-agent once
+   (`ssh-add`), or the script asks for the passphrase at each of its four connections.
+   It uses Windows' own `ssh`, `scp` and `tar`, even when started from Git Bash.
+4. Make sure the server has the `sqlite3` tool (`sudo apt install -y sqlite3`); the
+   script checks and stops without it, because a rollback needs it.
+
+Then, for each update, from the repository folder:
+
+```powershell
+powershell -File tools/deploy.ps1 -DryRun
+```
+
+```powershell
+powershell -File tools/deploy.ps1
+```
+
+The script:
+
+- picks the newest commit on `main` whose CI run passed **and** whose **Publish images**
+  job succeeded, checked with `gh`. A quick merge after another can cancel the earlier
+  run, so that commit was never published; the script skips it and says why. To deploy a
+  particular commit, add `-Commit <id>`: it refuses one that is not on `main` or whose
+  images were not published.
+- takes the deploy files from that commit, not from your working folder: `update.sh`,
+  `rollback.sh`, `cleanup.sh`, `lib.sh`, `docker-compose.yml` and `.env.example`. The
+  Caddyfile is built into the web image, so it never needs copying.
+- checks the server, reading nothing secret: that `.env` exists (it never reads or copies
+  it), that `sqlite3` and Docker are there, and which build runs. It refuses the build that
+  already runs, and an older one: going back is a rollback (below).
+- shows what it will do. With `-DryRun` it stops there, having changed nothing.
+  Otherwise it asks you to type `yes`.
+- copies each file by name to a staging folder on the server, moves them into place, then
+  runs `./update.sh <id>` there and shows its output. It stops at the first failure. If
+  `update.sh` fails, follow its last lines: up to step 3/5 nothing was switched (start the
+  API again with `docker compose up -d` if it was stopped); from step 4/5 on, go back with
+  `./rollback.sh`, as below. The script prints the command with the right tag.
+
+### By hand, if the script cannot run
+
+Use a commit whose **Publish images** job in GitHub Actions is green. **If anything in
+`deploy/` changed** since your last update (`update.sh`, `rollback.sh`,
 `cleanup.sh`, `lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
 checkout of the same commit: the server keeps the copies from step 6 and never refreshes
-them itself. The Caddyfile is built into the web image, so it never needs copying. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
+them itself. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
 inside the existing one). The command names each file, so it works the same from
 PowerShell, and the server's `.env` is never touched:
 
@@ -246,7 +300,9 @@ cd ~/idea-discovery
 ./update.sh <full-commit-sha>
 ```
 
-It downloads the new images, stops the API, copies the database to
+### What an update does, rolling back, and the rest
+
+`update.sh` downloads the new images, stops the API, copies the database to
 `/srv/idea-discovery/data/backups/pre-update-<new-sha>-from-<previous-sha>-<time>.db`, keeps only the
 newest two copies (it only looks at `pre-update-*.db`, so
 `latest-consistent.db` is never touched), starts the new build and waits until
