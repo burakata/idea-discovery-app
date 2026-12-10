@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using static IdeaDiscovery.Api.Tests.ConversationsTestSupport;
 using static IdeaDiscovery.Api.Tests.LeadHelpers;
+using static IdeaDiscovery.Api.Tests.SummaryTestSupport;
 using static IdeaDiscovery.Api.Tests.TranslationTestSupport;
 
 namespace IdeaDiscovery.Api.Tests;
@@ -166,7 +167,7 @@ public class TranslationPersonLimitTests
         f.WithDb(db =>
         {
             db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), UserId = r.Owner2Id, Attempts = 5, At = f.Now });
-            db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), UserId = r.Owner1Id, Attempts = 2, At = f.Now });
+            db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), UserId = r.Owner1Id, Attempts = 1, At = f.Now });
             return db.SaveChanges();
         });
 
@@ -174,8 +175,57 @@ public class TranslationPersonLimitTests
         var theirs = await Post(f, r.Owner2, r.ProjectId, "Onlarin.");
         await WaitUntil(() => host.Translations().Count == 2, "two rows");
 
-        Assert.Equal("cap_reached", RowOf(host, mine.Id).FailureReason);
-        Assert.Equal("cap_reached", RowOf(host, theirs.Id).FailureReason); // owner 2 has 5 spent
+        // Owner 1 has 1 of 2 spent and is translated; owner 2 has 5 spent and is refused.
+        Assert.Equal(TranslationState.Done, RowOf(host, mine.Id).State);
+        Assert.Equal("cap_reached", RowOf(host, theirs.Id).FailureReason);
+    }
+
+    [Fact]
+    public async Task Calls_spent_on_a_changed_or_taken_back_correction_count_for_the_owner_who_wrote_it()
+    {
+        using var f = new RoomsFactory();
+        var (host, r) = await RoomWith(f, 2);
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+
+        // Each round costs one call, and taking the reaction back deletes its row but keeps the spend.
+        for (var i = 0; i < 2; i++)
+        {
+            f.Tick();
+            await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", $"Metin {i}.");
+            await WaitUntil(() => host.Db(db => db.SummaryCorrectionTranslations.Count()) == 1, "the correction's translation");
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true))).StatusCode);
+        }
+        var spends = host.Db(db => db.TranslationSpends.ToList());
+        Assert.Equal(2, spends.Count);
+        Assert.All(spends, x => Assert.Equal(r.Owner2Id, x.UserId));
+
+        var theirs = await Post(f, r.Owner2, r.ProjectId, "Benim mesajim.");
+        var mine = await Post(f, r.Owner1, r.ProjectId, "My message.");
+        await WaitUntil(() => host.Translations().Count == 2, "two rows");
+
+        Assert.Equal("cap_reached", RowOf(host, theirs.Id).FailureReason);
+        Assert.Equal(TranslationState.Done, RowOf(host, mine.Id).State);
+    }
+
+    [Fact]
+    public async Task A_failed_row_switched_to_cap_reached_keeps_its_attempts_and_its_time()
+    {
+        using var f = new RoomsFactory();
+        var (host, r) = await RoomWith(f, 1);
+        var fake = host.TranslationFake();
+        fake.Respond((_, _) => Task.FromException<string>(new LeadModelException("error")));
+
+        var message = await Post(f, r.Owner1, r.ProjectId, "Fails once.");
+        await WaitUntil(() => host.Translations().Count == 1, "the failed attempt");
+        var before = RowOf(host, message.Id);
+
+        f.Clock.Advance(TimeSpan.FromMinutes(5)); // the retry is due, but the person has used their one call
+        host.WakeTranslations();
+        await WaitUntil(() => RowOf(host, message.Id).FailureReason == "cap_reached", "the cap row");
+
+        var after = RowOf(host, message.Id);
+        Assert.Equal((1, before.UpdatedAt), (after.Attempts, after.UpdatedAt));
+        Assert.Single(fake.Calls);
     }
 
     [Fact]

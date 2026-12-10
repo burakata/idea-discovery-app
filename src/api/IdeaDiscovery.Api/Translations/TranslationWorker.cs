@@ -165,7 +165,8 @@ public sealed class TranslationWorker(
     }
 
     // No model call: the pair is final, so the original stays shown alone. A new row has no
-    // attempts, so it adds nothing to any count; a row that failed before keeps the attempts it made.
+    // attempts, so it adds nothing to any count; a row that failed before keeps the attempts it made and
+    // its UpdatedAt, so those real calls are not counted again for another day.
     private async Task StoreCapReachedAsync(AppDbContext db, Item item)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -177,8 +178,7 @@ public sealed class TranslationWorker(
                 var changed = await db.SummaryCorrectionTranslations
                     .Where(t => t.ReactionId == item.SourceId && t.Language == item.Target)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
-                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
-                        .SetProperty(t => t.UpdatedAt, now));
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit));
                 if (changed > 0) return 0;
                 db.SummaryCorrectionTranslations.Add(new SummaryCorrectionTranslation
                 {
@@ -191,8 +191,7 @@ public sealed class TranslationWorker(
                 var changed = await db.MessageTranslations
                     .Where(t => t.MessageId == item.SourceId && t.Language == item.Target)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
-                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
-                        .SetProperty(t => t.UpdatedAt, now));
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit));
                 if (changed > 0) return 0;
                 db.MessageTranslations.Add(new MessageTranslation
                 {
