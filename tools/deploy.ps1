@@ -165,6 +165,8 @@ function Invoke-Main {
   if ($cfg.User) { $target = "$($cfg.User)@$($cfg.Host)" }
   $sshOpts = @('-o', 'ConnectTimeout=15')
   if ($cfg.SshConfig) { $sshOpts = @('-F', $cfg.SshConfig) + $sshOpts }
+  # ssh only: -n keeps ssh from reading this script's stdin (scp has no -n).
+  $sshOnlyOpts = @('-n') + $sshOpts
 
   Push-Location $root
   $tmp = Join-Path $env:TEMP ('idr-deploy-' + [guid]::NewGuid().ToString('N'))
@@ -205,7 +207,7 @@ function Invoke-Main {
       'echo sqlite3=$(command -v sqlite3 >/dev/null 2>&1 && echo yes || echo no); ' +
       'echo docker=$(docker info >/dev/null 2>&1 && echo yes || echo no); ' +
       'echo image=$(docker ps --filter label=com.docker.compose.project=idea-discovery --filter label=com.docker.compose.service=api --format ''{{.Image}}'' 2>/dev/null | head -n 1)'
-    $lines = Invoke-Native -Exe $Tools['ssh']-CmdArgs ($sshOpts + @($target, $check)) -Capture -What "ssh to $target"
+    $lines = Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOnlyOpts + @($target, $check)) -Capture -What "ssh to $target"
     $state = @{}
     foreach ($l in $lines) {
       if ($l -match '^(env|sqlite3|docker|image)=(.*)$') { $state[$Matches[1]] = $Matches[2].Trim() }
@@ -260,12 +262,12 @@ function Invoke-Main {
 
     # a. Fresh private folder for the incoming files.
     try {
-      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOpts + @($target, 'rm -rf ~/idea-discovery/.incoming && mkdir -m 700 ~/idea-discovery/.incoming')) -What 'Preparing the server folder'
+      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOnlyOpts + @($target, 'rm -rf ~/idea-discovery/.incoming && mkdir -m 700 ~/idea-discovery/.incoming')) -What 'Preparing the server folder'
       # b. Copy the files one by one, from inside the extraction folder so no drive letter looks like a host.
       $names = $DeployFiles | ForEach-Object { 'deploy\' + (Split-Path $_ -Leaf) }
       Push-Location $out
       try {
-        Invoke-Native -Exe $Tools['scp']-CmdArgs ($sshOpts + $names + @("${target}:idea-discovery/.incoming/")) -What 'scp'
+        Invoke-Native -Exe $Tools['scp'] -CmdArgs ($sshOpts + $names + @("${target}:idea-discovery/.incoming/")) -What 'scp'
       } finally {
         Pop-Location
       }
@@ -277,7 +279,7 @@ function Invoke-Main {
     $moves = ($DeployFiles | ForEach-Object { $n = Split-Path $_ -Leaf; "mv .incoming/$n $n" }) -join ' && '
     $remote = "cd ~/idea-discovery && $moves && rmdir .incoming && chmod +x " + ($Scripts -join ' ') + " && ./update.sh $sha"
     try {
-      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOpts + @($target, $remote)) -What 'The update on the server'
+      Invoke-Native -Exe $Tools['ssh'] -CmdArgs ($sshOnlyOpts + @($target, $remote)) -What 'The update on the server'
     } catch {
       $back = 'the previous tag update.sh printed'
       if ($running) { $back = $running }
