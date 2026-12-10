@@ -156,7 +156,7 @@ are written by Claude. Only the server calls it; the key never reaches a browser
   conversation with the names of the people who wrote them (never email
   addresses), the project's title and introduction and the consultant's
   instructions for the assistant on that project, sent to suggest questions;
-  translating sends only the one message's text.
+  translating sends only the one text: a message or an owner's correction.
 - **Privacy notice:** yes, and it already says the following (checked
   2026-12-02; status stays planned until the Lead is switched on in M2a).
   The contracting party is Anthropic Ireland. Data may be processed outside the

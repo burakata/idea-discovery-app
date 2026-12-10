@@ -873,7 +873,7 @@ docker compose up -d
 ### Delete one person's account
 
 For someone who asks to be deleted. The consultant is never matched. Do "Before you
-delete anything" above first, then. The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand.
+delete anything" above first, then:
 
 **What it does by default.** It removes the person's sign-in records, sessions, invitations,
 join requests linked to their account, memberships and the entries in the log of actions
@@ -885,6 +885,8 @@ placeholder account: no extra row to explain, no fixed English name in a Turkish
 screen picks the words from its own strings), and two former participants stay two
 different writers. (This was checked on the API: a message whose author has no
 membership, name or email address is still returned and shown.)
+
+The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand.
 
 **The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
 invitation) and the rows of their join requests (the request, its approval or claim,
