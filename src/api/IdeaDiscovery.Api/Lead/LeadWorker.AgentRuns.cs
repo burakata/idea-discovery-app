@@ -58,22 +58,32 @@ public sealed partial class LeadWorker
             return;
         }
 
-        var (output, failure) = await CallModelAsync(
+        var call = await CallModelAsync(
             new LeadModelRequest(
                 specialistPrompts.Text(run.Role), built.Text, Languages.Default,
                 run.Role == AgentRole.ClarityReviewer ? LeadRequestKind.ClarityReview : LeadRequestKind.DomainSpecialist),
-            id, stop);
+            stop);
+        var (output, failure) = (call.Output, call.Failure);
+        void Logged(string outcome, string? error) =>
+            LogCall(OpsLog.Specialist, outcome, run.ProjectId, run.ConversationId, id, call, error);
         if (failure is not null)
         {
+            Logged(OpsLog.Failed, failure);
             await FinishAgentRunAsync(db, id, AgentRunState.Failed, failure, built, null, []);
             return;
         }
 
         var result = SpecialistOutput.Parse(run.Role, output, built.Messages);
         if (!result.Valid)
+        {
+            Logged(OpsLog.Failed, "invalid_output");
             await FinishAgentRunAsync(db, id, AgentRunState.Failed, "invalid_output", built, null, []);
+        }
         else
+        {
+            Logged(OpsLog.Ok, null);
             await FinishAgentRunAsync(db, id, AgentRunState.Done, null, built, result.Json, result.Cited);
+        }
     }
 
     // Only a run that is still Drafting changes. The result, its sources and what the run read are
