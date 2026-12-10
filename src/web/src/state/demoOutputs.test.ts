@@ -4,7 +4,7 @@ import { LANGS } from '../languages'
 import { projects } from '../projects'
 import type { JobFlowContent, SimilarBusinessesContent } from './context'
 import { readOutput, saveOutput } from './demoOutputs'
-import { roomOf } from './demoRoom'
+import { ideaOf, roomOf } from './demoRoom'
 import { createInitialState, reducer } from './demoStore'
 import type { AppState } from './types'
 
@@ -100,5 +100,36 @@ describe('still unclear on the idea page', () => {
     const removed = reducer(state, { type: 'removeStatement', roomId: home.id, statementId: first.id })
     expect(openOf(removed)).not.toContain(first.text.en)
     expect(openOf(removed)).toHaveLength(openOf(state).length - 1)
+  })
+})
+
+describe('the idea page’s own read and the queue’s job-flow changes', () => {
+  const proposal = (stepId: string) =>
+    ({ id: 'p1', kind: 'jobFlow', stepId, who: { en: 'Who', tr: 'Kim' }, what: { en: 'What', tr: 'Ne' } }) as const
+
+  it('reads the job flow, similar businesses, open questions and understanding in one call', () => {
+    const idea = ideaOf(viewingAs('burak'), home.id)
+    expect(Object.keys(idea).sort()).toEqual(['jobFlow', 'openQuestions', 'similarBusinesses', 'understanding'])
+    expect(idea.understanding).toEqual(home.understanding)
+    expect(idea.openQuestions.length).toBeGreaterThan(0)
+  })
+
+  it('keeps a change for a step that is gone in the queue, unchanged, and a known one is approved as a new version', () => {
+    const at = '2026-12-10T10:00:00.000Z'
+    const withQueue = (stepId: string): AppState => {
+      const state = viewingAs('burak')
+      const room = state.rooms[home.id]
+      return { ...state, rooms: { ...state.rooms, [home.id]: { ...room, queue: [proposal(stepId)] } } }
+    }
+    const stale = withQueue('no-such-step')
+    const after = reducer(stale, { type: 'approve', roomId: home.id, itemId: 'p1', now: at })
+    expect(after.rooms[home.id].queue).toHaveLength(1)
+    expect(after.rooms[home.id].jobFlow).toEqual(stale.rooms[home.id].jobFlow)
+    expect(after.rooms[home.id].outputs).toEqual(stale.rooms[home.id].outputs)
+
+    const known = reducer(withQueue('handover'), { type: 'approve', roomId: home.id, itemId: 'p1', now: at })
+    expect(known.rooms[home.id].queue).toHaveLength(0)
+    expect(known.rooms[home.id].outputs.jobFlow.map((version) => version.number)).toEqual([1, 2])
+    expect(known.rooms[home.id].outputs.jobFlow[1].createdAt).toBe(at)
   })
 })

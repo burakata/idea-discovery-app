@@ -46,16 +46,25 @@ async function signedIn(seen: Array<{ method: string; url: string; body: unknown
   return session
 }
 
-describe('the idea page of a room from the API', () => {
+describe('the idea page’s own read from the API', () => {
   it('fills the job flow and similar businesses from /idea', async () => {
-    const room = await (await signedIn()).loadRoom('p1')
-    expect(room.content.jobFlow.map((step) => step.who)).toEqual([both('Cook')])
-    expect(room.content.similarBusinesses).toEqual([{ name: both('Box'), how: both('Sells boxes'), url: 'https://example.com' }])
+    const room = await (await signedIn()).loadIdea('p1')
+    expect(room.jobFlow.map((step) => step.who)).toEqual([both('Cook')])
+    expect(room.similarBusinesses).toEqual([{ name: both('Box'), how: both('Sells boxes'), url: 'https://example.com' }])
   })
 
   it('takes "still unclear" from the summary’s open statements only', async () => {
-    const room = await (await signedIn()).loadRoom('p1')
-    expect(room.content.openQuestions).toEqual([both('How is payment taken?'), both('Who delivers?')])
+    const room = await (await signedIn()).loadIdea('p1')
+    expect(room.openQuestions).toEqual([both('How is payment taken?'), both('Who delivers?')])
+  })
+})
+
+describe('the room itself', () => {
+  it('does not read the idea page or the summary', async () => {
+    const session = await signedIn()
+    const room = await session.loadRoom('p1')
+    expect(room.content.jobFlow).toEqual([])
+    expect(room.content.openQuestions).toEqual([])
   })
 })
 

@@ -126,6 +126,9 @@ export interface SavedOutput<K extends OutputKind = OutputKind> {
   createdAt: string
 }
 
+// What the idea page shows, read by that page alone: the room itself carries none of it.
+export type IdeaPageContent = Omit<IdeaContent, 'statements'>
+
 export interface Room {
   id: string
   title: Bilingual
@@ -370,6 +373,9 @@ export interface Store {
   // A project's room, for the idea page and the shared summary (M1 PR 8a). Throws an
   // ApiError: a 404 when the project is gone or the person is not in it.
   loadRoom: (projectId: string) => Promise<Room>
+  // The idea page's own content (job flow, similar businesses, what is still unclear, and the
+  // understanding). A failed read throws an ApiError; the page says so and never shows an empty one.
+  loadIdea: (projectId: string) => Promise<IdeaPageContent>
   // The discussion (M1 PR 8b). Refusals throw an ApiError; the screens show text for its `key`.
   // Without a cursor, readMessages gives the whole conversation. Only Burak may finish or start.
   listConversations: (projectId: string) => Promise<ConversationSummary[]>

@@ -42,6 +42,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     removeProjectImage: session.removeProjectImage,
     projectImageUrl: session.projectImageUrl,
     loadRoom: session.loadRoom,
+    loadIdea: session.loadIdea,
     listConversations: session.listConversations,
     readMessages: session.readMessages,
     postMessage: session.postMessage,

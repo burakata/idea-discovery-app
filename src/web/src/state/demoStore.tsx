@@ -53,7 +53,7 @@ type Action =
   // The next scripted line as a draft for Burak, written for this person's language.
   | { type: 'draftFor'; roomId: string; replyTo: string }
   | { type: 'react'; roomId: string; statementId: string; kind: SummaryKind | null; correction?: string }
-  | { type: 'approve'; roomId: string; itemId: string }
+  | { type: 'approve'; roomId: string; itemId: string; now: string }
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
   | { type: 'aiMode'; roomId: string; number: number; mode: AiMode }
@@ -374,6 +374,8 @@ export function reducer(state: AppState, action: Action): AppState {
             (entry): entry is MessageDraft | JobFlowProposal => entry.id === action.itemId && entry.kind !== 'statement',
           )
           if (!item) return room
+          // A change to a step that is no longer there stays in the queue; Burak can still reject it.
+          if (item.kind === 'jobFlow' && !room.jobFlow.some((step) => step.id === item.stepId)) return room
           const queue = room.queue.filter((entry) => entry.id !== item.id)
           if (item.kind === 'message') {
             // The draft waits while no conversation is active: Burak can still reject it.
@@ -393,7 +395,7 @@ export function reducer(state: AppState, action: Action): AppState {
                 if (!item.stillUnknown) return [known]
                 return [known, { ...step, ...item.stillUnknown, id: `${step.id}-unknown`, unknown: true }]
               }),
-              new Date(),
+              new Date(action.now),
             ),
             queue,
           }
@@ -896,7 +898,7 @@ export function createDraftActions(latest: { current: AppState }, dispatch: (act
         const lang = latest.current.people[latest.current.viewAs].language
         apply({ type: 'editItem', roomId: projectId, itemId: draftId, lang, text: edited })
       }
-      apply({ type: 'approve', roomId: projectId, itemId: draftId })
+      apply({ type: 'approve', roomId: projectId, itemId: draftId, now: new Date().toISOString() })
     },
     rejectDraft: async (projectId, draftId) => {
       roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_open')
@@ -954,6 +956,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'signIn', language: state.guestLanguage })
     },
     // A refusal leaves the same "project gone" notice on the list as the api build does.
+    // The idea page's content; the demo's own state, read the same way as the room.
+    loadIdea: async (projectId) => roomRules.ideaOf(latest.current, projectId),
     loadRoom: async (projectId) => {
       try {
         const room = roomRules.roomOf(latest.current, projectId)

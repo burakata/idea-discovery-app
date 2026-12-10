@@ -23,6 +23,7 @@ import type {
   NoticeKey,
   ProjectCard,
   ProjectDraft,
+  IdeaPageContent,
   Room,
   SessionStatus,
 } from './context'
@@ -251,13 +252,9 @@ export function createApiSession(options: SessionOptions = {}) {
     // The room: the project and its conversations. A 404 or 401 is handled by the api
     // client (the "project gone" notice, or signing out) before it is thrown here.
     async loadRoom(projectId: string): Promise<Room> {
-      // The idea page's content is read with the room, so a failed read is a failed room and never
-      // an empty page. The open questions are the shared summary's own, read as its screen does.
-      const [project, conversations, idea, statements] = await Promise.all([
+      const [project, conversations] = await Promise.all([
         consultantApi.getProject(projectId),
         api.get<unknown>(`/projects/${encodeURIComponent(projectId)}/conversations`),
-        ideaApi.read(projectId),
-        summaryApi.list(projectId),
       ])
       return {
         id: project.id,
@@ -267,13 +264,14 @@ export function createApiSession(options: SessionOptions = {}) {
         // Emails are Burak's alone; the room never carries them.
         members: project.members.map(({ userId, displayName, role }) => ({ userId, displayName, role })),
         conversations: toConversations(conversations),
-        content: {
-          ...emptyContent(),
-          jobFlow: idea.jobFlow,
-          similarBusinesses: idea.similarBusinesses,
-          openQuestions: openQuestionsOf(statements),
-        },
+        content: emptyContent(),
       }
+    },
+    // What the idea page shows, read by that page alone. The open questions are the shared summary's
+    // own, read as its screen does. There is no understanding in the api build yet.
+    async loadIdea(projectId: string): Promise<IdeaPageContent> {
+      const [idea, statements] = await Promise.all([ideaApi.read(projectId), summaryApi.list(projectId)])
+      return { ...idea, understanding: [], openQuestions: openQuestionsOf(statements) }
     },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
     listConversations: conversationApi.list,

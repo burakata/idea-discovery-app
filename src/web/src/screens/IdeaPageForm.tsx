@@ -6,7 +6,7 @@ import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
 import { Select, TextInput } from '../components/Field'
 import type { Lang } from '../languages'
-import { emptyBilingual } from '../projects/types'
+import { emptyBilingual, type Bilingual } from '../projects/types'
 import type {
   JobFlowContent,
   OutputContents,
@@ -23,8 +23,9 @@ import {
   type OutputError,
   type OutputErrors,
 } from '../state/outputRules'
+import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
-import { fill } from '../strings'
+import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { formGroups } from './projectFormRules'
 import { formatDate } from './summaryRules'
@@ -68,9 +69,38 @@ interface EditorProps<K extends OutputKind> {
 // its own, and each save is a new version that owners see at once.
 export default function IdeaPageForm() {
   const { projectId = '' } = useParams()
+  const { getProject } = useStore()
+  const { pick } = useT()
+  // Which project this is for, as the People screen says it. A failed read leaves the line out: the
+  // sections below say what is wrong with their own reads.
+  const [title, setTitle] = useState<{ id: string; text: Bilingual } | null>(null)
+  useEffect(() => {
+    let current = true
+    getProject(projectId).then(
+      (project) => current && setTitle({ id: projectId, text: project.title }),
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+    // Loaded once per project: the store's functions change identity as the demo state changes.
+  }, [projectId])
   return (
     <Page narrow>
-      <PageTitle title={t.title} sub={t.sub} />
+      <PageTitle
+        title={t.title}
+        sub={title?.id === projectId ? `${pick(title.text).text} · ${t.sub}` : t.sub}
+        aside={
+          <div className={styles.titleActions}>
+            <Button variant="quiet" icon="back" to="/">
+              {t.back}
+            </Button>
+            <Button icon="idea" to={roomPath(projectId)}>
+              {t.openRoom}
+            </Button>
+          </div>
+        }
+      />
       <div className={styles.form}>
         <OutputSection projectId={projectId} kind="jobFlow" title={t.flowTitle} hint={t.flowHint} limits={flowLimits}>
           {(props) => <JobFlowEditor {...props} />}
@@ -84,11 +114,6 @@ export default function IdeaPageForm() {
         >
           {(props) => <SimilarEditor {...props} />}
         </OutputSection>
-        <div className={styles.actions}>
-          <Button variant="quiet" to="/">
-            {t.back}
-          </Button>
-        </div>
       </div>
     </Page>
   )
@@ -292,6 +317,7 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
         return (
           <fieldset key={index} className={styles.item}>
             <legend>{fill(t.stepTitle, { number })}</legend>
+            <div className={styles.languages}>
             {formGroups().map(({ lang, label }) => (
               <div key={lang} className={styles.language}>
                 <h3>{label}</h3>
@@ -312,6 +338,7 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
                 />
               </div>
             ))}
+            </div>
             <div className={styles.language}>
               <label htmlFor={`step-${index}-icon`}>{t.icon}</label>
               <Select
@@ -381,6 +408,7 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
         return (
           <fieldset key={index} className={styles.item}>
             <legend>{fill(t.cardTitle, { number })}</legend>
+            <div className={styles.languages}>
             {formGroups().map(({ lang, label }) => (
               <div key={lang} className={styles.language}>
                 <h3>{label}</h3>
@@ -400,6 +428,7 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
                 />
               </div>
             ))}
+            </div>
             <LineField
               id={`card-${index}-url`}
               label={t.url}

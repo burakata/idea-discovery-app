@@ -163,7 +163,7 @@ export function DemoProposals({ roomId }: { roomId: string }) {
                   variant="primary"
                   size="sm"
                   icon="check"
-                  onClick={() => dispatch({ type: 'approve', roomId, itemId: item.id })}
+                  onClick={() => dispatch({ type: 'approve', roomId, itemId: item.id, now: new Date().toISOString() })}
                 >
                   {c.queue.approve}
                 </Button>

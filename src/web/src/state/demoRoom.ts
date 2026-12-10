@@ -5,7 +5,7 @@ import { emptyContent } from '../api/room'
 import { DEFAULT_LANG } from '../languages'
 import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
-import type { AiMode, ConversationSummary, Draft, MessagePage, Room, RoomMessage, SourceMessage } from './context'
+import type { AiMode, ConversationSummary, Draft, IdeaPageContent, MessagePage, Room, RoomMessage, SourceMessage } from './context'
 import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
 import { businessesOf, emptyOutputs, latestOf } from './outputRules'
@@ -95,6 +95,12 @@ export function roomOf(state: AppState, projectId: string): Room {
     conversations: own ? own.conversations.map(summaryOf(isConsultant(state))) : [],
     content,
   }
+}
+
+// What the idea page shows, from the same room the demo's other screens read.
+export function ideaOf(state: AppState, projectId: string): IdeaPageContent {
+  const { jobFlow, understanding, openQuestions, similarBusinesses } = roomOf(state, projectId).content
+  return { jobFlow, understanding, openQuestions, similarBusinesses }
 }
 
 function roomOrRefuse(state: AppState, projectId: string): DemoRoom {
