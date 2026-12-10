@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace IdeaDiscovery.Api.Lead;
 
 // What the model is shown for one draft (PRD section 10, minimum context; decision R11):
-// the project's title and introduction in every language, which discussion this is,
+// the project's title and introduction in every language, then Burak's instructions for
+// the project (its current version, when it has text), which discussion this is,
 // then the current conversation's newest messages in order (each in its own marked
 // block, so a message can never pass for another speaker or for an instruction), then
 // which language to write in. Nothing else: no email addresses, no other conversation,
@@ -26,7 +27,7 @@ public static class LeadContext
     // writer, role, language), so many tiny messages cannot grow the context without limit.
     public const int MessageTagAllowance = 120;
 
-    public sealed record Built(string Text, int LastSequence);
+    public sealed record Built(string Text, int LastSequence, int? InstructionsVersion);
 
     internal sealed record MessageRow(
         Guid Id, int Sequence, MessageAuthorKind AuthorKind, string? Name, MemberRole? Role, string Language, string Text);
@@ -48,7 +49,8 @@ public static class LeadContext
         if (window is null) return null;
 
         var text = new StringBuilder();
-        AppendProject(text, project);
+        var instructions = await LoadInstructionsAsync(db, projectId, ct);
+        AppendProject(text, project, instructions);
         AppendMessages(text, window);
         // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
         // escaped like every other name.
@@ -56,7 +58,7 @@ public static class LeadContext
         if (caller is not null)
             text.AppendLine($"<called_by writer=\"{EscapeAttribute(string.IsNullOrWhiteSpace(caller.Name) ? FormerParticipant : caller.Name)}\" message=\"{caller.Sequence}\"/>");
         text.AppendLine($"Write your reply in the language with the code \"{language}\".");
-        return new Built(text.ToString(), window.LastSequence);
+        return new Built(text.ToString(), window.LastSequence, instructions?.Number);
     }
 
     // The conversation's messages in order, and how many of the oldest the budget leaves
@@ -98,7 +100,15 @@ public static class LeadContext
         return new Window(number.Value, rows, first);
     }
 
-    internal static void AppendProject(StringBuilder text, Project project)
+    // The project's current instructions, only when they have any text; else null.
+    internal static async Task<ProjectInstructionVersion?> LoadInstructionsAsync(
+        AppDbContext db, Guid projectId, CancellationToken ct)
+    {
+        var current = await IdeaDiscovery.Api.Projects.ProjectInstructions.CurrentAsync(db, projectId, ct);
+        return current is { HasText: true } ? current : null;
+    }
+
+    internal static void AppendProject(StringBuilder text, Project project, ProjectInstructionVersion? instructions)
     {
         text.AppendLine("<project>");
         foreach (var code in Languages.All)
@@ -107,6 +117,12 @@ public static class LeadContext
             text.AppendLine($"Introduction ({code}): {EscapeText(project.Intro(code))}");
         }
         text.AppendLine("</project>");
+        // Burak's background and guidance, escaped like any text so it cannot close its block.
+        if (instructions is null) return;
+        text.AppendLine("<project_instructions>");
+        foreach (var code in Languages.All)
+            text.AppendLine($"Instructions ({code}): {EscapeText(instructions.Text(code))}");
+        text.AppendLine("</project_instructions>");
     }
 
     // Which discussion this is, a note when the oldest messages were left out, and the

@@ -20,7 +20,8 @@ public static class SummaryContext
         IReadOnlyDictionary<string, SummaryProposalOutput.StatementRef> Statements,
         // The numbers of the people's messages in the blocks sent.
         IReadOnlySet<int> Messages,
-        int LastSequence);
+        int LastSequence,
+        int? InstructionsVersion);
 
     public static async Task<Built?> BuildAsync(AppDbContext db, Guid projectId, Guid conversationId, CancellationToken ct)
     {
@@ -44,7 +45,8 @@ public static class SummaryContext
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
 
         var text = new StringBuilder();
-        AppendProject(text, project);
+        var instructions = await LoadInstructionsAsync(db, projectId, ct);
+        AppendProject(text, project, instructions);
         text.AppendLine("<summary>");
         var refs = new Dictionary<string, SummaryProposalOutput.StatementRef>();
         for (var i = 0; i < statements.Count; i++)
@@ -82,6 +84,6 @@ public static class SummaryContext
         text.AppendLine("Answer with the JSON object only, as your instructions describe. Use the statement refs and message numbers above.");
 
         var people = window.Sent.Where(r => r.AuthorKind == MessageAuthorKind.Person).Select(r => r.Sequence).ToHashSet();
-        return new Built(text.ToString(), refs, people, window.LastSequence);
+        return new Built(text.ToString(), refs, people, window.LastSequence, instructions?.Number);
     }
 }

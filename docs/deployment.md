@@ -762,7 +762,7 @@ New sign-ins are recorded again from then on: tell the person.
 
 ### Give someone a copy of their data
 
-With the API running, read-only. Times are UTC.
+With the API running, read-only. Times are UTC. The consultant's instructions for the AI are kept as versions (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and leave those parts out of the copy.
 ```
 PERSON_ID='paste-the-id-here'
 sudo sqlite3 -readonly -json "$data/idea-discovery.db" <<SQL > ~/their-data.json
@@ -820,6 +820,7 @@ counts() { sudo sqlite3 -readonly "$1" "
 SELECT 'Users', COUNT(*) FROM Users
 UNION ALL SELECT 'Projects', COUNT(*) FROM Projects
 UNION ALL SELECT 'ProjectMembers', COUNT(*) FROM ProjectMembers
+UNION ALL SELECT 'ProjectInstructionVersions', COUNT(*) FROM ProjectInstructionVersions
 UNION ALL SELECT 'Invitations', COUNT(*) FROM Invitations
 UNION ALL SELECT 'JoinRequests', COUNT(*) FROM JoinRequests
 UNION ALL SELECT 'SignInTokens', COUNT(*) FROM SignInTokens
@@ -883,6 +884,7 @@ DELETE FROM Invitations WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM JoinRequests WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM ProjectMembers WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM ProjectImages WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM ProjectInstructionVersions WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM AuditEvents WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM Projects WHERE Id IN (SELECT Id FROM target);
 INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
@@ -939,6 +941,8 @@ placeholder account: no extra row to explain, no fixed English name in a Turkish
 screen picks the words from its own strings), and two former participants stay two
 different writers. (This was checked on the API: a message whose author has no
 membership, name or email address is still returned and shown.)
+
+The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand.
 
 **The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
 invitation) and the rows of their join requests (the request, its approval or claim,

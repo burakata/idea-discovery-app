@@ -21,6 +21,11 @@
   font-weight: var(--weight-bold);
 }
 
+.field {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .groupTitle {
   margin: 0;
   font-size: var(--text-lg);

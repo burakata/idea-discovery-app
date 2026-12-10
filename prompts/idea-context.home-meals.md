@@ -39,3 +39,9 @@ The owners have not said their idea is like any of them.
 - Do not assume how a meal reaches the customer, or who carries it.
 - Do not assume how pricing or payment works.
 - Do not assume who the cooks are beyond people who cook at home.
+
+## Burak's instructions in the demo
+The demo project carries a short sample of Burak's instructions for the assistant
+(`aiInstructions` in the project config): keep questions about everyday life (who
+cooks, who eats, what a normal week looks like) and expect both languages. It
+adds nothing to the rules above.

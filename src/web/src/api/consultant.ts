@@ -3,7 +3,7 @@
 // the rest of the client sees plain objects. Data is checked where it comes in
 // (docs/engineering.md section 7).
 import { DEFAULT_LANG, isLang, LANGS, type Lang } from '../languages'
-import type { Bilingual } from '../projects/types'
+import { emptyBilingual, type Bilingual } from '../projects/types'
 import type {
   Invitation,
   InvitationState,
@@ -27,6 +27,8 @@ export function toApiProject(draft: ProjectDraft): Record<string, string> {
   for (const lang of LANGS) {
     body[apiField('title', lang)] = draft.title[lang]
     body[apiField('intro', lang)] = draft.intro[lang]
+    // Left out when the draft has none: the API then keeps the project's instructions.
+    if (draft.instructions) body[apiField('instructions', lang)] = draft.instructions[lang]
   }
   return body
 }
@@ -41,6 +43,17 @@ export function bilingualFrom(body: Record<string, unknown>, prefix: string): Bi
 }
 
 type Row = Record<string, unknown>
+
+// The API's `instructions` reads { en, tr, version }: keyed by language code, so no field naming.
+function instructionsFrom(value: unknown): Bilingual {
+  const text = emptyBilingual()
+  if (!value || typeof value !== 'object') return text
+  for (const lang of LANGS) {
+    const one = (value as Row)[lang]
+    if (typeof one === 'string') text[lang] = one
+  }
+  return text
+}
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 const strOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -60,6 +73,7 @@ export function toProject(body: Row): ProjectDetails {
     imageVersion: strOrNull(body.imageVersion),
     title: bilingualFrom(body, 'title'),
     intro: bilingualFrom(body, 'intro'),
+    instructions: instructionsFrom(body.instructions),
     members: Array.isArray(body.members) ? (body.members as Row[]).map(toMember) : [],
   }
 }

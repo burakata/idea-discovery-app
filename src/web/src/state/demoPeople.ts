@@ -4,6 +4,7 @@
 // build includes this file (it is imported by demoStore.tsx).
 import { ApiError } from '../api/client'
 import { projects } from '../projects'
+import { emptyBilingual } from '../projects/types'
 import { imageVersionOf } from './demoImage'
 import type {
   Invitation,
@@ -101,7 +102,9 @@ export function createProject(state: AppState, id: string, draft: ProjectDraft):
 }
 
 export function saveProject(state: AppState, id: string, draft: ProjectDraft): AppState {
-  return { ...state, texts: { ...state.texts, [id]: draft } }
+  // A draft without the field keeps the instructions already saved for the project.
+  const instructions = draft.instructions ?? state.texts[id]?.instructions
+  return { ...state, texts: { ...state.texts, [id]: instructions ? { ...draft, instructions } : draft } }
 }
 
 export function detailsOf(state: AppState, projectId: string): ProjectDetails {
@@ -117,7 +120,13 @@ export function detailsOf(state: AppState, projectId: string): ProjectDetails {
     }
   })
   members.sort((a, b) => Number(b.role === 'consultant') - Number(a.role === 'consultant'))
-  return { id: projectId, title: texts.title, intro: texts.intro, imageVersion: imageVersionOf(state, projectId), members }
+  // Burak's own instructions if he has saved any, else the sample's, else none.
+  const sample = projects.find((project) => project.id === projectId)
+  const instructions = texts.instructions ?? sample?.aiInstructions ?? emptyBilingual()
+  return {
+    id: projectId, title: texts.title, intro: texts.intro, instructions,
+    imageVersion: imageVersionOf(state, projectId), members,
+  }
 }
 
 export function invitationsOf(state: AppState, projectId: string): Invitation[] {

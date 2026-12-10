@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<JoinRequest> JoinRequests => Set<JoinRequest>();
     public DbSet<SignInToken> SignInTokens => Set<SignInToken>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<ProjectInstructionVersion> ProjectInstructionVersions => Set<ProjectInstructionVersion>();
     public DbSet<ProjectImage> ProjectImages => Set<ProjectImage>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
@@ -110,6 +111,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.IpAddress).HasMaxLength(64);
             e.HasIndex(x => x.UserId);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ProjectInstructionVersion>(e =>
+        {
+            e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<ProjectImage>(e =>

@@ -1,9 +1,14 @@
-import type { Lang } from '../languages'
+import { LANGS, type Lang } from '../languages'
 
 export type { Lang }
 
 // Project content always has both languages.
 export type Bilingual = Record<Lang, string>
+
+// The same text in every language, for a field that starts empty.
+export function emptyBilingual(): Bilingual {
+  return Object.fromEntries(LANGS.map((lang) => [lang, ''])) as Bilingual
+}
 
 // Text typed during the demo exists in one language only.
 export type Text = Partial<Bilingual>
@@ -45,6 +50,8 @@ export interface Project {
   name: Bilingual
   // What this is for and what is not done yet are the app's own text (strings/), not the project's.
   intro: Bilingual
+  // Burak's background and guidance for the AI assistant on this project. Never shown to owners.
+  aiInstructions?: Bilingual
   jobFlow: JobFlowStep[]
   understanding: Bilingual[]
   unclear: Bilingual[]

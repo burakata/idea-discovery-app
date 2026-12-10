@@ -28,6 +28,8 @@ export interface ProjectCard {
 export interface ProjectDraft {
   title: Bilingual
   intro: Bilingual
+  // Burak's instructions for the AI assistant. Left out = unchanged; Burak's screens only.
+  instructions?: Bilingual
 }
 
 export interface Member {
@@ -40,6 +42,7 @@ export interface Member {
 
 export interface ProjectDetails extends ProjectDraft {
   id: string
+  instructions: Bilingual
   // Changes with every new image; null when the project has none.
   imageVersion: string | null
   members: Member[]

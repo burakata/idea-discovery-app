@@ -192,6 +192,11 @@ export const consultant = {
     imageRemoveBody: 'Owners will see the plain illustration again.',
     imageRemoveConfirm: 'Remove',
     imageRemoving: 'Removing…',
+    instructionsTitle: 'Instructions for the AI assistant',
+    instructionsHint:
+      'Background and guidance for the assistant on this project. Owners never see this text, but in Automatic mode the assistant’s replies are not checked before they post, so write nothing you would mind an owner reading. The assistant’s core rules always apply.',
+    instructionsHintLimit: 'Optional. Up to {max} characters.',
+    instructionsTooLong: 'The instructions are longer than {max} characters.',
   },
   people: {
     title: 'People',

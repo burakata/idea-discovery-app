@@ -10,15 +10,23 @@ public static class ProjectEndpoints
 {
     public const int MaxTitleLength = 120;
     public const int MaxIntroLength = 2000;
+    public const int MaxInstructionsLength = 4000;
 
-    private sealed record ProjectRequest(string? TitleEn, string? TitleTr, string? IntroEn, string? IntroTr);
+    // InstructionsEn / InstructionsTr: left out = keep what the project has; empty = none.
+    private sealed record ProjectRequest(
+        string? TitleEn, string? TitleTr, string? IntroEn, string? IntroTr,
+        string? InstructionsEn = null, string? InstructionsTr = null);
+    private sealed record InstructionsView(string En, string Tr, int? Version);
     private sealed record LanguageRequest(string? Language);
     private sealed record AskToJoinView(bool Enabled, string? Link);
     private sealed record ProjectView(
         Guid Id, string TitleEn, string TitleTr, string IntroEn, string IntroTr, string Status, DateTime CreatedAt,
         string? ImageVersion, object Members,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        AskToJoinView? AskToJoin);
+        AskToJoinView? AskToJoin,
+        // Burak's reads only: no member's read, an owner's least of all, carries the instructions.
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        InstructionsView? Instructions);
 
     public static void MapProjects(this IEndpointRouteBuilder app)
     {
@@ -74,6 +82,7 @@ public static class ProjectEndpoints
                 CreatedById = actor,
             };
             db.Projects.Add(project);
+            var instructionsVersion = AddInstructionsVersion(db, project.Id, null, fields, actor, now);
             db.ProjectMembers.Add(new ProjectMember
             {
                 Id = Guid.NewGuid(), ProjectId = project.Id, UserId = actor, Role = MemberRole.Consultant, JoinedAt = now,
@@ -84,6 +93,8 @@ public static class ProjectEndpoints
                 StartedAt = now, StartedById = actor,
             });
             AuditLog.Add(db, clock, "project_created", actor, Ip(http), project.Id);
+            if (instructionsVersion is not null)
+                AuditLog.Add(db, clock, "project_instructions_changed", actor, Ip(http), project.Id, $"version:{instructionsVersion}");
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Created($"/projects/{project.Id}", await Describe(db, project, true));
@@ -99,7 +110,13 @@ public static class ProjectEndpoints
 
             project.TitleEn = fields.TitleEn!; project.TitleTr = fields.TitleTr!;
             project.IntroEn = fields.IntroEn!; project.IntroTr = fields.IntroTr!;
-            AuditLog.Add(db, clock, "project_edited", SessionValidation.UserId(http.User), Ip(http), project.Id);
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var current = await ProjectInstructions.CurrentAsync(db, project.Id);
+            var instructionsVersion = AddInstructionsVersion(
+                db, project.Id, current, fields, actor, clock.GetUtcNow().UtcDateTime);
+            AuditLog.Add(db, clock, "project_edited", actor, Ip(http), project.Id);
+            if (instructionsVersion is not null)
+                AuditLog.Add(db, clock, "project_instructions_changed", actor, Ip(http), project.Id, $"version:{instructionsVersion}");
             await db.SaveChangesAsync();
             return Results.Ok(await Describe(db, project, true));
         });
@@ -176,9 +193,32 @@ public static class ProjectEndpoints
         // Only the version is read, never the image bytes.
         var imageVersion = await db.ProjectImages.AsNoTracking()
             .Where(i => i.ProjectId == project.Id).Select(i => i.Version).SingleOrDefaultAsync();
+        InstructionsView? instructions = null;
+        if (withEmail)
+        {
+            var current = await ProjectInstructions.CurrentAsync(db, project.Id);
+            instructions = new InstructionsView(current?.TextEn ?? "", current?.TextTr ?? "", current?.Number);
+        }
         return new ProjectView(
             project.Id, project.TitleEn, project.TitleTr, project.IntroEn, project.IntroTr,
-            project.Status, project.CreatedAt, imageVersion, members, askToJoin);
+            project.Status, project.CreatedAt, imageVersion, members, askToJoin, instructions);
+    }
+
+    // Adds the next version when the saved text differs from the current one; returns its number,
+    // or null when nothing changed. A language left out of the request keeps its current text.
+    private static int? AddInstructionsVersion(
+        AppDbContext db, Guid projectId, ProjectInstructionVersion? current, ProjectRequest fields, Guid actor, DateTime now)
+    {
+        var en = fields.InstructionsEn ?? current?.TextEn ?? "";
+        var tr = fields.InstructionsTr ?? current?.TextTr ?? "";
+        if (en == (current?.TextEn ?? "") && tr == (current?.TextTr ?? "")) return null;
+        var number = (current?.Number ?? 0) + 1;
+        db.ProjectInstructionVersions.Add(new ProjectInstructionVersion
+        {
+            Id = Guid.NewGuid(), ProjectId = projectId, Number = number,
+            TextEn = en, TextTr = tr, CreatedAt = now, CreatedById = actor,
+        });
+        return number;
     }
 
     private static string Role(MemberRole role) => role.ToString().ToLowerInvariant();
@@ -191,9 +231,22 @@ public static class ProjectEndpoints
         var titleTr = Clean(body.TitleTr, MaxTitleLength, false);
         var introEn = Clean(body.IntroEn, MaxIntroLength, true);
         var introTr = Clean(body.IntroTr, MaxIntroLength, true);
+        var instructionsEn = CleanOptional(body.InstructionsEn, MaxInstructionsLength);
+        var instructionsTr = CleanOptional(body.InstructionsTr, MaxInstructionsLength);
         return titleEn is null || titleTr is null || introEn is null || introTr is null
+            || instructionsEn is null || instructionsTr is null
             ? null
-            : new ProjectRequest(titleEn, titleTr, introEn, introTr);
+            : new ProjectRequest(titleEn, titleTr, introEn, introTr,
+                body.InstructionsEn is null ? null : instructionsEn, body.InstructionsTr is null ? null : instructionsTr);
+    }
+
+    // Free text with line breaks; empty is allowed. Null when too long or with control characters.
+    // A text left out comes back as empty, so the caller keeps what it checks apart from the request.
+    private static string? CleanOptional(string? raw, int max)
+    {
+        var text = raw?.Trim() ?? "";
+        if (text.Length > max) return null;
+        return text.Any(c => char.IsControl(c) && c != '\n' && c != '\r') ? null : text;
     }
 
     // Control characters are refused, except line breaks where allowed.

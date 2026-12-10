@@ -143,6 +143,12 @@ public sealed partial class LeadWorker(
             return;
         }
 
+        // Which instructions this draft was written under.
+        var instructionsVersion = built.InstructionsVersion;
+        await Retrying(() => db.LeadDrafts
+            .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
+
         var (output, failure) = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), id, stop);
 
         if (failure is not null)

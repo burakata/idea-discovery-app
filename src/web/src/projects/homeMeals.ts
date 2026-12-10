@@ -64,6 +64,11 @@ export const homeMeals: Project = {
     en: 'This page is for understanding the business you have in mind and hearing your first thoughts. For now the goal is not detail, but to make the idea clear in simple terms.',
     tr: 'Bu sayfa, aklınızdaki işi anlamak ve ilk düşüncelerinizi duymak için. Şimdilik amaç ayrıntıya girmek değil, fikri basitçe netleştirmek.',
   },
+  // Burak's guidance for the assistant (never shown to owners); kept in step with prompts/idea-context.home-meals.md.
+  aiInstructions: {
+    en: 'Keep questions about everyday life: who cooks, who eats and what a normal week looks like. Two of the three owners prefer Turkish, so expect both languages.',
+    tr: 'Soruları gündelik hayata yakın tut: kim pişiriyor, kim yiyor, sıradan bir hafta nasıl geçiyor. Üç sahipten ikisi Türkçeyi tercih ediyor, iki dil de bekleyin.',
+  },
   jobFlow: [
     {
       id: 'cook',

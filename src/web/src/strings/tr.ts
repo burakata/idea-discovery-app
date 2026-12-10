@@ -244,7 +244,7 @@ const tr: Strings = {
     link: 'Gizlilik bildirimi',
     back: 'Geri',
     title: 'Gizlilik bildirimi',
-    updated: 'Son güncelleme: 7 Aralık 2026',
+    updated: 'Son güncelleme: 10 Aralık 2026',
     intro:
       'Bir yazılım danışmanı bu uygulamayı, davet ettiği kişilerle birlikte bir iş fikrini netleştirmek için kullanır. Bu sayfa, kişisel verilerinizle neler yapıldığını anlatır.',
     responsibleTitle: 'Kim sorumlu',
@@ -295,7 +295,7 @@ const tr: Strings = {
         paragraphs: ['İki dış hizmet, verilerinizin bir kısmını işler.'],
         points: [
           'Resend, giriş ve davet e-postalarını gönderir. Adınızı, e-posta adresinizi ve e-postanın metnini alır. Resend bunları Amerika Birleşik Devletleri’nde saklar. Aktarım, AB standart sözleşme hükümleri (verilerin AB dışına gönderilmesi için AB’nin onayladığı yasal güvenceler) ve AB-ABD Veri Gizliliği Çerçevesi kapsamındadır.',
-          'Anthropic, yapay zekâ yardımcısını (Claude) sağlar. Soru önermek için Anthropic’e güncel görüşmedeki mesajları, yazanların adlarıyla birlikte (e-posta adresleri asla gönderilmez), projenin başlığını ve tanıtımını göndeririz. Çeviri için yalnızca ilgili mesajın ya da düzeltmenin metnini göndeririz; ad ya da görüşmeden başka bir şey eklenmez. Danışman yapay zekâ yardımcısından ortak özette değişiklik önermesini istediğinde Anthropic’e ayrıca ortak özetin kendisini, kişilerin “Doğru” ve “Doğru değil” yanıtlarını ve düzeltmelerini, bunları verenlerin adlarıyla ve bir ifadeyi söyleyen olarak gösterilenlerin adlarıyla birlikte göndeririz. Sözleşmemiz Anthropic Ireland ile yapılmıştır. Veriler AB dışında, Amerika Birleşik Devletleri dâhil, AB standart sözleşme hükümleri uyarınca işlenebilir. Anthropic verileri 30 gün içinde siler; kötüye kullanım şüphesiyle işaretlenen içerik bunun dışındadır ve en fazla 2 yıl saklanır. Anthropic bu verileri modellerini eğitmek için kullanmaz.',
+          'Anthropic, yapay zekâ yardımcısını (Claude) sağlar. Soru önermek için Anthropic’e güncel görüşmedeki mesajları, yazanların adlarıyla birlikte (e-posta adresleri asla gönderilmez), projenin başlığını ve tanıtımını, ayrıca danışmanın o proje için yapay zekâ yardımcısına yazdığı yönergeleri göndeririz. Çeviri için yalnızca ilgili mesajın ya da düzeltmenin metnini göndeririz; ad ya da görüşmeden başka bir şey eklenmez. Danışman yapay zekâ yardımcısından ortak özette değişiklik önermesini istediğinde Anthropic’e ayrıca ortak özetin kendisini, kişilerin “Doğru” ve “Doğru değil” yanıtlarını ve düzeltmelerini, bunları verenlerin adlarıyla ve bir ifadeyi söyleyen olarak gösterilenlerin adlarıyla birlikte göndeririz. Sözleşmemiz Anthropic Ireland ile yapılmıştır. Veriler AB dışında, Amerika Birleşik Devletleri dâhil, AB standart sözleşme hükümleri uyarınca işlenebilir. Anthropic verileri 30 gün içinde siler; kötüye kullanım şüphesiyle işaretlenen içerik bunun dışındadır ve en fazla 2 yıl saklanır. Anthropic bu verileri modellerini eğitmek için kullanmaz.',
         ],
       },
       {

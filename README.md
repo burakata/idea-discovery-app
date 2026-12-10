@@ -28,6 +28,9 @@ What works against the real API:
   (the default) or Automatic (the Lead's chat replies go out without
   approval, and it may choose not to reply). Anyone in the discussion can call
   it by writing `@Lead`.
+- **Instructions for the AI:** Burak writes background and guidance for the
+  assistant on each project, in English and Turkish. The Lead and the summary
+  suggestions read it (their core rules still win); owners never see it.
 - **The shared summary:** owners answer Right or Not right (with a
   correction); Burak adds, confirms, edits and removes statements.
 - **The Lead's summary suggestions:** Burak asks (in any AI mode) and reads

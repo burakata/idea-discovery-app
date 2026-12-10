@@ -56,6 +56,25 @@ public class Project
     public string? JoinCode { get; set; }
 }
 
+// Burak's instructions for the AI on one project (decision R11): free text in both languages,
+// never updated; each change is a new row with the next Number. The current instructions are
+// the project's highest Number; none = no instructions. An empty pair means they were removed.
+public class ProjectInstructionVersion
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    // 1, 2, 3 ... within the project.
+    public int Number { get; set; }
+    public string TextEn { get; set; } = "";
+    public string TextTr { get; set; } = "";
+    // The only way to read the pair by language, as for Project.Title.
+    public string Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+    public bool HasText => Languages.All.Any(code => Text(code).Length > 0);
+    public DateTime CreatedAt { get; set; }
+    // Null once that person's account is deleted by hand.
+    public Guid? CreatedById { get; set; }
+}
+
 // A project's one image, always re-encoded WebP. Kept apart from Project so
 // project reads never load the bytes. Version changes on every replacement.
 public class ProjectImage
@@ -197,6 +216,8 @@ public class LeadDraft
     public int SeenSequence { get; set; }
     // A short hash of the prompt file the draft was written with.
     public string PromptVersion { get; set; } = "";
+    // The number of the project's instructions the draft's context carried; null when none.
+    public int? InstructionsVersion { get; set; }
     public string Language { get; set; } = Languages.Default;
     // The text as it stands: the model's, or Burak's edit once approved.
     public string? Text { get; set; }
@@ -349,6 +370,8 @@ public class SummaryProposalRun
     public int Attempts { get; set; }
     // A short hash of the prompt file the run was written with.
     public string PromptVersion { get; set; } = "";
+    // The number of the project's instructions the run's context carried; null when none.
+    public int? InstructionsVersion { get; set; }
     // The last message sequence the run read; a person's newer message makes its proposals stale.
     public int SeenSequence { get; set; }
     public string? FailureReason { get; set; }
