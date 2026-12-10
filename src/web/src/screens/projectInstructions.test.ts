@@ -88,6 +88,15 @@ describe('the demo keeps the instructions per project', () => {
     expect(demo.detailsOf(state, home.id).instructions).toEqual({ en: '', tr: '' })
   })
 
+  it('keeps a created project’s instructions when a later save leaves the field out', () => {
+    let state = createInitialState()
+    const id = demo.newProjectId(state)
+    state = reducer(state, { type: 'createProject', id, draft: { ...draft, instructions: { en: 'Mine', tr: 'Benim' } } })
+    state = reducer(state, { type: 'saveProject', id, draft: { ...draft, title: { en: 'Renamed', tr: 'Yeni ad' } } })
+    expect(demo.detailsOf(state, id).title.en).toBe('Renamed')
+    expect(demo.detailsOf(state, id).instructions).toEqual({ en: 'Mine', tr: 'Benim' })
+  })
+
   it('still reports a gone project as gone', () => {
     expect(() => demo.detailsOf(createInitialState(), 'nope')).toThrow(ApiError)
   })

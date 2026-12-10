@@ -111,7 +111,7 @@ public static class ProjectEndpoints
             project.TitleEn = fields.TitleEn!; project.TitleTr = fields.TitleTr!;
             project.IntroEn = fields.IntroEn!; project.IntroTr = fields.IntroTr!;
             var actor = SessionValidation.UserId(http.User)!.Value;
-            var current = await CurrentInstructionsAsync(db, project.Id);
+            var current = await ProjectInstructions.CurrentAsync(db, project.Id);
             var instructionsVersion = AddInstructionsVersion(
                 db, project.Id, current, fields, actor, clock.GetUtcNow().UtcDateTime);
             AuditLog.Add(db, clock, "project_edited", actor, Ip(http), project.Id);
@@ -196,17 +196,13 @@ public static class ProjectEndpoints
         InstructionsView? instructions = null;
         if (withEmail)
         {
-            var current = await CurrentInstructionsAsync(db, project.Id);
+            var current = await ProjectInstructions.CurrentAsync(db, project.Id);
             instructions = new InstructionsView(current?.TextEn ?? "", current?.TextTr ?? "", current?.Number);
         }
         return new ProjectView(
             project.Id, project.TitleEn, project.TitleTr, project.IntroEn, project.IntroTr,
             project.Status, project.CreatedAt, imageVersion, members, askToJoin, instructions);
     }
-
-    private static Task<ProjectInstructionVersion?> CurrentInstructionsAsync(AppDbContext db, Guid projectId) =>
-        db.ProjectInstructionVersions.AsNoTracking()
-            .Where(v => v.ProjectId == projectId).OrderByDescending(v => v.Number).FirstOrDefaultAsync();
 
     // Adds the next version when the saved text differs from the current one; returns its number,
     // or null when nothing changed. A language left out of the request keeps its current text.

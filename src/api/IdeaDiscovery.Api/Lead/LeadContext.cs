@@ -104,8 +104,7 @@ public static class LeadContext
     internal static async Task<ProjectInstructionVersion?> LoadInstructionsAsync(
         AppDbContext db, Guid projectId, CancellationToken ct)
     {
-        var current = await db.ProjectInstructionVersions.AsNoTracking()
-            .Where(v => v.ProjectId == projectId).OrderByDescending(v => v.Number).FirstOrDefaultAsync(ct);
+        var current = await IdeaDiscovery.Api.Projects.ProjectInstructions.CurrentAsync(db, projectId, ct);
         return current is { HasText: true } ? current : null;
     }
 

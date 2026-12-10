@@ -154,8 +154,9 @@ are written by Claude. Only the server calls it; the key never reaches a browser
 - **Data:** the conversation text and project content the AI needs for each
   task, kept to the minimum (PRD §10). In M2a that is the messages of the current
   conversation with the names of the people who wrote them (never email
-  addresses) and the project's title and introduction, sent to suggest
-  questions and to translate messages.
+  addresses), the project's title and introduction and the consultant's
+  instructions for the assistant on that project, sent to suggest questions;
+  translating sends only the one message's text.
 - **Privacy notice:** yes, and it already says the following (checked
   2026-12-02; status stays planned until the Lead is switched on in M2a).
   The contracting party is Anthropic Ireland. Data may be processed outside the

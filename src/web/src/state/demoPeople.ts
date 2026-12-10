@@ -102,7 +102,9 @@ export function createProject(state: AppState, id: string, draft: ProjectDraft):
 }
 
 export function saveProject(state: AppState, id: string, draft: ProjectDraft): AppState {
-  return { ...state, texts: { ...state.texts, [id]: draft } }
+  // A draft without the field keeps the instructions already saved for the project.
+  const instructions = draft.instructions ?? state.texts[id]?.instructions
+  return { ...state, texts: { ...state.texts, [id]: instructions ? { ...draft, instructions } : draft } }
 }
 
 export function detailsOf(state: AppState, projectId: string): ProjectDetails {
