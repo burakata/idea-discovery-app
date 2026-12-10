@@ -33,7 +33,10 @@ public sealed class TranslationWorker(
 
     private bool _capWarned;
 
-    protected override async Task ExecuteAsync(CancellationToken stop)
+    protected override Task ExecuteAsync(CancellationToken stop) =>
+        OpsLog.RunWorkerAsync(log, nameof(TranslationWorker), () => RunAsync(stop));
+
+    private async Task RunAsync(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
@@ -93,16 +96,23 @@ public sealed class TranslationWorker(
                 .Select(m => m.Text).SingleAsync(stop);
         if (text is null) return true; // the correction was taken back since it was picked
 
+        // Only a message has a conversation to name; a correction does not.
+        var conversationId = item.Correction ? null
+            : await db.Messages.AsNoTracking().Where(m => m.Id == item.SourceId).Select(m => (Guid?)m.ConversationId).SingleOrDefaultAsync(stop);
         var author = await AuthorOfAsync(db, item, stop);
         if (author is { } person && await IsOverPersonLimitAsync(db, person, since, stop))
         {
             await StoreCapReachedAsync(db, item);
-            log.LogWarning("The daily translation limit per person was reached for user {UserId}.", person);
+            log.AiCall(LogLevel.Warning, OpsLog.Translation, OpsLog.CapReached, null, conversationId, item.SourceId, ai.Model, 0,
+                "person_cap", null);
             return true;
         }
 
         string? output = null;
         string? failure = null;
+        string? errorType = null;
+        int? status = null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
         {
             limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
@@ -113,17 +123,20 @@ public sealed class TranslationWorker(
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
             catch (OperationCanceledException) { failure = "timeout"; }
-            catch (LeadModelException ex) { failure = ex.Reason; }
+            catch (LeadModelException ex) { (failure, status) = (ex.Reason, ex.Status); }
             catch (Exception ex)
             {
                 // The type only: provider messages can echo what was sent.
-                log.LogWarning("The translation model failed for {Source} {SourceId} ({Error}).",
-                    item.Correction ? "correction" : "message", item.SourceId, ex.GetType().Name);
-                failure = "error";
+                (failure, errorType) = ("error", ex.GetType().Name);
             }
         }
+        var duration = OpsLog.Since(started);
 
         var (state, translation, invalid) = failure is null ? Interpret(output!) : (TranslationState.Failed, null, failure);
+        // Failed outcomes are tried again by the poll until MaxAttempts, so each line is one attempt.
+        log.AiCall(state == TranslationState.Failed ? LogLevel.Warning : LogLevel.Information, OpsLog.Translation,
+            state == TranslationState.Failed ? OpsLog.Failed : OpsLog.Ok, null, conversationId, item.SourceId, ai.Model,
+            duration, errorType ?? invalid ?? "none", status);
         await StoreAsync(db, item, text, state, translation, invalid, author);
         return true;
     }
@@ -178,7 +191,8 @@ public sealed class TranslationWorker(
                 var changed = await db.SummaryCorrectionTranslations
                     .Where(t => t.ReactionId == item.SourceId && t.Language == item.Target)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
-                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit));
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
+);
                 if (changed > 0) return 0;
                 db.SummaryCorrectionTranslations.Add(new SummaryCorrectionTranslation
                 {
@@ -191,7 +205,8 @@ public sealed class TranslationWorker(
                 var changed = await db.MessageTranslations
                     .Where(t => t.MessageId == item.SourceId && t.Language == item.Target)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TranslationState.Failed)
-                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit));
+                        .SetProperty(t => t.Text, (string?)null).SetProperty(t => t.FailureReason, PersonLimit)
+);
                 if (changed > 0) return 0;
                 db.MessageTranslations.Add(new MessageTranslation
                 {

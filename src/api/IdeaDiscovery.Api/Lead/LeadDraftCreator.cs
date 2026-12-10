@@ -107,9 +107,10 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
             db.ChangeTracker.Clear();
             return new CreateResult(CreateKind.DraftOpen);
         }
-        if (limitedPerson is { } person)
-            log.LogWarning("The Lead's draft limit per person was reached for user {UserId} in project {ProjectId}.", person, projectId);
-        else if (capped) log.LogWarning("The Lead's draft cap was reached for project {ProjectId}.", projectId);
+        // No model call was made: the line says which cap stopped it (error), and for whom when it was a person.
+        if (capped)
+            log.AiCall(LogLevel.Warning, OpsLog.LeadDraft, OpsLog.CapReached, projectId, conversationId, draft.Id, ai.Model, 0,
+                limitedPerson is null ? "project_cap" : "person_cap", null);
         return new CreateResult(CreateKind.Created, draft);
     }
 

@@ -14,7 +14,10 @@ public sealed class EmailDispatcher(
 {
     private const int MaxLinkRequestsPerEmailPerHour = 3;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        OpsLog.RunWorkerAsync(log, nameof(EmailDispatcher), () => RunAsync(stoppingToken));
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         try
         {
@@ -75,7 +78,7 @@ public sealed class EmailDispatcher(
                 invitation.Language, invitation.DisplayName, inviter.DisplayName, project.Title(invitation.Language), link);
             to = invitation.Email;
         }
-        await SendAsync(to, subject, body, cancellationToken);
+        await SendAsync(OpsLog.Invitation, null, to, subject, body, cancellationToken);
     }
 
     // An existing account added to a project, if it is still a member.
@@ -103,25 +106,32 @@ public sealed class EmailDispatcher(
                 row.UiLanguage, row.DisplayName, inviter.DisplayName, row.Project.Title(row.UiLanguage), link);
             to = row.Email!; // the query matched on a non-null email
         }
-        await SendAsync(to, subject, body, cancellationToken);
+        await SendAsync(OpsLog.Added, job.UserId, to, subject, body, cancellationToken);
     }
 
-    private async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+    // One line per email: the kind, the outcome and the person's id, never the address, subject, body or link.
+    private async Task SendAsync(
+        string kind, Guid? userId, string to, string subject, string body, CancellationToken cancellationToken)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             await sender.SendAsync(to, subject, body, cancellationToken);
+            log.EmailSent(kind, 1, OpsLog.Since(started), userId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            log.LogWarning("An email could not be sent ({Error}).", ex.GetType().Name);
+            // The type only: messages can hold the email body, and so the link.
+            var delivery = ex as EmailDeliveryException;
+            log.EmailFailed(kind, delivery?.Attempts ?? 1, OpsLog.Since(started), userId, ex.GetType().Name, delivery?.Status);
         }
     }
 
     private async Task HandleAsync(SignInLinkRequest job, CancellationToken cancellationToken)
     {
         string to, language, link;
+        Guid userId;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -157,18 +167,10 @@ public sealed class EmailDispatcher(
             AuditLog.Add(db, clock, "sign_in_link_requested", user.Id, job.Ip);
             await db.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
-            (to, language) = (user.Email!, user.UiLanguage); // the query above matched on a non-null email
+            (to, language, userId) = (user.Email!, user.UiLanguage, user.Id); // the query above matched on a non-null email
         }
 
-        try
-        {
-            var (subject, body) = templates.RenderSignIn(language, link);
-            await sender.SendAsync(to, subject, body, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            log.LogWarning("A sign-in email could not be sent ({Error}).", ex.GetType().Name);
-        }
+        var (subject, body) = templates.RenderSignIn(language, link);
+        await SendAsync(OpsLog.SignIn, userId, to, subject, body, cancellationToken);
     }
 }

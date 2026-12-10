@@ -26,7 +26,10 @@ public sealed partial class LeadWorker(
 
     public const string NoReplyToken = LeadOutput.NoReplyToken;
 
-    protected override async Task ExecuteAsync(CancellationToken stop)
+    protected override Task ExecuteAsync(CancellationToken stop) =>
+        OpsLog.RunWorkerAsync(log, nameof(LeadWorker), () => RunAsync(stop));
+
+    private async Task RunAsync(CancellationToken stop)
     {
         await RequeueInterruptedAsync();
         while (!stop.IsCancellationRequested)
@@ -149,40 +152,61 @@ public sealed partial class LeadWorker(
             .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
 
-        var (output, failure) = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), id, stop);
+        var call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
+        var (output, failure) = (call.Output, call.Failure);
+        void Logged(string outcome, string? error) =>
+            LogCall(OpsLog.LeadDraft, outcome, draft.ProjectId, draft.ConversationId, id, call, error);
 
         if (failure is not null)
+        {
+            Logged(OpsLog.Failed, failure);
             await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
+        }
         else if (LeadOutput.IsNoReply(output!))
+        {
+            Logged(OpsLog.NoReply, null);
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
+        }
         else if (ConversationEndpoints.Clean(output) is { } text)
         {
+            Logged(OpsLog.Ok, null);
             if (!await TryPublishAutomaticallyAsync(db, draft, text, built.LastSequence)
                 && !await TryReplaceStaleAsync(db, draft, built.LastSequence))
                 await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
         }
         else
+        {
+            Logged(OpsLog.Failed, "invalid_output");
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+        }
     }
+
+    // What one model call did. Status is the provider's HTTP status when it gave one.
+    private readonly record struct ModelCall(string? Output, string? Failure, int? Status, long DurationMs, string? ExceptionType = null);
+
+    // The ai_call line: ids, model, time and a failure code, never the prompt or the reply.
+    private void LogCall(string kind, string outcome, Guid projectId, Guid conversationId, Guid id, ModelCall call, string? error) =>
+        log.AiCall(outcome == OpsLog.Failed ? LogLevel.Warning : LogLevel.Information, kind, outcome, projectId, conversationId,
+            id, ai.Model, call.DurationMs, call.ExceptionType ?? error ?? "none", call.Status);
 
     // One model call within the timeout, for a draft or a summary run: the answer, or a short
     // failure code (never provider text). Stopping the app is not a failure: it throws.
-    private async Task<(string? Output, string? Failure)> CallModelAsync(LeadModelRequest request, Guid id, CancellationToken stop)
+    private async Task<ModelCall> CallModelAsync(LeadModelRequest request, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(ai.TimeoutSeconds));
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            return (await model.DraftAsync(request, limit.Token), null);
+            return new ModelCall(await model.DraftAsync(request, limit.Token), null, null, OpsLog.Since(started));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return (null, "timeout"); }
-        catch (LeadModelException ex) { return (null, ex.Reason); }
+        catch (OperationCanceledException) { return new ModelCall(null, "timeout", null, OpsLog.Since(started)); }
+        catch (LeadModelException ex) { return new ModelCall(null, ex.Reason, ex.Status, OpsLog.Since(started)); }
         catch (Exception ex)
         {
-            // The type only: provider messages can echo what was sent.
-            log.LogWarning("The Lead's model failed for request {Id} ({Error}).", id, ex.GetType().Name);
-            return (null, "error");
+            // The type only: provider messages can echo what was sent. The ai_call line carries it.
+            return new ModelCall(null, "error", null, OpsLog.Since(started), ex.GetType().Name);
         }
     }
 

@@ -412,10 +412,35 @@ A failure is logged as a warning and never stops the app.
 
 **Logs** (from `~/idea-discovery`): `docker compose logs --tail 100 api`, and
 `docker compose logs --tail 100 web` for Caddy. Add `-f` to follow them live.
-Docker keeps the last 30 MB per service. There is no log shipping.
+Docker keeps the last 50 MB per service (five files of 10 MB). There is no log shipping.
+See "Reading the logs" below for AI and email failures.
 
 **Stop or start:** `docker compose stop` and `docker compose up -d`. The
 containers also restart by themselves after a server reboot.
+
+## Reading the logs
+
+In production the API writes one JSON line per entry, with UTC times. Run these from
+`~/idea-discovery`; `--since 24h` limits them to the last day.
+
+- AI failures: `docker compose logs api --since 24h | grep '"ai_call ' | grep -v ' ok '`.
+  Each line has the kind (`lead_draft`, `summary_proposals`, `translation`), the outcome
+  (`ok`, `no_reply`, `failed`, `cap_reached`), project, conversation, model, duration in
+  ms, an error code or exception type, and the provider's HTTP status when it gave one.
+- Email failures: `docker compose logs api --since 24h | grep email_send_failed`. Each line has
+  the kind (`sign_in`, `invitation`, `added`), the attempts made, the error type and
+  Resend's status (a 401 or 403 means a wrong key or sender; check `Email__Resend__ApiKey`).
+  All sends: `grep '"email_send '`.
+- A dead worker: `docker compose logs api | grep -E 'worker_(started|stopped|crashed)'`.
+  A crash stops the app, and Docker restarts it.
+
+Never logged: message, summary or prompt text, the AI's replies, names, email addresses,
+sign-in links or tokens, API keys, IP addresses (the app blanks those after 30 days, and
+logs must not keep them) and SQL. Lines carry ids only.
+
+Logs are kept in Docker's rotation: the newest 50 MB per service, which is days to weeks
+at this traffic, and they are gone when the containers are recreated with `docker compose down`.
+They are not part of the database backups.
 
 ## IPv6
 
