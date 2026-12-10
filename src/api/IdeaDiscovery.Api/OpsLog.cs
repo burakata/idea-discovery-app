@@ -16,6 +16,7 @@ public static partial class OpsLog
     public const string LeadDraft = "lead_draft";
     public const string SummaryProposals = "summary_proposals";
     public const string Translation = "translation";
+    public const string Specialist = "specialist";
 
     // The kinds an email_send line carries.
     public const string SignIn = "sign_in";
