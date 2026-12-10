@@ -18,6 +18,7 @@ public sealed class AnthropicLeadModel : ILeadModel
     public Task<string> DraftAsync(LeadModelRequest request, CancellationToken cancellationToken) =>
         _messages.CompleteAsync(
             request.SystemPrompt, request.Context,
+            // Summary runs and the specialists answer with a JSON object, so they get the full budget.
             request.Kind == LeadRequestKind.ChatDraft ? ChatDraftMaxTokens : SummaryProposalsMaxTokens,
             cancellationToken);
 }

@@ -157,6 +157,11 @@ are written by Claude. Only the server calls it; the key never reaches a browser
   addresses), the project's title and introduction and the consultant's
   instructions for the assistant on that project, sent to suggest questions;
   translating sends only the one text: a message or an owner's correction.
+  When the consultant asks for suggestions to the shared summary, or for the
+  assistant to review the conversation (the Clarity Reviewer), the shared summary
+  goes too, with the owners' reactions, corrections and names. When he asks for
+  background on a topic (the Domain Specialist), the conversation and the topic
+  he types go.
 - **Privacy notice:** yes, and it already says the following (checked
   2026-12-02; status stays planned until the Lead is switched on in M2a).
   The contracting party is Anthropic Ireland. Data may be processed outside the

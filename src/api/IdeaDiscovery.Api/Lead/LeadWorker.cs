@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Specialists;
 using IdeaDiscovery.Api.Summary;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +17,11 @@ namespace IdeaDiscovery.Api.Lead;
 // changed meanwhile. Logs say what happened, never what was in it.
 //
 // The same worker also writes summary suggestions (the SummaryProposalRun rows, see
-// LeadWorker.SummaryRuns.cs): one queue, oldest request first, one model call at a time.
+// LeadWorker.SummaryRuns.cs) and the private specialists' runs (the AgentRun rows, see
+// LeadWorker.AgentRuns.cs): one queue, oldest request first, one model call at a time.
 public sealed partial class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt, SummaryPrompt summaryPrompt,
-    LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    SpecialistPrompts specialistPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
@@ -59,6 +61,9 @@ public sealed partial class LeadWorker(
             var runs = await Retrying(() => db.SummaryProposalRuns.Where(r => r.State == SummaryProposalRunState.Drafting)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, SummaryProposalRunState.Queued).SetProperty(r => r.UpdatedAt, now)));
             if (runs > 0) log.LogInformation("Put {Count} interrupted summary runs back in the queue.", runs);
+            var agentRuns = await Retrying(() => db.AgentRuns.Where(r => r.State == AgentRunState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, AgentRunState.Queued).SetProperty(r => r.UpdatedAt, now)));
+            if (agentRuns > 0) log.LogInformation("Put {Count} interrupted specialist runs back in the queue.", agentRuns);
         }
         catch (Exception ex)
         {
@@ -76,8 +81,13 @@ public sealed partial class LeadWorker(
             .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Select(d => new { d.Id, d.CreatedAt }).FirstOrDefaultAsync(stop);
         var oldestRun = await db.SummaryProposalRuns.AsNoTracking().Where(r => r.State == SummaryProposalRunState.Queued)
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => new { r.Id, r.CreatedAt }).FirstOrDefaultAsync(stop);
-        if (oldestDraft is null && oldestRun is null) return false;
+        var oldestAgent = await db.AgentRuns.AsNoTracking().Where(r => r.State == AgentRunState.Queued)
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => new { r.Id, r.CreatedAt }).FirstOrDefaultAsync(stop);
+        if (oldestDraft is null && oldestRun is null && oldestAgent is null) return false;
         // Whichever was asked first goes first.
+        if (oldestAgent is not null && (oldestDraft is null || oldestAgent.CreatedAt < oldestDraft.CreatedAt)
+            && (oldestRun is null || oldestAgent.CreatedAt < oldestRun.CreatedAt))
+            return await ProcessAgentRunAsync(db, oldestAgent.Id, stop);
         if (oldestRun is not null && (oldestDraft is null || oldestRun.CreatedAt < oldestDraft.CreatedAt))
             return await ProcessRunAsync(db, oldestRun.Id, stop);
         var id = oldestDraft!.Id;

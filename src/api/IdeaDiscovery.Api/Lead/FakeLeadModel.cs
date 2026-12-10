@@ -34,7 +34,13 @@ public sealed partial class FakeLeadModel : ILeadModel
             next = _queued.Count > 0 ? _queued.Dequeue() : null;
         }
         if (next is not null) return next(request, cancellationToken);
-        return Task.FromResult(request.Kind == LeadRequestKind.SummaryProposals ? SummaryAnswer(request.Context) : DefaultAnswer);
+        return Task.FromResult(request.Kind switch
+        {
+            LeadRequestKind.SummaryProposals => SummaryAnswer(request.Context),
+            LeadRequestKind.ClarityReview => ReviewAnswer(request.Context),
+            LeadRequestKind.DomainSpecialist => SpecialistAnswer(),
+            _ => DefaultAnswer,
+        });
     }
 
     // With nothing queued, a summary run gets one valid early statement that cites the newest
@@ -55,6 +61,33 @@ public sealed partial class FakeLeadModel : ILeadModel
             };
         return JsonSerializer.Serialize(new { proposals });
     }
+
+    // With nothing queued, a Clarity Reviewer run gets one valid review that cites the newest owner
+    // message (or none, when no owner has written), so the flow can be tried in Development.
+    private static string ReviewAnswer(string context)
+    {
+        var owners = OwnerMessage().Matches(context);
+        var evidence = owners.Count == 0
+            ? Array.Empty<object>()
+            : [new { message = int.Parse(owners[^1].Groups[1].Value), point = "An owner said this in their own words." }];
+        return JsonSerializer.Serialize(new
+        {
+            finding = "No intervention needed now.",
+            evidence,
+            ambiguity = (object?)null,
+            interviewerIssue = (string?)null,
+            nextAction = new { kind = "none", text = (string?)null, language = (string?)null, when = "later" },
+            why = "The owners have not said anything that needs clarifying yet.",
+            caution = (string?)null,
+        });
+    }
+
+    private static string SpecialistAnswer() => JsonSerializer.Serialize(new
+    {
+        explanation = "This is an example answer from the development model. A general pattern is a way many similar businesses work.",
+        question = "Is this close to what you mean, or is yours different?",
+        language = Languages.Default,
+    });
 
     [GeneratedRegex("""<message number="(\d+)" writer="[^"]*" role="owner" """)]
     private static partial Regex OwnerMessage();
