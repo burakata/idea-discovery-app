@@ -151,12 +151,12 @@ const en = {
     interpretationsTitle: 'Early interpretations',
     unclearTitle: 'What is still unclear',
     unclearSub: 'Questions we would like to ask you in the discussion.',
-    noteTitle: 'These are our early interpretations',
+    noteTitle: 'Please check these',
     note: 'They are notes and assumptions, not agreed requirements. Tell us what is right and what is different.',
     seeSummary: 'Open shared summary',
     similarTitle: 'Similar businesses',
     similarSub: 'Only here to help the conversation. Your idea does not have to match any of them.',
-    similarQuestion: 'Which of these feels closest to your idea, and what would be different?',
+    similarQuestion: 'What would be different about your idea?',
     visit: 'Visit website',
     empty: 'Nothing here yet.',
   },
@@ -313,7 +313,7 @@ const en = {
         paragraphs: ['Two outside services handle some of your data.'],
         points: [
           'Resend sends the sign-in and invitation emails. It receives your name, your email address and the text of the email. Resend stores this in the United States. The transfer is covered by the EU standard contractual clauses (legal safeguards the EU approves for sending data outside it) and the EU-US Data Privacy Framework.',
-          'Anthropic provides the AI assistant, Claude. To suggest questions, we send it the messages in the current conversation, with the names of the people who wrote them (never email addresses), the project’s title and introduction, and the consultant’s instructions for the assistant on that project. To translate, we send it only the text of the one message or correction, with no names and nothing else from the conversation. When the consultant asks the assistant to suggest changes to the shared summary, we also send it the summary itself, with people’s “Right” and “Not right” answers and corrections, the names of the people who gave them, and the names of the people shown as having said a statement. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content its safety systems flag as possible misuse, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
+          'Anthropic provides the AI assistant, Claude. To suggest questions, we send it the messages in the current conversation, with the names of the people who wrote them (never email addresses), the project’s title and introduction, and the consultant’s instructions for the assistant on that project. To translate, we send it only the text of the one message or correction, with no names and nothing else from the conversation. When the consultant asks the assistant to suggest changes to the shared summary, we also send it the summary itself, with people’s “Right” and “Not right” answers and corrections, the names of the people who gave them, and the names of the people shown as having said a statement. The same summary goes when the consultant asks the assistant to review the conversation. When he asks for background on a topic, we send it the conversation and the topic he types. Our agreement is with Anthropic Ireland. The data may be processed outside the EU, including in the United States, under the EU standard contractual clauses. Anthropic deletes it within 30 days, except content its safety systems flag as possible misuse, which it keeps for up to 2 years. Anthropic does not use it to train its models.',
         ],
       },
       {

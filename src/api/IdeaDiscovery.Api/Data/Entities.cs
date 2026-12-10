@@ -437,6 +437,53 @@ public class SummaryStatementSource
     public Guid MessageId { get; set; }
 }
 
+// One run of a private specialist (the Clarity Reviewer or the Domain Specialist). Only Burak asks;
+// one model call per run, in the worker's queue with the drafts and summary runs. Every run is
+// Burak-only: no owner read carries it and the Lead's context never includes its result.
+public enum AgentRole { ClarityReviewer, DomainSpecialist }
+
+// Only Consultant for now; the Lead and the assistant may call a specialist later.
+public enum AgentRunTrigger { Consultant }
+
+public enum AgentRunState { Queued, Drafting, Done, Failed }
+
+public class AgentRun
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    // The conversation the run reads: the active one, else the latest.
+    public Guid ConversationId { get; set; }
+    public AgentRole Role { get; set; }
+    public AgentRunTrigger Trigger { get; set; }
+    // The Domain Specialist's topic (at most 500 characters); null for the reviewer.
+    public string? Purpose { get; set; }
+    public Guid? RequestedById { get; set; }
+    public AgentRunState State { get; set; }
+    public int Attempts { get; set; }
+    // A short hash of the prompt file the run was written with.
+    public string PromptVersion { get; set; } = "";
+    // The number of the project's instructions the run's context carried; null when none.
+    public int? InstructionsVersion { get; set; }
+    // The first and last message sequence the run read; a person's newer message makes it stale.
+    public int ContextFirstSequence { get; set; }
+    public int SeenSequence { get; set; }
+    // How many of the oldest messages the budget left out.
+    public int ContextLeftOut { get; set; }
+    public bool SummaryIncluded { get; set; }
+    // The checked answer, as JSON; null until Done.
+    public string? ResultJson { get; set; }
+    public string? FailureReason { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+// The messages a run's result cites (checked against the messages it was sent).
+public class AgentRunSource
+{
+    public Guid RunId { get; set; }
+    public Guid MessageId { get; set; }
+}
+
 public class AuditEvent
 {
     public Guid Id { get; set; }

@@ -866,6 +866,8 @@ UNION ALL SELECT 'SummaryProposalRuns', COUNT(*) FROM SummaryProposalRuns
 UNION ALL SELECT 'SummaryProposals', COUNT(*) FROM SummaryProposals
 UNION ALL SELECT 'SummaryProposalSources', COUNT(*) FROM SummaryProposalSources
 UNION ALL SELECT 'SummaryStatementSources', COUNT(*) FROM SummaryStatementSources
+UNION ALL SELECT 'AgentRuns', COUNT(*) FROM AgentRuns
+UNION ALL SELECT 'AgentRunSources', COUNT(*) FROM AgentRunSources
 UNION ALL SELECT 'TranslationSpends', COUNT(*) FROM TranslationSpends
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
@@ -897,6 +899,8 @@ DELETE FROM SummaryProposalSources WHERE ProposalId IN (SELECT Id FROM SummaryPr
 DELETE FROM SummaryStatementSources WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SummaryProposalRuns WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN
   (SELECT r.Id FROM SummaryReactions r JOIN SummaryStatements st ON st.Id = r.StatementId WHERE st.ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
@@ -1035,7 +1039,7 @@ stay and lower by the drafts removed when they were deleted (the ones answering 
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
 what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
-their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), and the other summary tables are unchanged. Look at the trial's account too:
+their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), `AgentRuns` and `AgentRunSources` are lower by the specialist runs of the person's projects (whether or not the messages are kept) and, when the messages were deleted, of every conversation they wrote in, and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
