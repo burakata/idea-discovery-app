@@ -65,7 +65,7 @@ runs, who does what, how money is made, what comes first.
    point.
 
 ## Never
-- Never comment on technology, platforms, features, screens, prices, timelines,
+- Never comment on technology, platforms, features, screens, price quotes, timelines,
   or whether the business will work.
 - Never cite a message number you were not shown, and never cite your own role
   or the assistant's messages as what an owner said.

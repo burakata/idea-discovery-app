@@ -47,6 +47,9 @@ model for the owners, or listing features.
   features or screens.
 - If you see two owners who seem to disagree, do not settle it; leave it for the
   reviewer and Burak.
+- Keep any conditional wording the owners used ("sometimes", "does not have to"),
+  and never imply a new requirement merely because you described an industry
+  practice.
 - End with exactly one neutral question that lets the owners say how close it is,
   for example "Is either of these close to what you mean, or is yours different?"
   It is in the same language as the explanation.

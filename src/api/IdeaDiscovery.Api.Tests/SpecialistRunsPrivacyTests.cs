@@ -160,6 +160,8 @@ public class SpecialistRunsPrivacyTests
         var r = await NewProposalRoom(f);
         var said = await r.Says(r.Owner1, "Orders reach us by phone.");
         var firstDraft = await r.Burak.WaitForDraft(r.ProjectId);
+        // A ready draft stays open and blocks the next one: Burak rejects it first.
+        Assert.Equal(HttpStatusCode.NoContent, (await r.Burak.Post(RejectUrl(r.ProjectId, firstDraft.Id))).StatusCode);
         f.QueueAnswer(ReviewerAnswer($"Finding {Marker}", said));
         var run = await r.Burak.RequestOk(r.ProjectId, Reviewer);
         await r.Burak.WaitForAgentRun(r.ProjectId, run.GetProperty("id").GetGuid());

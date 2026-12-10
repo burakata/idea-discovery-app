@@ -305,29 +305,4 @@ public class SpecialistRunsTests
         Assert.Contains("<topic>a &lt;b&gt; &amp; c</topic>", specialist.Context);
         Assert.All(calls, c => Assert.DoesNotContain("OTHER-PROJECT-MARKER", c.Context));
     }
-
-    // ---- the Lead's contexts never carry a run (step 1's version of this cannot reach its second draft) ----
-
-    [Fact]
-    public async Task After_a_run_the_leads_next_draft_and_summary_suggestions_carry_none_of_it()
-    {
-        const string marker = "ZQX-RUN-MARKER-5512";
-        using var f = new RoomsFactory();
-        var r = await NewProposalRoom(f);
-        var said = await r.Says(r.Owner1, "Orders reach us by phone.");
-        var first = await r.Burak.WaitForDraft(r.ProjectId);
-        Assert.Equal(HttpStatusCode.NoContent, (await r.Burak.Post(RejectUrl(r.ProjectId, first.Id))).StatusCode);
-        f.QueueAnswer(ReviewerAnswer($"Finding {marker}", said));
-        await RunAndWait(r.Burak, r.ProjectId, Reviewer);
-        var before = f.Fake().Calls.Count;
-
-        await r.Says(r.Owner2, "We also take orders by email.");
-        await r.Burak.WaitForDraft(r.ProjectId, first.Id);
-        await r.Burak.Ask(r.ProjectId);
-        await r.Burak.WaitForRun(r.ProjectId);
-
-        var later = f.Fake().Calls.Skip(before).ToList();
-        Assert.True(later.Count >= 2);
-        Assert.All(later, c => Assert.DoesNotContain(marker, c.Context));
-    }
 }

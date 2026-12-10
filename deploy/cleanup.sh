@@ -164,8 +164,11 @@ DELETE FROM SummaryProposalSources WHERE ProposalId IN
 DELETE FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal);
 DELETE FROM SummaryProposalSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- Specialist runs (Burak-only) may quote or restate the person: when the messages are deleted, every run in a
--- conversation the person wrote in goes, with its sources.
+-- Specialist runs (Burak-only) may quote or restate the person: always, every run in a project the person is or was
+-- a member of, or reacted in, goes, with its sources; when the messages are deleted, also every run in a conversation
+-- the person wrote in.
+DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
+DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project);
 DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ConversationId IN
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1)));
 DELETE FROM AgentRunSources WHERE MessageId IN
