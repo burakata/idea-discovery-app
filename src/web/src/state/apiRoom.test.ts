@@ -16,6 +16,9 @@ async function signedIn(answers: { project: Response; conversations: Response })
     if (url === '/api/projects') return json([])
     if (url === '/api/projects/p1') return answers.project
     if (url === '/api/projects/p1/conversations') return answers.conversations
+    // A room also reads the idea page's content and the shared summary; this project has none.
+    if (url === '/api/projects/p1/idea') return json({ jobFlow: null, similarBusinesses: null })
+    if (url === '/api/projects/p1/summary') return json({ statements: [] })
     return json({}, 404)
   }) as typeof fetch
   const session = createApiSession({ fetch: send, storage: { getItem: () => null, setItem: () => {} } })

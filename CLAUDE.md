@@ -140,6 +140,7 @@ and the shared summary (`GET /projects/{id}/summary`, an owner's
 and the Lead's suggestions for the shared summary, all Burak's (`/consultant/projects/{id}/summary-proposals` to
 ask and to read, and `.../{proposalId}/approve` and `reject`; allowed in every AI mode, never confirmed, and
 owners never see them),
+and the idea page's job flow and similar businesses, typed by Burak as versions (his `/consultant/projects/{id}/outputs/{kind}`, `job-flow` or `similar-businesses`, to read and save; members' `GET /projects/{id}/idea` returns the latest version of each),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
 `.../conversations/{number}/lead` to ask for one, and
 `.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode

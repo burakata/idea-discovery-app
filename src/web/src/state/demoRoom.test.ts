@@ -69,7 +69,11 @@ describe('the demo room: what it holds', () => {
     expect(room.content.jobFlow).toEqual(state.rooms[home.id].jobFlow)
     expect(room.content.statements).toEqual(state.rooms[home.id].statements)
     expect(room.content.understanding).toEqual(home.understanding)
-    expect(room.content.openQuestions).toEqual(home.unclear)
+    // Still unclear is the room's open statements, which the config seeds.
+    expect(room.content.openQuestions).toEqual(
+      home.statements.filter((statement) => statement.group === 'open').map((statement) => statement.text),
+    )
+    expect(room.content.openQuestions.length).toBeGreaterThan(0)
     expect(room.content.similarBusinesses).toEqual(home.similarBusinesses)
     expect(room.content.statements.length).toBeGreaterThan(0)
   })

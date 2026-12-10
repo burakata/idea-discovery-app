@@ -106,7 +106,6 @@ export const homeMeals: Project = {
     },
   ],
   understanding: understanding.map(({ en, tr }) => ({ en, tr })),
-  unclear: unclear.map(({ en, tr }) => ({ en, tr })),
   // Plain descriptions of ways of working. The labels are generic, not companies.
   similarBusinesses: [
     {

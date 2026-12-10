@@ -106,6 +106,26 @@ export type IdeaContent = {
   statements: Statement[]
 }
 
+// What Burak types for the idea page, one version at a time (the API's outputs, PRD section 9).
+// Every text is in every language; the API refuses anything less (OutputContent.cs).
+export interface JobFlowContent {
+  steps: Array<{ who: Bilingual; what: Bilingual; unknown: boolean; icon: JobFlowStep['icon'] }>
+}
+export interface SimilarBusinessesContent {
+  cards: Array<{ label: Bilingual; how: Bilingual; url?: string }>
+}
+export interface OutputContents {
+  jobFlow: JobFlowContent
+  similarBusinesses: SimilarBusinessesContent
+}
+export type OutputKind = keyof OutputContents
+// The latest saved version of one output.
+export interface SavedOutput<K extends OutputKind = OutputKind> {
+  number: number
+  content: OutputContents[K]
+  createdAt: string
+}
+
 export interface Room {
   id: string
   title: Bilingual
@@ -438,6 +458,16 @@ export interface Store {
   // Returns the statement that came of it. It is never Confirmed.
   approveProposal: (projectId: string, proposalId: string, edit?: ProposalEdit) => Promise<SummaryStatement>
   rejectProposal: (projectId: string, proposalId: string) => Promise<void>
+
+  // The idea page's job flow and similar businesses, Burak's alone. `getOutput` is the latest version
+  // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
+  // returns the latest. A refusal throws an ApiError; the screens show text for its `consultantKey`.
+  getOutput: <K extends OutputKind>(projectId: string, kind: K) => Promise<SavedOutput<K> | null>
+  saveOutput: <K extends OutputKind>(
+    projectId: string,
+    kind: K,
+    content: OutputContents[K],
+  ) => Promise<SavedOutput<K>>
 
   // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
   // when it cannot be read. The demo answers with an invented sample.

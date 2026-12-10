@@ -50,6 +50,9 @@ async function gardenRoomFor(isConsultant: boolean) {
       })
     }
     if (url === '/api/projects/g1/conversations') return json(conversations)
+    // A room also reads the idea page's content and the shared summary; this project has none.
+    if (url === '/api/projects/g1/idea') return json({ jobFlow: null, similarBusinesses: null })
+    if (url === '/api/projects/g1/summary') return json({ statements: [] })
     return json({}, 404)
   }) as typeof fetch
   const session = createApiSession({ fetch: send, storage: { getItem: () => null, setItem: () => {} } })

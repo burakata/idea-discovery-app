@@ -106,6 +106,7 @@ SummaryProposals|Id TEXT, RunId TEXT, ProjectId TEXT, State TEXT, TextEn TEXT, T
 SummaryProposalSources|ProposalId TEXT, MessageId TEXT
 SummaryStatementSources|MessageId TEXT
 ProjectInstructionVersions|CreatedById TEXT
+OutputVersions|CreatedById TEXT, DecidedById TEXT
 TABLES
 }
 
@@ -143,6 +144,8 @@ UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM ta
 UPDATE SummaryProposalRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
 UPDATE SummaryProposals SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 UPDATE ProjectInstructionVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
+UPDATE OutputVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
+UPDATE OutputVersions SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
 -- Summary suggestions (Burak-only, short-lived) may quote or restate the person. One not approved goes: when the
 -- messages are deleted, any in a conversation the person wrote in or resting on their messages; always, any in a
 -- project the person is or was a member of, or reacted in. An approved one keeps the wording Burak approved, and its original

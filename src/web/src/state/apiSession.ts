@@ -4,7 +4,9 @@
 import { ApiError, createApiClient, type ErrorKey } from '../api/client'
 import { bilingualFrom, createConsultantApi } from '../api/consultant'
 import { createDraftApi } from '../api/drafts'
+import { createIdeaApi } from '../api/idea'
 import { createJoinApi } from '../api/join'
+import { createOutputApi } from '../api/outputs'
 import { createPrivacyApi } from '../api/privacy'
 import { createSummaryApi } from '../api/summary'
 import { createSummaryProposalApi } from '../api/summaryProposals'
@@ -12,6 +14,7 @@ import { createConversationApi, emptyContent, toConversations } from '../api/roo
 import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
 import { browserClipboard, copyLink, type Clipboard } from './copyLink'
 import { languageToSave } from './sessionRules'
+import { openQuestionsOf } from './roomRules'
 import type {
   InviteInput,
   JoinInput,
@@ -132,6 +135,8 @@ export function createApiSession(options: SessionOptions = {}) {
   const conversationApi = createConversationApi(api)
   const draftApi = createDraftApi(api)
   const summaryApi = createSummaryApi(api)
+  const ideaApi = createIdeaApi(api)
+  const outputApi = createOutputApi(api)
   const proposalApi = createSummaryProposalApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
 
@@ -246,9 +251,13 @@ export function createApiSession(options: SessionOptions = {}) {
     // The room: the project and its conversations. A 404 or 401 is handled by the api
     // client (the "project gone" notice, or signing out) before it is thrown here.
     async loadRoom(projectId: string): Promise<Room> {
-      const [project, conversations] = await Promise.all([
+      // The idea page's content is read with the room, so a failed read is a failed room and never
+      // an empty page. The open questions are the shared summary's own, read as its screen does.
+      const [project, conversations, idea, statements] = await Promise.all([
         consultantApi.getProject(projectId),
         api.get<unknown>(`/projects/${encodeURIComponent(projectId)}/conversations`),
+        ideaApi.read(projectId),
+        summaryApi.list(projectId),
       ])
       return {
         id: project.id,
@@ -258,7 +267,12 @@ export function createApiSession(options: SessionOptions = {}) {
         // Emails are Burak's alone; the room never carries them.
         members: project.members.map(({ userId, displayName, role }) => ({ userId, displayName, role })),
         conversations: toConversations(conversations),
-        content: emptyContent(),
+        content: {
+          ...emptyContent(),
+          jobFlow: idea.jobFlow,
+          similarBusinesses: idea.similarBusinesses,
+          openQuestions: openQuestionsOf(statements),
+        },
       }
     },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
@@ -284,6 +298,10 @@ export function createApiSession(options: SessionOptions = {}) {
     listSessions: consultantApi.listSessions,
     endSession: consultantApi.endSession,
     removeMember: consultantApi.removeMember,
+
+    // The idea page's job flow and similar businesses, Burak's alone: the server refuses anyone else.
+    getOutput: outputApi.get,
+    saveOutput: outputApi.save,
 
     // The shared summary: checked and mapped in api/summary.ts. The server decides who may do what.
     loadSummary: summaryApi.list,
