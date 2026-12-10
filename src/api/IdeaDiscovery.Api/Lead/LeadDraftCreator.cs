@@ -145,18 +145,21 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
         return today >= ai.MaxLeadCallsPerPersonPerDay ? person : null;
     }
 
-    // The model-call caps: chat drafts and summary runs count together, and those refused
-    // for a cap do not count.
+    // The model-call caps: chat drafts, summary runs and specialist runs count together, and those
+    // refused for a cap do not count.
     public async Task<bool> IsCappedAsync(AppDbContext db, Guid projectId, DateTime now)
     {
         var drafts = db.LeadDrafts.AsNoTracking().Where(d => d.FailureReason != CapReached || d.FailureReason == null);
         var runs = db.SummaryProposalRuns.AsNoTracking().Where(r => r.FailureReason != CapReached || r.FailureReason == null);
+        var agents = db.AgentRuns.AsNoTracking().Where(r => r.FailureReason != CapReached || r.FailureReason == null);
         var hourAgo = now.AddHours(-1);
         var dayAgo = now.AddDays(-1);
         var lastHour = await drafts.CountAsync(d => d.ProjectId == projectId && d.CreatedAt >= hourAgo)
-            + await runs.CountAsync(r => r.ProjectId == projectId && r.CreatedAt >= hourAgo);
+            + await runs.CountAsync(r => r.ProjectId == projectId && r.CreatedAt >= hourAgo)
+            + await agents.CountAsync(r => r.ProjectId == projectId && r.CreatedAt >= hourAgo);
         var lastDay = await drafts.CountAsync(d => d.CreatedAt >= dayAgo)
-            + await runs.CountAsync(r => r.CreatedAt >= dayAgo);
+            + await runs.CountAsync(r => r.CreatedAt >= dayAgo)
+            + await agents.CountAsync(r => r.CreatedAt >= dayAgo);
         return lastHour >= ai.MaxDraftsPerProjectPerHour || lastDay >= ai.MaxDraftsPerDay;
     }
 

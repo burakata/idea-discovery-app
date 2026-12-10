@@ -706,6 +706,80 @@ public sealed class CleanupScriptTests
         Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM SummaryProposals WHERE Id = '{s.Approved}' COLLATE NOCASE"));
     }
 
+    // ---- the specialists' runs ----
+
+    private sealed record Runs(Guid InProject, Guid OtherProject);
+
+    // A run in A's project that cites A's message (requested by A), and a run in another project A
+    // is not part of (also requested by A), which stays.
+    private static Runs SeedAgentRuns(Databases f, World w)
+    {
+        Runs? seeded = null;
+        f.WithDb(w.Path, db =>
+        {
+            var conversation = db.Conversations.First(c => c.ProjectId == w.Project && c.Number == 1);
+            var other = new Project
+            {
+                Id = Guid.NewGuid(), TitleEn = "Other", TitleTr = "Diger", IntroEn = "i", IntroTr = "i", Status = "Active",
+                CreatedAt = Now.AddDays(-30), CreatedById = w.Consultant,
+            };
+            var otherConversation = new Conversation
+            {
+                Id = Guid.NewGuid(), ProjectId = other.Id, Number = 1, State = ConversationState.Active, StartedAt = Now.AddDays(-10), StartedById = w.Consultant,
+            };
+            db.Projects.Add(other);
+            db.Conversations.Add(otherConversation);
+            db.SaveChanges();
+            AgentRun Run(Guid project, Guid conversationId) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = project, ConversationId = conversationId, Role = AgentRole.ClarityReviewer,
+                Trigger = AgentRunTrigger.Consultant, RequestedById = w.A, State = AgentRunState.Done, PromptVersion = "v1",
+                ResultJson = "{}", SeenSequence = 3, CreatedAt = Now, UpdatedAt = Now,
+            };
+            var inProject = Run(w.Project, conversation.Id);
+            var elsewhere = Run(other.Id, otherConversation.Id);
+            db.AgentRuns.AddRange(inProject, elsewhere);
+            db.SaveChanges();
+            db.AgentRunSources.Add(new AgentRunSource { RunId = inProject.Id, MessageId = w.MessageA });
+            seeded = new Runs(inProject.Id, elsewhere.Id);
+            return 0;
+        });
+        return seeded!;
+    }
+
+    [CleanupFact]
+    public void Deleting_a_person_with_their_messages_removes_the_runs_of_their_conversations_and_keeps_others()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var s = SeedAgentRuns(f, w);
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString(), "--with-messages");
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM AgentRuns WHERE Id = '{s.InProject}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, "SELECT COUNT(*) FROM AgentRunSources"));
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM AgentRuns WHERE Id = '{s.OtherProject}' COLLATE NOCASE AND RequestedById IS NULL"));
+        Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
+    [CleanupFact]
+    public void Deleting_a_person_who_keeps_their_messages_removes_the_runs_of_their_projects_only()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        var s = SeedAgentRuns(f, w);
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString());
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM AgentRuns WHERE Id = '{s.InProject}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(w.Path, "SELECT COUNT(*) FROM AgentRunSources"));
+        // Another project: the run stays, and A is no longer named as who asked.
+        Assert.Equal(1, Count(w.Path, $"SELECT COUNT(*) FROM AgentRuns WHERE Id = '{s.OtherProject}' COLLATE NOCASE AND RequestedById IS NULL"));
+        Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
     // ---- reading a database and running the script ----
 
     private static SqliteConnection Connect(string path)

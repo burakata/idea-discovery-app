@@ -427,8 +427,9 @@ In production the API writes one JSON line per entry, with UTC times. Run these 
   Each line has the kind (`lead_draft`, `summary_proposals`, `translation`), the outcome
   (`ok`, `no_reply`, `failed`, `cap_reached`), project, conversation, model, duration in
   ms, an error code or exception type, and the provider's HTTP status when it gave one.
-- Email failures: `docker compose logs api --since 24h | grep email_send_failed`. Each line has
-  the kind (`sign_in`, `invitation`, `added`), the attempts made, the error type and
+- Email failures: `docker compose logs api --since 24h | grep '"email_send ' | grep ' failed '`. Each line has
+  the kind (`sign_in`, `invitation`, `added`), the attempts made (only failure lines carry
+  it), the error type and
   Resend's status (a 401 or 403 means a wrong key or sender; check `Email__Resend__ApiKey`).
   All sends: `grep '"email_send '`.
 - A dead worker: `docker compose logs api | grep -E 'worker_(started|stopped|crashed)'`.
@@ -436,11 +437,13 @@ In production the API writes one JSON line per entry, with UTC times. Run these 
 
 Never logged: message, summary or prompt text, the AI's replies, names, email addresses,
 sign-in links or tokens, API keys, IP addresses (the app blanks those after 30 days, and
-logs must not keep them) and SQL. Lines carry ids only.
+logs must not keep them; Caddy's error lines have them deleted in `deploy/Caddyfile`) and
+SQL parameter values. Lines carry ids only. An error line from the database may still
+include the statement text.
 
-Logs are kept in Docker's rotation: the newest 50 MB per service, which is days to weeks
-at this traffic, and they are gone when the containers are recreated with `docker compose down`.
-They are not part of the database backups.
+Docker's rotation keeps the newest 50 MB per service, which is months at this traffic. In
+practice the logs end sooner: `update.sh` recreates the containers, and a recreated
+container starts with empty logs. They are not part of the database backups.
 
 ## IPv6
 
@@ -863,6 +866,8 @@ UNION ALL SELECT 'SummaryProposalRuns', COUNT(*) FROM SummaryProposalRuns
 UNION ALL SELECT 'SummaryProposals', COUNT(*) FROM SummaryProposals
 UNION ALL SELECT 'SummaryProposalSources', COUNT(*) FROM SummaryProposalSources
 UNION ALL SELECT 'SummaryStatementSources', COUNT(*) FROM SummaryStatementSources
+UNION ALL SELECT 'AgentRuns', COUNT(*) FROM AgentRuns
+UNION ALL SELECT 'AgentRunSources', COUNT(*) FROM AgentRunSources
 UNION ALL SELECT 'TranslationSpends', COUNT(*) FROM TranslationSpends
 UNION ALL SELECT 'AuditEvents', COUNT(*) FROM AuditEvents;
 "; }
@@ -894,6 +899,8 @@ DELETE FROM SummaryProposalSources WHERE ProposalId IN (SELECT Id FROM SummaryPr
 DELETE FROM SummaryStatementSources WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SummaryProposalRuns WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN
   (SELECT r.Id FROM SummaryReactions r JOIN SummaryStatements st ON st.Id = r.StatementId WHERE st.ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
@@ -1032,7 +1039,7 @@ stay and lower by the drafts removed when they were deleted (the ones answering 
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
 what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
-their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), and the other summary tables are unchanged. Look at the trial's account too:
+their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), `AgentRuns` and `AgentRunSources` are lower by the specialist runs of the person's projects (whether or not the messages are kept) and, when the messages were deleted, of every conversation they wrote in, and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:
@@ -1043,7 +1050,9 @@ sudo ls -l "$data"
 ```
 Then do the next task for the person's join requests linked to no account, if there are
 any. Finish as for a project: `ls` must show no `idea-discovery.db-wal` or `-shm` file left
-behind by `sudo`, then `docker compose up -d`, and delete the copies.
+behind by `sudo`, then `docker compose up -d`, and delete the copies. The API's log lines
+(`email_send`) keep the person's user id until the containers are next recreated, so run an
+update (or `docker compose up -d --force-recreate`) after a deletion if it should go at once.
 
 ### Delete join requests linked to no account
 

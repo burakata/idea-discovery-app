@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SummaryProposalRun> SummaryProposalRuns => Set<SummaryProposalRun>();
     public DbSet<SummaryProposal> SummaryProposals => Set<SummaryProposal>();
     public DbSet<SummaryProposalSource> SummaryProposalSources => Set<SummaryProposalSource>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
+    public DbSet<AgentRunSource> AgentRunSources => Set<AgentRunSource>();
     public DbSet<SummaryStatementSource> SummaryStatementSources => Set<SummaryStatementSource>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
@@ -272,6 +274,33 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => new { x.ProposalId, x.MessageId });
             e.HasIndex(x => x.MessageId);
             e.HasOne<SummaryProposal>().WithMany().HasForeignKey(x => x.ProposalId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<AgentRun>(e =>
+        {
+            e.Property(x => x.Role).HasConversion<string>();
+            e.Property(x => x.Trigger).HasConversion<string>();
+            e.Property(x => x.State).HasConversion<string>();
+            e.Property(x => x.Purpose).HasMaxLength(500);
+            e.Property(x => x.PromptVersion).HasMaxLength(32);
+            e.Property(x => x.FailureReason).HasMaxLength(64);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
+            e.HasIndex(x => x.State);
+            // At most one open run per role per project, enforced here and not left to application code.
+            e.HasIndex(x => new { x.ProjectId, x.Role }, "IX_AgentRuns_ProjectId_Role_Open")
+                .IsUnique()
+                .HasFilter("\"State\" IN ('Queued', 'Drafting')");
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<AgentRunSource>(e =>
+        {
+            e.HasKey(x => new { x.RunId, x.MessageId });
+            e.HasIndex(x => x.MessageId);
+            e.HasOne<AgentRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
 

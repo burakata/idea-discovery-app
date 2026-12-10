@@ -195,10 +195,9 @@
   }
 }
 
-/* Three columns once there is room. Early interpretations is the longest
-   group and the one owners act on, so it gets the widest column. */
+/* Three equal columns once there is room. */
 @media (min-width: 1200px) {
   .groups {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.2fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

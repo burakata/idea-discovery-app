@@ -1,0 +1,50 @@
+using System.Text;
+using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Summary;
+using Microsoft.EntityFrameworkCore;
+using static IdeaDiscovery.Api.Lead.LeadContext;
+
+namespace IdeaDiscovery.Api.Specialists;
+
+// What the model is shown for one specialist run (PRD section 10, minimum context). The Clarity
+// Reviewer gets the project, Burak's instructions, the current summary and the run's conversation;
+// the Domain Specialist gets the project, the instructions, the conversation and Burak's topic
+// (escaped). The blocks are the same ones the Lead and the summary runs use. Nothing else: no email
+// addresses, no drafts, no earlier run's result, no other project or conversation, no private
+// notes. Every query is scoped by the project (and the conversation).
+public static class SpecialistContext
+{
+    public sealed record Built(
+        string Text,
+        // The numbers of every message in the blocks sent: the ones a result may cite.
+        IReadOnlySet<int> Messages,
+        int FirstSequence,
+        int LastSequence,
+        int LeftOut,
+        bool SummaryIncluded,
+        int? InstructionsVersion);
+
+    public static async Task<Built?> BuildAsync(
+        AppDbContext db, AgentRole role, Guid projectId, Guid conversationId, string? topic, CancellationToken ct)
+    {
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
+        if (project is null) return null;
+        var window = await LoadWindowAsync(db, projectId, conversationId, ct);
+        if (window is null) return null;
+
+        var text = new StringBuilder();
+        var instructions = await LoadInstructionsAsync(db, projectId, ct);
+        AppendProject(text, project, instructions);
+        var summary = role == AgentRole.ClarityReviewer;
+        if (summary) await SummaryContext.AppendSummaryAsync(db, projectId, text, ct);
+        AppendMessages(text, window);
+        if (!summary) text.AppendLine($"<topic>{EscapeText(topic ?? "")}</topic>");
+        text.AppendLine("Answer with the JSON object only, as your instructions describe.");
+        if (summary) text.AppendLine("Cite only the message numbers above.");
+
+        var sent = window.Sent.ToList();
+        return new Built(
+            text.ToString(), sent.Select(r => r.Sequence).ToHashSet(), sent.Count == 0 ? 0 : sent[0].Sequence,
+            window.LastSequence, window.LeftOut, summary, instructions?.Number);
+    }
+}

@@ -1,9 +1,10 @@
 namespace IdeaDiscovery.Api.Lead;
 
-// What the model is asked for: a chat reply, or suggestions for the shared summary. Real
+// What the model is asked for: a chat reply, suggestions for the shared summary, or a private
+// specialist's answer for Burak. Real
 // models read only the prompt and context; the kind lets the Development fake answer each in
 // its own way without reading the prompt's words.
-public enum LeadRequestKind { ChatDraft, SummaryProposals }
+public enum LeadRequestKind { ChatDraft, SummaryProposals, ClarityReview, DomainSpecialist }
 
 // What the model is given for one draft. Context holds the project title and
 // introduction and the conversation's messages, as text.
