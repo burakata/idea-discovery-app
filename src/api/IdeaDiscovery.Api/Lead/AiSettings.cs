@@ -14,11 +14,19 @@ public sealed record AiSettings(
     int TimeoutSeconds,
     int MaxDraftsPerProjectPerHour,
     int MaxDraftsPerDay,
-    int MaxLeadCallsPerPersonPerHour = AiSettings.DefaultMaxLeadCallsPerPersonPerHour)
+    int MaxLeadCallsPerPersonPerHour = AiSettings.DefaultMaxLeadCallsPerPersonPerHour,
+    int MaxTranslationsPerPersonPerDay = AiSettings.DefaultMaxTranslationsPerPersonPerDay,
+    int MaxLeadCallsPerPersonPerDay = AiSettings.DefaultMaxLeadCallsPerPersonPerDay)
 {
     // Half the project's hourly cap: one person can never use it all, yet an owner
     // answering the Lead every six minutes is not stopped.
     public const int DefaultMaxLeadCallsPerPersonPerHour = 10;
+    // A quarter of the app's daily 200 translations: one person alone can never stop
+    // translations for everyone, and no real owner writes 50 messages a day.
+    public const int DefaultMaxTranslationsPerPersonPerDay = 50;
+    // A quarter of the app's daily 200 drafts, and five hours at the hourly maximum: one
+    // person alone can never stop the Lead for everyone, yet far above any real owner.
+    public const int DefaultMaxLeadCallsPerPersonPerDay = 50;
     public const int DefaultTimeoutSeconds = 60;
     public const int DefaultMaxDraftsPerProjectPerHour = 20;
     public const int DefaultMaxDraftsPerDay = 200;
@@ -82,13 +90,15 @@ public sealed record AiSettings(
         var perHour = ReadPositive(config, "Ai:MaxDraftsPerProjectPerHour", DefaultMaxDraftsPerProjectPerHour, problems, ref valid);
         var perDay = ReadPositive(config, "Ai:MaxDraftsPerDay", DefaultMaxDraftsPerDay, problems, ref valid);
         var perPerson = ReadPositive(config, "Ai:MaxLeadCallsPerPersonPerHour", DefaultMaxLeadCallsPerPersonPerHour, problems, ref valid);
+        var translationsPerPerson = ReadPositive(config, "Ai:MaxTranslationsPerPersonPerDay", DefaultMaxTranslationsPerPersonPerDay, problems, ref valid);
+        var perPersonPerDay = ReadPositive(config, "Ai:MaxLeadCallsPerPersonPerDay", DefaultMaxLeadCallsPerPersonPerDay, problems, ref valid);
 
         if (!valid) return null;
         return new AiSettings(
             provider,
             string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim(),
-            timeout, perHour, perDay, perPerson);
+            timeout, perHour, perDay, perPerson, translationsPerPerson, perPersonPerDay);
     }
 
     private static int ReadPositive(IConfiguration config, string key, int fallback, StartupProblems problems, ref bool valid)
