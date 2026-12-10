@@ -10,6 +10,21 @@
 	servers {
 		protocols h1 h2
 	}
+
+	# Caddy's own log (errors such as a 502 while the API restarts) would carry the
+	# visitor's IP address, the address asked for (which can hold a join code) and the
+	# headers. Delete those fields from every line.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
 }
 
 {$APP_DOMAIN} {

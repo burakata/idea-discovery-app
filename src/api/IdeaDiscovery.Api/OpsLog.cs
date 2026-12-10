@@ -33,8 +33,8 @@ public static partial class OpsLog
     // One email handed to the sender, with the outcome. UserId is the person it is for, when known.
     // Attempts and Status are what the sender reports (Resend tries up to three times).
     [LoggerMessage(EventId = 1002, EventName = "email_send", Level = LogLevel.Information, Message =
-        "email_send {Kind} ok attempt={Attempt} duration_ms={DurationMs} user={UserId}")]
-    public static partial void EmailSent(this ILogger log, string kind, int attempt, long durationMs, Guid? userId);
+        "email_send {Kind} ok duration_ms={DurationMs} user={UserId}")]
+    public static partial void EmailSent(this ILogger log, string kind, long durationMs, Guid? userId);
 
     [LoggerMessage(EventId = 1006, EventName = "email_send_failed", Level = LogLevel.Warning, Message =
         "email_send {Kind} failed attempt={Attempt} duration_ms={DurationMs} user={UserId} error={Error} status={Status}; the email could not be sent")]

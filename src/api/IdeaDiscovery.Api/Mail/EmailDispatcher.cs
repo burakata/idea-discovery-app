@@ -117,7 +117,7 @@ public sealed class EmailDispatcher(
         try
         {
             await sender.SendAsync(to, subject, body, cancellationToken);
-            log.EmailSent(kind, 1, OpsLog.Since(started), userId);
+            log.EmailSent(kind, OpsLog.Since(started), userId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
