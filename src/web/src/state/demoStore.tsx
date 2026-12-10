@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useReducer, useRef, useState, typ
 import { seeds, startingViewer } from '../demo/seed'
 import { scriptLine } from '../demo/script'
 import { projects } from '../projects'
-import { burak } from '../projects/types'
+import { burak, type Project } from '../projects/types'
 import { DEFAULT_LANG, isLang, otherLang, type Lang } from '../languages'
 import { ApiError } from '../api/client'
 import {
@@ -14,6 +14,8 @@ import {
   type JoinInput,
   type Me,
   type NoticeKey,
+  type OutputContents,
+  type OutputKind,
   type ProjectCard,
   type ProjectDraft,
   type ProposalEdit,
@@ -24,15 +26,17 @@ import {
 import { browserClipboard, copyLink } from './copyLink'
 import * as imageRules from './demoImage'
 import * as joinRules from './demoJoin'
+import * as outputRules from './demoOutputs'
 import * as peopleRules from './demoPeople'
 import * as roomRules from './demoRoom'
 import * as proposalRules from './demoProposals'
 import * as summaryRules from './demoSummary'
-import type { AppState, JobFlowProposal, Message, MessageDraft, Person, QueueItem, Room } from './types'
+import { emptyOutputs, jobFlowFrom, similarFrom, validateOutput } from './outputRules'
+import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Person, QueueItem, Room } from './types'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 13
+const VERSION = 14
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -49,7 +53,7 @@ type Action =
   // The next scripted line as a draft for Burak, written for this person's language.
   | { type: 'draftFor'; roomId: string; replyTo: string }
   | { type: 'react'; roomId: string; statementId: string; kind: SummaryKind | null; correction?: string }
-  | { type: 'approve'; roomId: string; itemId: string }
+  | { type: 'approve'; roomId: string; itemId: string; now: string }
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
   | { type: 'aiMode'; roomId: string; number: number; mode: AiMode }
@@ -61,6 +65,7 @@ type Action =
   | { type: 'editStatement'; roomId: string; statementId: string; input: SummaryInput; now: string }
   | { type: 'removeStatement'; roomId: string; statementId: string }
   | { type: 'addStatement'; roomId: string; input: SummaryInput }
+  | { type: 'saveOutput'; projectId: string; kind: OutputKind; content: OutputContents[OutputKind]; now: string }
   | { type: 'finishConversation'; roomId: string; now: string }
   | { type: 'startConversation'; roomId: string; now: string }
   | { type: 'createProject'; id: string; draft: ProjectDraft; now?: string }
@@ -79,6 +84,22 @@ type Action =
   | { type: 'joinReject'; requestId: string; now: string }
   | { type: 'joinClaim'; now: string }
   | { type: 'reset' }
+
+// A sample project's config is version 1 of each output it has anything for. Content that broke a
+// rule of the API would not be saved there, so it is not seeded here either.
+function seededOutputs(project: Project): DemoOutputs {
+  const outputs = emptyOutputs()
+  const createdAt = roomRules.SAMPLE_STARTED_AT
+  const flow = jobFlowFrom(project.jobFlow)
+  if (flow.steps.length > 0 && Object.keys(validateOutput('jobFlow', flow)).length === 0) {
+    outputs.jobFlow.push({ number: 1, content: flow, createdAt })
+  }
+  const cards = similarFrom(project.similarBusinesses)
+  if (cards.cards.length > 0 && Object.keys(validateOutput('similarBusinesses', cards)).length === 0) {
+    outputs.similarBusinesses.push({ number: 1, content: cards, createdAt })
+  }
+  return outputs
+}
 
 export function createInitialState(): AppState {
   const people: Record<string, Person> = {}
@@ -117,6 +138,7 @@ export function createInitialState(): AppState {
         ...seed?.statements[statement.id],
       })),
       jobFlow: project.jobFlow,
+      outputs: seededOutputs(project),
       queue: seed?.queue ?? [],
       suggestions: seed?.suggestions ?? [],
       proposalRun: null,
@@ -352,6 +374,8 @@ export function reducer(state: AppState, action: Action): AppState {
             (entry): entry is MessageDraft | JobFlowProposal => entry.id === action.itemId && entry.kind !== 'statement',
           )
           if (!item) return room
+          // A change to a step that is no longer there stays in the queue; Burak can still reject it.
+          if (item.kind === 'jobFlow' && !room.jobFlow.some((step) => step.id === item.stepId)) return room
           const queue = room.queue.filter((entry) => entry.id !== item.id)
           if (item.kind === 'message') {
             // The draft waits while no conversation is active: Burak can still reject it.
@@ -361,16 +385,19 @@ export function reducer(state: AppState, action: Action): AppState {
               queue,
             }
           }
+          // The known part replaces the step; what is still unknown follows it as a question.
           return {
-            ...room,
+            ...outputRules.withSteps(
+              room,
+              room.jobFlow.flatMap((step) => {
+                if (step.id !== item.stepId) return [step]
+                const known = { ...step, who: item.who, what: item.what, unknown: item.unknown ?? false }
+                if (!item.stillUnknown) return [known]
+                return [known, { ...step, ...item.stillUnknown, id: `${step.id}-unknown`, unknown: true }]
+              }),
+              new Date(action.now),
+            ),
             queue,
-            // The known part replaces the step; what is still unknown follows it as a question.
-            jobFlow: room.jobFlow.flatMap((step) => {
-              if (step.id !== item.stepId) return [step]
-              const known = { ...step, who: item.who, what: item.what, unknown: item.unknown ?? false }
-              if (!item.stillUnknown) return [known]
-              return [known, { ...step, ...item.stillUnknown, id: `${step.id}-unknown`, unknown: true }]
-            }),
           }
         },
         1,
@@ -462,6 +489,11 @@ export function reducer(state: AppState, action: Action): AppState {
       const startedAt = action.now ?? new Date().toISOString()
       return { ...created, rooms: { ...created.rooms, [action.id]: roomRules.newDemoRoom(startedAt) } }
     }
+
+    case 'saveOutput':
+      return attempt(state, () =>
+        outputRules.saveOutput(state, action.projectId, action.kind, action.content as never, new Date(action.now)),
+      )
 
     case 'finishConversation':
       return attempt(state, () => roomRules.finishActive(state, action.roomId, new Date(action.now)))
@@ -581,6 +613,8 @@ export function createConsultantActions(
     | 'listSessions'
     | 'endSession'
     | 'removeMember'
+    | 'getOutput'
+    | 'saveOutput'
     | 'privacyContact'
     | 'joinCanAsk'
     | 'joinAsk'
@@ -650,6 +684,15 @@ export function createConsultantActions(
       const now = new Date()
       peopleRules.removeMember(latest.current, projectId, userId, now)
       apply({ type: 'removeMember', projectId, userId, now: now.toISOString() })
+    },
+
+    getOutput: async (projectId, kind) => outputRules.readOutput(latest.current, projectId, kind),
+    saveOutput: async (projectId, kind, content) => {
+      const now = new Date()
+      // Refuses as the API does before anything is changed.
+      outputRules.saveOutput(latest.current, projectId, kind, content, now)
+      apply({ type: 'saveOutput', projectId, kind, content, now: now.toISOString() })
+      return outputRules.readOutput(latest.current, projectId, kind)!
     },
 
     privacyContact: async () => DEMO_PRIVACY_CONTACT,
@@ -855,7 +898,7 @@ export function createDraftActions(latest: { current: AppState }, dispatch: (act
         const lang = latest.current.people[latest.current.viewAs].language
         apply({ type: 'editItem', roomId: projectId, itemId: draftId, lang, text: edited })
       }
-      apply({ type: 'approve', roomId: projectId, itemId: draftId })
+      apply({ type: 'approve', roomId: projectId, itemId: draftId, now: new Date().toISOString() })
     },
     rejectDraft: async (projectId, draftId) => {
       roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_open')
@@ -913,6 +956,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'signIn', language: state.guestLanguage })
     },
     // A refusal leaves the same "project gone" notice on the list as the api build does.
+    // The idea page's content; the demo's own state, read the same way as the room.
+    loadIdea: async (projectId) => roomRules.ideaOf(latest.current, projectId),
     loadRoom: async (projectId) => {
       try {
         const room = roomRules.roomOf(latest.current, projectId)

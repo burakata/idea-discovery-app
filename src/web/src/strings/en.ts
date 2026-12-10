@@ -149,6 +149,7 @@ const en = {
     understandingTitle: 'What we understand so far',
     understandingSub: 'What we think so far. None of it is settled.',
     interpretationsTitle: 'Early interpretations',
+    loadFailed: 'The idea page could not be loaded. Reload the page to try again.',
     unclearTitle: 'What is still unclear',
     unclearSub: 'Questions we would like to ask you in the discussion.',
     noteTitle: 'Please check these',
