@@ -16,7 +16,7 @@ import { ApiError, type ApiClient } from './client'
 type Row = Record<string, unknown>
 
 const runStates: readonly ProposalRunState[] = ['queued', 'drafting', 'done', 'failed']
-const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output']
+const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output', 'max_tokens']
 
 function toRun(value: unknown): ProposalRun | null {
   if (!value || typeof value !== 'object') return null

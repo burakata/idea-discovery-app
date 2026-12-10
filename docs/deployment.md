@@ -174,7 +174,12 @@ inherit it.
      `Ai__MaxDraftsPerProjectPerHour` (20), `Ai__MaxDraftsPerDay` (200) and
      `Ai__MaxLeadCallsPerPersonPerHour` (10: the drafts one owner's messages can ask
      for in an hour within one project, so one person cannot use the project's
-     whole hour; Burak is never limited by it). Each is a whole number above zero.
+     whole hour; Burak is never limited by it),
+     `Ai__MaxLeadCallsPerPersonPerDay` (50: the same per owner over 24 hours, across
+     all projects, so one person cannot use up the app's daily drafts) and
+     `Ai__MaxTranslationsPerPersonPerDay` (50: the translations of one owner's
+     words over 24 hours, across all projects; past it their messages stay in the
+     original language only). Each is a whole number above zero.
 
    **Set both `Privacy__` settings before you update to the build that has the
    privacy notice, and the three `Ai__` settings before you update to the build that

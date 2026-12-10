@@ -945,9 +945,14 @@ namespace IdeaDiscovery.Api.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("At");
+
+                    b.HasIndex("UserId", "At");
 
                     b.ToTable("TranslationSpends");
                 });

@@ -184,7 +184,7 @@ export type DraftState =
   | 'rejected'
   | 'closed'
   | 'published'
-export type DraftFailure = 'cap_reached' | 'error' | 'timeout' | 'invalid_output'
+export type DraftFailure = 'cap_reached' | 'error' | 'timeout' | 'invalid_output' | 'max_tokens'
 
 export interface Draft {
   id: string
