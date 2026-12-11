@@ -1,6 +1,7 @@
 import { NoticeBox } from '../components/Card'
 import { Pill } from '../components/Pill'
-import type { AgentRun, ReviewerResult, SpecialistResult } from '../state/context'
+import { LANGS } from '../languages'
+import type { AgentRun, AgentSource, DraftBasis, ReviewerResult, SpecialistResult } from '../state/context'
 import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import styles from './Specialists.module.css'
@@ -12,10 +13,83 @@ const s = c.specialists
 export function RunResult({ run }: { run: AgentRun }) {
   const { result } = run
   if (!result) return null
+  if (result.role === 'summary_editor') return <EditorDraft run={run} />
   return result.role === 'clarity_reviewer' ? (
     <Reviewer result={result} run={run} />
   ) : (
     <Specialist result={result} run={run} />
+  )
+}
+
+// Lines that cite a message, with that message beneath.
+function Evidence({ lines, sources }: { lines: ReviewerResult['evidence']; sources: AgentSource[] }) {
+  return (
+    <ul className={styles.evidence}>
+      {lines.map((line, index) => {
+        const source = sources.find((entry) => entry.number === line.message)
+        return (
+          <li key={index}>
+            <p>
+              <strong>{fill(s.message, { number: String(line.message) })}</strong>
+              {source && ` · ${source.writer || c.activity.writers[source.role]}`}
+            </p>
+            <p>{line.point}</p>
+            {source && <blockquote className={styles.quote}>{source.text}</blockquote>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// What a Summary Editor draft rests on: said, inferred and still open, kept apart.
+export function Basis({ basis, sources }: { basis: DraftBasis; sources: AgentSource[] }) {
+  const notes = [
+    [c.outputDrafts.inferred, basis.inferred],
+    [c.outputDrafts.open, basis.open],
+  ] as const
+  return (
+    <div className={styles.result}>
+      {basis.said.length > 0 && (
+        <div>
+          <p className={styles.label}>{c.outputDrafts.said}</p>
+          <Evidence lines={basis.said} sources={sources} />
+        </div>
+      )}
+      {notes.map(
+        ([label, lines]) =>
+          lines.length > 0 && (
+            <div key={label}>
+              <p className={styles.label}>{label}</p>
+              <ul className={styles.evidence}>
+                {lines.map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          ),
+      )}
+    </div>
+  )
+}
+
+// A Summary Editor run on the activity log: what it drafted, as the model wrote it, and on what.
+function EditorDraft({ run }: { run: AgentRun }) {
+  const { result } = run
+  if (result?.role !== 'summary_editor') return null
+  const { content } = result
+  const texts = 'text' in content ? [content.text] : [content.topic, ...content.questions]
+  return (
+    <div className={styles.result}>
+      {texts.flatMap((text, index) =>
+        LANGS.map((lang) => (
+          <p key={`${index}-${lang}`} lang={lang}>
+            {text[lang]}
+          </p>
+        )),
+      )}
+      <Basis basis={result} sources={run.sources} />
+    </div>
   )
 }
 
@@ -28,21 +102,7 @@ function Reviewer({ result, run }: { result: ReviewerResult; run: AgentRun }) {
       {result.evidence.length > 0 && (
         <div>
           <p className={styles.label}>{s.evidence}</p>
-          <ul className={styles.evidence}>
-            {result.evidence.map((line) => {
-              const source = run.sources.find((entry) => entry.number === line.message)
-              return (
-                <li key={line.message}>
-                  <p>
-                    <strong>{fill(s.message, { number: String(line.message) })}</strong>
-                    {source && ` · ${source.writer || c.activity.writers[source.role]}`}
-                  </p>
-                  <p>{line.point}</p>
-                  {source && <blockquote className={styles.quote}>{source.text}</blockquote>}
-                </li>
-              )
-            })}
-          </ul>
+          <Evidence lines={result.evidence} sources={run.sources} />
         </div>
       )}
 

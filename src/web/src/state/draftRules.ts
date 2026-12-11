@@ -52,10 +52,10 @@ export function waitingCount(drafts: Draft[]): number {
   return view === 'ready' || view === 'staleReady' || view === 'failed' ? 1 : 0
 }
 
-// How many things wait for Burak in the queue and on its badge: the draft above, and each
-// summary suggestion that is ready.
-export function waitingTotal(drafts: Draft[], proposals: ProposalList): number {
-  return waitingCount(drafts) + proposals.proposals.length
+// How many things wait for Burak in the queue and on its badge: the draft above, each summary
+// suggestion that is ready, and each snapshot or guide draft.
+export function waitingTotal(drafts: Draft[], proposals: ProposalList, outputDrafts = 0): number {
+  return waitingCount(drafts) + proposals.proposals.length + outputDrafts
 }
 
 // Whether the Lead is writing summary suggestions now: the list is read again meanwhile.

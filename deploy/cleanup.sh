@@ -113,7 +113,7 @@ SummaryStatementSources|StatementId TEXT, MessageId TEXT
 AgentRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
 AgentRunSources|RunId TEXT, MessageId TEXT
 ProjectInstructionVersions|ProjectId TEXT, CreatedById TEXT
-OutputVersions|ProjectId TEXT, CreatedById TEXT, DecidedById TEXT
+OutputVersions|ProjectId TEXT, ConversationId TEXT, State TEXT, CreatedById TEXT, DecidedById TEXT
 ProjectImages|ProjectId TEXT
 Questions|Id TEXT, ProjectId TEXT
 QuestionOptions|QuestionId TEXT

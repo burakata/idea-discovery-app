@@ -11,7 +11,7 @@ import { roomPath } from './state/roomRules'
 export function DemoRoomLayout() {
   const { projectId = '' } = useParams()
   const { state } = useDemoStore()
-  return <RoomLayout queueCount={state.rooms[projectId]?.queue.length ?? 0} />
+  return <RoomLayout queueCount={(state.rooms[projectId]?.queue.length ?? 0) + (state.rooms[projectId]?.outputDrafts.length ?? 0)} />
 }
 
 function ConsultantOnly({ children }: { children: ReactNode }) {

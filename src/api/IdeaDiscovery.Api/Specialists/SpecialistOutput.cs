@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Outputs;
 
 namespace IdeaDiscovery.Api.Specialists;
 
@@ -14,6 +15,8 @@ public static class SpecialistOutput
     public const int MaxShortText = 600;
     public const int MaxExplanation = 1500;
     public const int MaxEvidence = 3;
+    public const int MaxSaid = 8;
+    public const int MaxNotes = 5;
 
     public static readonly IReadOnlyList<string> AmbiguityKinds = ["disagreement", "exception", "own_correction", "background"];
     public static readonly IReadOnlyList<string> ActionKinds = ["question", "recap", "acknowledge", "none"];
@@ -25,8 +28,9 @@ public static class SpecialistOutput
 
     private static readonly Result Invalid = new(false, null, []);
 
-    // `messages`: the numbers of the messages the run sent to the model.
-    public static Result Parse(AgentRole role, string? output, IReadOnlySet<int> messages)
+    // `messages`: the numbers of the messages a result may cite. `task`: the output the
+    // Summary Editor was asked to draft.
+    public static Result Parse(AgentRole role, string? output, IReadOnlySet<int> messages, SummaryEditorTask? task = null)
     {
         JsonElement root;
         try
@@ -37,7 +41,77 @@ public static class SpecialistOutput
         }
         catch (JsonException) { return Invalid; }
 
-        return role == AgentRole.ClarityReviewer ? ParseReviewer(root, messages) : ParseDomain(root);
+        return role switch
+        {
+            AgentRole.ClarityReviewer => ParseReviewer(root, messages),
+            AgentRole.SummaryEditor => task is null ? Invalid : ParseEditor(root, messages, task),
+            _ => ParseDomain(root),
+        };
+    }
+
+    // A draft of one output (checked and normalised exactly as Burak's own save is) and, for him
+    // only, what it rests on: what was said (with message numbers), inferred and still open.
+    private static Result ParseEditor(JsonElement root, IReadOnlySet<int> messages, SummaryEditorTask task)
+    {
+        if (!root.TryGetProperty("said", out var saidList) || saidList.ValueKind != JsonValueKind.Array
+            || saidList.GetArrayLength() > MaxSaid) return Invalid;
+        var said = new List<object>();
+        var cited = new List<int>();
+        foreach (var item in saidList.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) return Invalid;
+            if (!item.TryGetProperty("message", out var number) || number.ValueKind != JsonValueKind.Number
+                || !number.TryGetInt32(out var n)) return Invalid;
+            if (Required(item, "point") is not { } point) return Invalid;
+            // A number that may not be cited (not sent, or the assistant's own) is dropped.
+            if (!messages.Contains(n)) continue;
+            if (!cited.Contains(n)) cited.Add(n);
+            said.Add(new { message = n, point });
+        }
+        if (Notes(root, "inferred") is not { } inferred || Notes(root, "open") is not { } open) return Invalid;
+
+        var draft = task.Kind == OutputKind.IdeaSnapshot
+            ? JsonSerializer.SerializeToElement(new { text = Property(root, "text") })
+            : JsonSerializer.SerializeToElement(new
+            {
+                conversationNumber = task.Conversation,
+                topic = Property(root, "topic"),
+                questions = Property(root, "questions"),
+            });
+        if (OutputContent.Normalise(task.Kind, draft) is not { } content) return Invalid;
+        // An empty text or topic means "removed" when Burak saves it; a draft must say something.
+        if (task.Kind == OutputKind.IdeaSnapshot)
+        {
+            if (OutputContent.Read<OutputContent.Snapshot>(content).IsEmpty) return Invalid;
+        }
+        else if (OutputContent.Read<OutputContent.Guide>(content) is var guide && (guide.IsEmpty || guide.Questions.Count == 0))
+            return Invalid;
+
+        return new Result(true, JsonSerializer.Serialize(new
+        {
+            output = OutputContent.Slug(task.Kind),
+            conversation = task.Conversation,
+            content = JsonSerializer.Deserialize<JsonElement>(content),
+            said, inferred, open,
+        }), cited);
+    }
+
+    private static JsonElement? Property(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) ? value : null;
+
+    // A list of short plain lines; null when it is not one.
+    private static List<string>? Notes(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array
+            || list.GetArrayLength() > MaxNotes) return null;
+        var notes = new List<string>();
+        foreach (var entry in list.EnumerateArray())
+        {
+            var note = entry.ValueKind == JsonValueKind.String ? entry.GetString()!.Trim() : "";
+            if (note.Length == 0 || note.Length > MaxShortText) return null;
+            notes.Add(note);
+        }
+        return notes;
     }
 
     private static Result ParseReviewer(JsonElement root, IReadOnlySet<int> messages)

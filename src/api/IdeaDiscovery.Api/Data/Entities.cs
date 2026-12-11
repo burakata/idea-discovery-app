@@ -107,6 +107,11 @@ public class OutputVersion
     public DateTime CreatedAt { get; set; }
     public Guid? DecidedById { get; set; }
     public DateTime? DecidedAt { get; set; }
+    // The Summary Editor's run that drafted this version; null for what Burak typed. A Draft or
+    // Rejected version is Burak's only, and takes its place in the numbering when he approves it.
+    public Guid? AgentRunId { get; set; }
+    // For a draft: the latest approved number of the same output when its run read the project.
+    public int BasedOnNumber { get; set; }
 }
 
 // A project's one image, always re-encoded WebP. Kept apart from Project so
@@ -522,10 +527,10 @@ public class SummaryStatementSource
     public Guid MessageId { get; set; }
 }
 
-// One run of a private specialist (the Clarity Reviewer or the Domain Specialist). Only Burak asks;
+// One run of a private specialist (the Clarity Reviewer, the Domain Specialist or the Summary Editor). Only Burak asks;
 // one model call per run, in the worker's queue with the drafts and summary runs. Every run is
 // Burak-only: no owner read carries it and the Lead's context never includes its result.
-public enum AgentRole { ClarityReviewer, DomainSpecialist }
+public enum AgentRole { ClarityReviewer, DomainSpecialist, SummaryEditor }
 
 // Only Consultant for now; the Lead and the assistant may call a specialist later.
 public enum AgentRunTrigger { Consultant }
@@ -541,7 +546,8 @@ public class AgentRun
     public AgentRole Role { get; set; }
     public AgentRunTrigger Trigger { get; set; }
     // The Domain Specialist's topic (at most 500 characters), or the reviewer's facilitator focus (find-gaps,
-    // check-agreement or review-pacing); null for a plain reviewer run.
+    // check-agreement or review-pacing); null for a plain reviewer run. The Summary Editor's is the
+    // output it drafts (see SummaryEditorTask).
     public string? Purpose { get; set; }
     public Guid? RequestedById { get; set; }
     public AgentRunState State { get; set; }
