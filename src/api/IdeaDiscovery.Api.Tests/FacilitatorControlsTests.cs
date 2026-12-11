@@ -95,6 +95,8 @@ public class FacilitatorControlsTests
 
         Assert.Equal("ready", draft.State);
         Assert.True(Carries(f.Fake().Calls.Last(), command));
+        // The draft records the facilitator file's wording next to the Lead's.
+        Assert.Contains("+", f.WithDb(db => db.LeadDrafts.Select(d => d.PromptVersion).Single()));
         var listed = (await r.Burak.Http.GetStringAsync(DraftsUrl(r.ProjectId)));
         Assert.Contains($"\"command\":\"{command}\"", listed);
         await r.AssertOwnersSeeAssistantMessages(0);

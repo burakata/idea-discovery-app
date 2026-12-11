@@ -57,7 +57,8 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
     // Failed. Whoever calls this wakes the worker once their change is committed.
     public async Task<CreateResult> CreateAsync(
         AppDbContext db, Guid projectId, Guid conversationId,
-        LeadDraftTrigger trigger, Guid? answersMessageId, Guid? requestedById, string? command = null)
+        LeadDraftTrigger trigger, Guid? answersMessageId, Guid? requestedById, string? command = null,
+        Action<LeadDraft>? alsoSave = null)
     {
         if (!Enabled) return new CreateResult(CreateKind.NotConfigured);
         db.ChangeTracker.Clear(); // a retry must not add the draft twice
@@ -98,6 +99,7 @@ public sealed class LeadDraftCreator(AiSettings ai, LeadPrompt prompt, TimeProvi
             UpdatedAt = now,
         };
         db.LeadDrafts.Add(draft);
+        alsoSave?.Invoke(draft); // saved in the same call, so the draft never exists without it
         try
         {
             await db.SaveChangesAsync();

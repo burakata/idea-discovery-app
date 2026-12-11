@@ -60,6 +60,14 @@ public sealed partial class LeadWorker
             return;
         }
 
+        if (built.Text.Contains("<facilitator_instruction"))
+        {
+            var withFacilitator = $"{specialistPrompts.Version(run.Role)}+{facilitatorPrompts.Version}";
+            await Retrying(() => db.AgentRuns
+                .Where(r => r.Id == id && r.ProjectId == run.ProjectId && r.State == AgentRunState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.PromptVersion, withFacilitator), stop));
+        }
+
         var call = await CallModelAsync(
             new LeadModelRequest(
                 specialistPrompts.Text(run.Role), built.Text, Languages.Default,

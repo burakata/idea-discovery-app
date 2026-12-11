@@ -416,7 +416,7 @@ function Thread({ room }: { room: Room }) {
             )}
             {controls.canFinish && (
               <div className={styles.actions}>
-              {showsAsk(me, controls) && <ActionMenu label={t.discussion.ask} items={askItems} />}
+              {showsAsk(me, controls) && <ActionMenu label={c.facilitator.menu} items={askItems} />}
               <ActionMenu
                 label={t.discussion.more}
                 items={[

@@ -26,21 +26,21 @@ sometimes). Do not suggest a solution.
 
 ## real-example
 Invite one owner to walk through one ordinary, real example from beginning to end,
-for instance the last time it happened. Keep the question open: suggest no steps,
-no list and no features. Ask just one question.
+for instance the most recent job. Keep the question open: suggest no steps,
+no list and no features. Ask just one question. If a question is still waiting or they have already given
+one, reply with NO_PUBLIC_REPLY.
 
 ## pause-questions
 Do not ask a question now. If a reply is needed, write one short, warm
 acknowledgement of what was said; otherwise reply with NO_PUBLIC_REPLY. Never
-write the words NO_PUBLIC_REPLY anywhere but as the whole reply. Leave the next
-step to the owners and Burak.
+write the words NO_PUBLIC_REPLY anywhere but as the whole reply. Do not say you are
+pausing or who will continue.
 
 ## correct
-An owner has corrected our understanding. Restate the corrected meaning in their
-own terms, thank them briefly and say that you got it wrong, without repeating the
-wrong version as if it were true. Write it as a short message to the owners and ask
-no new question. Do not change the shared summary yourself: Burak asks for summary
-suggestions separately.
+An owner has corrected our understanding. Restate what that owner now says, by
+name and in their words, keeping their qualifiers. Thank them briefly and say that you
+got it wrong, without repeating the wrong version as if it were true. Write it as a
+short message to the owners and ask no new question. Do not mention the summary.
 
 ## stay-high-level
 For the rest of this discussion, keep to the basic business idea and one everyday

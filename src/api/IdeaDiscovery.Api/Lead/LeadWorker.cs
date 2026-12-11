@@ -166,6 +166,14 @@ public sealed partial class LeadWorker(
         await Retrying(() => db.LeadDrafts
             .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
+        // A facilitator instruction shaped this draft: record the wording of that file too.
+        if (facilitator.Count > 0)
+        {
+            var withFacilitator = $"{prompt.Version}+{facilitatorPrompts.Version}";
+            await Retrying(() => db.LeadDrafts
+                .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.PromptVersion, withFacilitator), stop));
+        }
 
         var call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
         var (output, failure) = (call.Output, call.Failure);

@@ -188,6 +188,8 @@ export const consultant = {
   // Burak's facilitator controls (PRD R17), the "Ask the AI assistant" menu in the discussion. Each hint says what
   // the control does and that nothing reaches the owners until he approves.
   facilitator: {
+    // The menu's button: English like its items, whatever language Burak reads the app in.
+    menu: 'Ask the AI assistant',
     reply: { label: 'Draft a reply', hint: 'The assistant drafts the next message. It waits in your queue.' },
     commands: {
       clarify: { label: 'Clarify', hint: 'Drafts one neutral question about the most unclear point. It waits in your queue.' },
@@ -218,8 +220,8 @@ export const consultant = {
     summarise: { label: 'Summarise', hint: 'Suggests changes to the shared summary. Nothing changes until you approve.' },
     callSpecialist: { label: 'Call specialist', hint: 'Opens the Domain Specialist, where you name a topic. Only you see the answer.' },
     stayHighLevel: {
-      off: { label: 'Stay high-level: off', hint: 'Turn on to keep every reply to the basic idea.' },
-      on: { label: 'Stay high-level: on', hint: 'Every reply keeps to the basic idea. Turn off.' },
+      off: { label: 'Stay high-level: off', hint: 'Turn on to keep every reply to the basic idea. It shapes every reply the assistant writes here.' },
+      on: { label: 'Stay high-level: on', hint: 'Every reply keeps to the basic idea. It shapes every reply the assistant writes here. Turn off.' },
       pill: 'Staying high-level',
     },
     // A run's focus, on the AI activity screen.

@@ -68,13 +68,12 @@ public static class LeadEndpoints
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var result = await Retrying(() => creator.CreateAsync(
-                db, project.Id, conversation.Id, LeadDraftTrigger.Consultant, null, actor, command));
+                db, project.Id, conversation.Id, LeadDraftTrigger.Consultant, null, actor, command,
+                d => AuditLog.Add(db, clock, "lead_asked", actor, Ip(http), project.Id,
+                    $"draft:{d.Id}" + (command is null ? "" : $" command:{command}"))));
             switch (result.Kind)
             {
                 case CreateKind.Created:
-                    AuditLog.Add(db, clock, "lead_asked", actor, Ip(http), project.Id,
-                        $"draft:{result.Draft!.Id}" + (command is null ? "" : $" command:{command}"));
-                    await db.SaveChangesAsync();
                     if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
                     return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
