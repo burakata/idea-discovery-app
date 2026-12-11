@@ -10,14 +10,23 @@ import { cleanOutput, guideChoices, jobFlowFrom, latestOf, sameContent, stepsOf,
 import type { AppState, Room } from './types'
 
 // Burak's read. An owner is refused (403) and a project that is not theirs is a 404.
-export function readOutput<K extends OutputKind>(state: AppState, projectId: string, kind: K): SavedOutput<K> | null {
-  return latestOf(consultantRoom(state, projectId).outputs, kind)
+export function readOutput<K extends OutputKind>(
+  state: AppState,
+  projectId: string,
+  kind: K,
+  conversation?: number,
+): SavedOutput<K> | null {
+  return latestOf(consultantRoom(state, projectId).outputs, kind, conversation)
 }
 
 // Adds a version when the content differs from the latest one; the same content writes nothing.
 function withVersion<K extends OutputKind>(room: Room, kind: K, content: OutputContents[K], now: Date): Room {
   const latest = latestOf(room.outputs, kind)
-  if (latest && sameContent(latest.content, content)) return room
+  const same =
+    kind === 'nextGuide'
+      ? latestOf(room.outputs, kind, (content as OutputContents['nextGuide']).conversationNumber)
+      : latest
+  if (same && sameContent(same.content, content)) return room
   const added: SavedOutput<K> = { number: (latest?.number ?? 0) + 1, content, createdAt: now.toISOString() }
   return { ...room, outputs: { ...room.outputs, [kind]: [...room.outputs[kind], added] } }
 }

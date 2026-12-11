@@ -6,7 +6,7 @@ import { toConversations } from '../api/room'
 import { homeMeals } from '../projects/homeMeals'
 import { hasPrintContent, printGroups } from '../screens/printRules'
 import type { SummaryStatement } from './context'
-import { saveOutput } from './demoOutputs'
+import { readOutput, saveOutput } from './demoOutputs'
 import { conversationsOf, finishActive, ideaOf, setStage, startNext } from './demoRoom'
 import { createInitialState } from './demoStore'
 import { guideChoices, validateGuide, validateSnapshot } from './outputRules'
@@ -87,6 +87,16 @@ describe('the demo', () => {
     expect(() => saveOutput(state, homeMeals.id, 'nextGuide', { ...guide, conversationNumber: 1 }, now)).toThrow()
   })
 
+  it('keeps each conversation’s guide apart, and an identical save writes nothing', () => {
+    const state = viewingAs('burak')
+    const next = { conversationNumber: 2, topic: both('Delivery'), questions: [] }
+    const saved = saveOutput(state, homeMeals.id, 'nextGuide', next, now)
+    expect(readOutput(saved, homeMeals.id, 'nextGuide', 2)?.content).toEqual(next)
+    const open = readOutput(saved, homeMeals.id, 'nextGuide', 1)!.content
+    expect(open.conversationNumber).toBe(1)
+    expect(saveOutput(saved, homeMeals.id, 'nextGuide', open, now)).toBe(saved)
+  })
+
   it('removes the snapshot with an empty save', () => {
     const state = saveOutput(viewingAs('burak'), homeMeals.id, 'ideaSnapshot', { text: none }, now)
     expect(ideaOf(state, homeMeals.id).understanding).toEqual([])
@@ -117,7 +127,7 @@ describe('the print version', () => {
       {
         person: { id: 'u1', name: 'Elif', left: false },
         kind: 'notRight',
-        correction: { text: 'SecretCorrection', language: 'en' },
+        correction: { text: 'OwnerCorrection', language: 'en' },
         earlierText: both('Cooks choose'),
       },
     ],
@@ -143,12 +153,21 @@ describe('the print version', () => {
     expect(hasPrintContent({ ...empty, understanding: [both('Idea')] }, false)).toBe(true)
   })
 
-  it('shows statements with who answered how, and no message or correction text', () => {
-    const groups = printGroups([statement], 'tr')
-    expect(groups.map((group) => group.group)).toEqual(['early'])
-    expect(groups[0].statements[0].reactions).toEqual([
-      { name: 'Elif', kind: 'notRight', left: false, earlier: 'Cooks choose (TR)' },
+  it('numbers statements across groups, with answers and corrections but no source message', () => {
+    const groups = printGroups([statement, { ...statement, id: 's2', group: 'confirmed', reactions: [] }], 'tr')
+    expect(groups.map((group) => [group.group, group.statements[0].number])).toEqual([
+      ['confirmed', 1],
+      ['early', 2],
     ])
-    expect(JSON.stringify(groups)).not.toContain('Secret')
+    expect(groups[1].statements[0].reactions).toEqual([
+      {
+        name: 'Elif',
+        kind: 'notRight',
+        left: false,
+        earlier: 'Cooks choose (TR)',
+        correction: { text: 'OwnerCorrection', language: 'en', translation: null },
+      },
+    ])
+    expect(JSON.stringify(groups)).not.toContain('SecretMessage')
   })
 })

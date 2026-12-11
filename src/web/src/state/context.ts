@@ -71,7 +71,7 @@ export interface ConversationSummary {
   aiMode?: AiMode
   // True when the assistant is paused here (Off); left out otherwise. Owners see this alone.
   aiPaused?: true
-  // Left out while the conversation is at the first stage, "understanding".
+  // Absent means understanding (the client drops it).
   stage?: Exclude<ConversationStage, 'understanding'>
   // The topic Burak chose for this conversation; left out when it has none. The questions
   // that go with it are his alone and are never in this list.
@@ -149,7 +149,10 @@ export interface SavedOutput<K extends OutputKind = OutputKind> {
 }
 
 // What the idea page shows, read by that page alone: the room itself carries none of it.
-export type IdeaPageContent = Omit<IdeaContent, 'statements'>
+export type IdeaPageContent = Omit<IdeaContent, 'statements'> & {
+  // Whether the shared summary holds any statement, for the print version's link.
+  hasStatements: boolean
+}
 
 export interface Room {
   id: string
@@ -562,7 +565,12 @@ export interface Store {
   // What Burak types for the idea page and the next conversation, his alone. `getOutput` is the latest version
   // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
   // returns the latest. A refusal throws an ApiError; the screens show text for its `consultantKey`.
-  getOutput: <K extends OutputKind>(projectId: string, kind: K) => Promise<SavedOutput<K> | null>
+  // `conversation` asks for the next guide of that conversation.
+  getOutput: <K extends OutputKind>(
+    projectId: string,
+    kind: K,
+    conversation?: number,
+  ) => Promise<SavedOutput<K> | null>
   saveOutput: <K extends OutputKind>(
     projectId: string,
     kind: K,

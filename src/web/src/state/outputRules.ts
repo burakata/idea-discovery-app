@@ -252,10 +252,18 @@ export const emptyOutputs = (): DemoOutputs => ({
   nextGuide: [],
 })
 
-// The latest version of a kind, or null.
-export function latestOf<K extends OutputKind>(outputs: DemoOutputs, kind: K): SavedOutput<K> | null {
+// The latest version of a kind, or null. With `conversation`, the latest next guide of that one.
+export function latestOf<K extends OutputKind>(
+  outputs: DemoOutputs,
+  kind: K,
+  conversation?: number,
+): SavedOutput<K> | null {
   const versions = outputs[kind] as Array<SavedOutput<K>>
-  return versions[versions.length - 1] ?? null
+  const wanted =
+    conversation === undefined
+      ? versions
+      : versions.filter((version) => (version.content as NextGuideContent).conversationNumber === conversation)
+  return wanted[wanted.length - 1] ?? null
 }
 
 // A list with one item moved a place up (-1) or down (1); the same list when it cannot move.

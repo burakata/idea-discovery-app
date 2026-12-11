@@ -109,7 +109,13 @@ describe('the idea page’s own read and the queue’s job-flow changes', () => 
 
   it('reads the job flow, similar businesses, open questions and understanding in one call', () => {
     const idea = ideaOf(viewingAs('burak'), home.id)
-    expect(Object.keys(idea).sort()).toEqual(['jobFlow', 'openQuestions', 'similarBusinesses', 'understanding'])
+    expect(Object.keys(idea).sort()).toEqual([
+      'hasStatements',
+      'jobFlow',
+      'openQuestions',
+      'similarBusinesses',
+      'understanding',
+    ])
     expect(idea.understanding).toEqual([
       {
         en: home.understanding.map((point) => point.en).join(' '),

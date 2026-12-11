@@ -1,6 +1,6 @@
 // What the print version holds, as plain code so it can be tested: whether there is anything to
-// print, and the shared summary's three groups with who answered how. It never carries a source
-// message or what an owner wrote with an answer (PRD A14): only the statements and the answers.
+// print, and the shared summary's three groups with who answered how and the corrections owners
+// wrote (they are part of the summary, PRD R13). It never carries a source message (PRD A14).
 import type { Lang } from '../languages'
 import type { IdeaPageContent, SummaryGroup, SummaryKind, SummaryStatement } from '../state/context'
 
@@ -10,10 +10,14 @@ export interface PrintReaction {
   left: boolean
   // The words that were answered, when the statement has been reworded since.
   earlier: string | null
+  // As written, with its translation when the reader's language differs.
+  correction: { text: string; language: Lang; translation: string | null } | null
 }
 
 export interface PrintStatement {
   id: string
+  // Counted on across the groups, so a statement can be named from paper.
+  number: number
   text: string
   confirmed: { name: string; at: string } | null
   reactions: PrintReaction[]
@@ -37,6 +41,7 @@ export const hasPrintContent = (
 // Confirmed, early interpretations, open questions, in that order; an empty group is left out.
 export function printGroups(statements: SummaryStatement[], lang: Lang): PrintGroup[] {
   const order: SummaryGroup[] = ['confirmed', 'early', 'open']
+  let number = 0
   return order
     .map((group) => ({
       group,
@@ -44,6 +49,7 @@ export function printGroups(statements: SummaryStatement[], lang: Lang): PrintGr
         .filter((statement) => statement.group === group)
         .map((statement) => ({
           id: statement.id,
+          number: ++number,
           text: statement.text[lang],
           confirmed:
             group === 'confirmed' && statement.confirmedAt
@@ -54,6 +60,15 @@ export function printGroups(statements: SummaryStatement[], lang: Lang): PrintGr
             kind: reaction.kind,
             left: reaction.person.left,
             earlier: reaction.earlierText?.[lang] ?? null,
+            correction:
+              reaction.kind === 'notRight' && reaction.correction
+                ? {
+                    text: reaction.correction.text,
+                    language: reaction.correction.language,
+                    translation:
+                      reaction.correction.language !== lang ? (reaction.correction.translation ?? null) : null,
+                  }
+                : null,
           })),
         })),
     }))

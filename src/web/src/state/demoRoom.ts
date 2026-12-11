@@ -103,8 +103,8 @@ export function roomOf(state: AppState, projectId: string): Room {
 
 // What the idea page shows, from the same room the demo's other screens read.
 export function ideaOf(state: AppState, projectId: string): IdeaPageContent {
-  const { jobFlow, understanding, openQuestions, similarBusinesses } = roomOf(state, projectId).content
-  return { jobFlow, understanding, openQuestions, similarBusinesses }
+  const { jobFlow, understanding, openQuestions, similarBusinesses, statements } = roomOf(state, projectId).content
+  return { jobFlow, understanding, openQuestions, similarBusinesses, hasStatements: statements.length > 0 }
 }
 
 function roomOrRefuse(state: AppState, projectId: string): DemoRoom {

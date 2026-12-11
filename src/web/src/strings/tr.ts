@@ -210,12 +210,12 @@ const tr: Strings = {
     newMessage: '{name} yeni bir mesaj gönderdi',
     newerTitle: 'Daha yeni bir görüşme başladı.',
     newerGo: 'Görüşme {number} sayfasına git',
-    nextTopic: 'Sıradaki konu: {topic}',
+    nextTopic: 'Bu görüşmenin konusu: {topic}',
     stageLabel: 'Aşama',
     stages: {
       understanding: 'Fikri anlıyoruz',
       checkingUnderstanding: 'Anladığımızı kontrol ediyoruz',
-      readyForNext: 'Sonraki görüşmeye hazır',
+      readyForNext: 'Bu görüşme bitmek üzere; yine yazabilirsiniz',
     },
     writeNext: 'Kısa özeti ve sıradaki konuyu yazın',
   },
@@ -223,6 +223,7 @@ const tr: Strings = {
     button: 'Yazdır veya kaydet',
     back: 'Fikre dön',
     date: 'Yazdırma tarihi: {date}',
+    tellUs: 'Her birinin doğru olup olmadığını uygulamada söyleyin.',
     loadFailed: 'Bu sayfa yüklenemedi. Tekrar denemek için sayfayı yenileyin.',
   },
   summary: {

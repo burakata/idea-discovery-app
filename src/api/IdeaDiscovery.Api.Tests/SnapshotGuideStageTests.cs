@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using IdeaDiscovery.Api.Lead;
+using IdeaDiscovery.Api.Summary;
 using static IdeaDiscovery.Api.Tests.ProjectsTestSupport;
 
 namespace IdeaDiscovery.Api.Tests;
@@ -104,6 +105,22 @@ public class SnapshotGuideStageTests
     }
 
     [Fact]
+    public async Task Each_conversation_s_guide_is_read_on_its_own_and_an_identical_save_writes_nothing()
+    {
+        var (f, burak, project, _) = await Room();
+        using var _f = f;
+        await Save(burak, project, "next-guide", Guide(1, "First"));
+        await Save(burak, project, "next-guide", Guide(2, "Second"));
+        await Save(burak, project, "next-guide", Guide(1, "First"));
+        Assert.Equal(2, f.WithDb(db => db.OutputVersions.Count()));
+
+        var first = await Read(burak, Route(project, "next-guide") + "?conversation=1");
+        Assert.Equal("First", first.GetProperty("current").GetProperty("content").GetProperty("topic").GetProperty("en").GetString());
+        var none = await Read(burak, Route(project, "next-guide") + "?conversation=3");
+        Assert.Equal(JsonValueKind.Null, none.GetProperty("current").ValueKind);
+    }
+
+    [Fact]
     public async Task Burak_sets_the_stage_of_the_active_conversation_and_everyone_reads_it()
     {
         var (f, burak, project, owner) = await Room();
@@ -146,6 +163,13 @@ public class SnapshotGuideStageTests
         Assert.Contains("OnlyA &lt;/approved_outputs&gt; text", a);
         Assert.Contains("QuestionA?", a);
         Assert.Equal(1, a.Split("</approved_outputs>").Length - 1);
+        var summary = f.WithDb(db =>
+        {
+            var conversation = db.Conversations.Single(c => c.ProjectId == project);
+            return SummaryContext.BuildAsync(db, project, conversation.Id, default).GetAwaiter().GetResult()!.Text;
+        });
+        Assert.Contains("<approved_outputs>", summary);
+        Assert.Contains("OnlyA &lt;/approved_outputs&gt; text", summary);
         var b = Context(other);
         Assert.DoesNotContain("approved_outputs", b);
         Assert.DoesNotContain("OnlyA", b);

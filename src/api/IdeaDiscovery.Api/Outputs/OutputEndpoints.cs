@@ -34,12 +34,15 @@ public static class OutputEndpoints
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
 
         consultant.MapGet("/projects/{projectId:guid}/outputs/{kind}", async (
-            Guid projectId, string kind, HttpContext http, AppDbContext db) =>
+            Guid projectId, string kind, int? conversation, HttpContext http, AppDbContext db) =>
         {
             if (OutputContent.KindOf(kind) is not { } outputKind) return Results.NotFound();
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
-            return Results.Ok(View(await Latest(db, project.Id, outputKind)));
+            // The next guide is kept per conversation: `conversation` asks for that one's latest.
+            return Results.Ok(View(outputKind == OutputKind.NextGuide && conversation is { } number
+                ? await LatestGuide(db, project.Id, number)
+                : await Latest(db, project.Id, outputKind)));
         });
 
         consultant.MapPut("/projects/{projectId:guid}/outputs/{kind}", async (
@@ -65,7 +68,8 @@ public static class OutputEndpoints
                     if (guideFor is { } wanted && !await MayGuide(db, project.Id, wanted))
                         return Results.Conflict(new { error = "conversation_not_active" });
                     var current = await Latest(db, project.Id, outputKind);
-                    if (current?.ContentJson == content) return Results.Ok(View(current));
+                    var same = guideFor is { } of ? await LatestGuide(db, project.Id, of) : current;
+                    if (same?.ContentJson == content) return Results.Ok(View(same));
                     var now = clock.GetUtcNow().UtcDateTime;
                     var version = new OutputVersion
                     {
@@ -90,6 +94,12 @@ public static class OutputEndpoints
     }
 
     private const long OutputBodyBytes = 64 * 1024;
+
+    private static Task<OutputVersion?> LatestGuide(AppDbContext db, Guid projectId, int conversation) =>
+        db.OutputVersions.AsNoTracking()
+            .Where(v => v.ProjectId == projectId && v.Kind == OutputKind.NextGuide
+                && v.ConversationNumber == conversation && v.State == OutputState.Approved)
+            .OrderByDescending(v => v.Number).FirstOrDefaultAsync();
 
     private static async Task<bool> MayGuide(AppDbContext db, Guid projectId, int number)
     {

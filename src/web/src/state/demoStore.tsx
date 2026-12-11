@@ -721,13 +721,15 @@ export function createConsultantActions(
       apply({ type: 'removeMember', projectId, userId, now: now.toISOString() })
     },
 
-    getOutput: async (projectId, kind) => outputRules.readOutput(latest.current, projectId, kind),
+    getOutput: async (projectId, kind, conversation) =>
+      outputRules.readOutput(latest.current, projectId, kind, conversation),
     saveOutput: async (projectId, kind, content) => {
       const now = new Date()
       // Refuses as the API does before anything is changed.
       outputRules.saveOutput(latest.current, projectId, kind, content, now)
       apply({ type: 'saveOutput', projectId, kind, content, now: now.toISOString() })
-      return outputRules.readOutput(latest.current, projectId, kind)!
+      const conversation = kind === 'nextGuide' ? (content as NextGuideContent).conversationNumber : undefined
+      return outputRules.readOutput(latest.current, projectId, kind, conversation)!
     },
 
     privacyContact: async () => DEMO_PRIVACY_CONTACT,

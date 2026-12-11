@@ -133,15 +133,7 @@ export default function IdeaPageForm() {
         >
           {(props) => <SnapshotEditor {...props} />}
         </OutputSection>
-        <OutputSection
-          projectId={projectId}
-          kind="nextGuide"
-          title={t.nextTitle}
-          hint={t.nextHint}
-          limits={guideLimits}
-        >
-          {(props) => <GuideEditor projectId={projectId} {...props} />}
-        </OutputSection>
+        <GuideSection key={projectId} projectId={projectId} />
       </div>
     </Page>
   )
@@ -170,10 +162,22 @@ interface SectionProps<K extends OutputKind> {
   title: string
   hint: string
   limits: string
+  // The next guide only: whose guide is read and saved, and the choice of it.
+  conversation?: number
+  choice?: (busy: boolean) => ReactNode
   children: (props: EditorProps<K>) => ReactNode
 }
 
-function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, limits, children }: SectionProps<K>) {
+function OutputSection<K extends OutputKind>({
+  projectId,
+  kind,
+  title,
+  hint,
+  limits,
+  conversation,
+  choice,
+  children,
+}: SectionProps<K>) {
   const { getOutput, saveOutput } = useStore()
   const [saved, setSaved] = useState<SavedOutput<K> | null>(null)
   const [draft, setDraft] = useState<OutputContents[K] | null>(null)
@@ -185,11 +189,20 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
 
   useEffect(() => {
     let current = true
-    getOutput(projectId, kind).then(
+    // Another conversation's guide starts from what is saved for it: typed text is not carried over.
+    setSaved(null)
+    setDraft(null)
+    setShown(false)
+    setResult(null)
+    setFailure(null)
+    getOutput(projectId, kind, conversation).then(
       (output) => {
         if (!current) return
         setSaved(output)
-        setDraft(output?.content ?? emptyContent[kind]())
+        const empty = emptyContent[kind]()
+        setDraft(
+          output?.content ?? (conversation === undefined ? empty : { ...empty, conversationNumber: conversation }),
+        )
       },
       (error: unknown) => {
         if (!current) return
@@ -201,7 +214,7 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
       current = false
     }
     // Loaded once per project: the store's functions change identity as the demo state changes.
-  }, [projectId, kind])
+  }, [projectId, kind, conversation])
 
   if (gone) return <Navigate to="/" replace />
 
@@ -244,6 +257,7 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
       </h2>
       <p className={styles.hint}>{hint}</p>
       <p className={styles.hint}>{limits}</p>
+      {choice?.(busy)}
       {!draft && !failure && <p role="status">{t.loading}</p>}
       {failure && !draft && <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>}
       {draft && (
@@ -528,10 +542,12 @@ function SnapshotEditor({ draft, errors, shown, change }: EditorProps<'ideaSnaps
   )
 }
 
-function GuideEditor({ projectId, draft, errors, shown, change }: EditorProps<'nextGuide'> & { projectId: string }) {
+// The next guide is kept per conversation, so choosing one loads what is saved for it.
+function GuideSection({ projectId }: { projectId: string }) {
   const { listConversations } = useStore()
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null)
   const [failure, setFailure] = useState<ConsultantErrorKey | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
   useEffect(() => {
     let current = true
     listConversations(projectId).then(
@@ -545,32 +561,50 @@ function GuideEditor({ projectId, draft, errors, shown, change }: EditorProps<'n
   }, [projectId])
 
   const choices = conversations ? guideChoices(conversations) : []
-  const chosen = choices.some((choice) => choice.number === draft.conversationNumber)
-  // A guide saved for a conversation that is over (or none at all) starts afresh for the first choice.
-  useEffect(() => {
-    if (choices.length === 0 || chosen) return
-    change({ conversationNumber: choices[0].number, topic: emptyBilingual(), questions: [] })
-  }, [conversations, chosen])
-
-  if (failure) return <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>
-  if (!conversations || !chosen) return <p role="status">{t.loading}</p>
+  const number = picked ?? choices[0]?.number
+  // Until the conversations are in, nothing is read: which guide is not yet known.
+  if (number === undefined) {
+    return failure ? (
+      <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>
+    ) : (
+      <p role="status">{t.loading}</p>
+    )
+  }
 
   return (
+    <OutputSection
+      projectId={projectId}
+      kind="nextGuide"
+      title={t.nextTitle}
+      hint={t.nextHint}
+      limits={guideLimits}
+      conversation={number}
+      choice={(busy) => (
+        <div className={styles.language}>
+          <label htmlFor="guide-conversation">{t.nextFor}</label>
+          <Select
+            id="guide-conversation"
+            value={number}
+            disabled={busy}
+            onChange={(event) => setPicked(Number(event.target.value))}
+          >
+            {choices.map((choice) => (
+              <option key={choice.number} value={choice.number}>
+                {fill(choice.active ? t.nextActive : t.nextUpcoming, { number: String(choice.number) })}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+    >
+      {(props) => <GuideEditor {...props} />}
+    </OutputSection>
+  )
+}
+
+function GuideEditor({ draft, errors, shown, change }: EditorProps<'nextGuide'>) {
+  return (
     <>
-      <div className={styles.language}>
-        <label htmlFor="guide-conversation">{t.nextFor}</label>
-        <Select
-          id="guide-conversation"
-          value={draft.conversationNumber}
-          onChange={(event) => change({ ...draft, conversationNumber: Number(event.target.value) })}
-        >
-          {choices.map((choice) => (
-            <option key={choice.number} value={choice.number}>
-              {fill(choice.active ? t.nextActive : t.nextUpcoming, { number: String(choice.number) })}
-            </option>
-          ))}
-        </Select>
-      </div>
       <div className={styles.languages}>
         {formGroups().map(({ lang, label }) => (
           <div key={lang} className={styles.language}>

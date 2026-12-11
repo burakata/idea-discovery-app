@@ -274,7 +274,12 @@ export function createApiSession(options: SessionOptions = {}) {
     async loadIdea(projectId: string): Promise<IdeaPageContent> {
       const [idea, statements] = await Promise.all([ideaApi.read(projectId), summaryApi.list(projectId)])
       const { snapshot, ...rest } = idea
-      return { ...rest, understanding: snapshot ? [snapshot] : [], openQuestions: openQuestionsOf(statements) }
+      return {
+        ...rest,
+        understanding: snapshot ? [snapshot] : [],
+        openQuestions: openQuestionsOf(statements),
+        hasStatements: statements.length > 0,
+      }
     },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
     listConversations: conversationApi.list,

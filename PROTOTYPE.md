@@ -91,6 +91,11 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
       the same content again makes none. Open the project's idea page, or View
       as an owner, to see it. "Still unclear" there lists the shared summary's
       open questions.
+  12. As Burak, on **Idea page**, edit the **Idea snapshot** and **Next
+      conversation**, set the stage at the top of the Discussion, then View as
+      an owner: the snapshot, the topic (never the questions) and the stage
+      show, and **Print version** on the idea page puts the idea and the
+      shared summary on one page.
 
 | Person | Role | Starts as |
 |---|---|---|
@@ -136,7 +141,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | `?as=burak&lang=tr` in the address sets the viewer and language | Must not exist. It would expose Burak's queue to anyone |
 | Everything is saved in this browser's local storage | A server and database shared by everyone in the room |
 | Rooms come from config files in the code. The job flow and similar businesses are only seeded from config (version 1); Burak edits them in the app | The consultant creates projects in the app (PRD R01) |
-| No Print version link | Generated from the idea page and shared summary, in the reader's language (M3) |
+| The idea snapshot and a next-conversation guide are seeded from the sample; Burak edits them and sets each conversation's stage, kept in this browser | The same, saved on the server; owners are only ever sent the snapshot, the topic and the stage |
+| **Print version** is made in the browser from the demo's data | The same page, from the server's data, in the reader's language |
 | "Try the demo" signs in as Burak; the email form sends nothing, and the sign-in link page is a labelled sample | One-time email sign-in links, a copied link or an approved join request (built in M1) |
 
 ## What the real build needs

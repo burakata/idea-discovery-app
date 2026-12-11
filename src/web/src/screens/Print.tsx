@@ -4,6 +4,7 @@ import { Page } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { Empty, NoticeBox } from '../components/Card'
 import { JobFlow } from '../components/JobFlow'
+import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import type { IdeaPageContent, Room, SummaryStatement } from '../state/context'
 import { roomPath } from '../state/roomRules'
@@ -95,10 +96,13 @@ function PrintPage({ room }: { room: Room }) {
           {printGroups(read.statements, lang).map(({ group, statements }) => (
             <section key={group}>
               <h2>{groupTitles[group]}</h2>
+              {group === 'early' && <p className={styles.small}>{t.print.tellUs}</p>}
               <ul className={styles.items}>
                 {statements.map((statement) => (
                   <li key={statement.id}>
-                    <p>{statement.text}</p>
+                    <p>
+                      {statement.number}. {statement.text}
+                    </p>
                     {statement.confirmed && (
                       <p className={styles.small}>
                         {fill(t.summary.confirmedBy, {
@@ -109,7 +113,7 @@ function PrintPage({ room }: { room: Room }) {
                     )}
                     {group === 'early' && <p className={styles.small}>{t.summary.awaiting}</p>}
                     {statement.reactions.map((reaction, index) => (
-                      <p key={index} className={styles.small}>
+                      <div key={index} className={styles.small}>
                         <strong>{reaction.name}</strong>
                         {reaction.left && ` (${t.discussion.left})`}:{' '}
                         {reaction.kind === 'right' ? t.summary.right : t.summary.notRight}
@@ -119,7 +123,18 @@ function PrintPage({ room }: { room: Room }) {
                             {t.summary.earlier} <q>{reaction.earlier}</q>
                           </>
                         )}
-                      </p>
+                        {reaction.correction && (
+                          <>
+                            <p lang={reaction.correction.language}>{reaction.correction.text}</p>
+                            {reaction.correction.translation && (
+                              <TranslationLine
+                                label={t.discussion.translated}
+                                text={reaction.correction.translation}
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
                     ))}
                   </li>
                 ))}
@@ -131,6 +146,7 @@ function PrintPage({ room }: { room: Room }) {
             <section>
               <h2>{t.idea.similarTitle}</h2>
               <Pill>{t.status.examplesOnly}</Pill>
+              <p className={styles.small}>{t.idea.similarSub}</p>
               <ul className={styles.items}>
                 {content.similarBusinesses.map((business, index) => (
                   <li key={index}>

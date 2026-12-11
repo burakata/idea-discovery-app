@@ -790,7 +790,7 @@ New sign-ins are recorded again from then on: tell the person.
 
 ### Give someone a copy of their data
 
-With the API running, read-only. Times are UTC. The consultant's instructions for the AI are kept as versions (`ProjectInstructionVersions`, every version is kept) and the idea page's job flow and similar businesses that he typed (`OutputVersions`, every version is kept) may mention the person: read those of the person's projects for mentions of them and leave those parts out of the copy.
+With the API running, read-only. Times are UTC. The consultant's instructions for the AI are kept as versions (`ProjectInstructionVersions`, every version is kept) and what he typed for the idea page and the next conversation (job flow, similar businesses, idea snapshot, and next-conversation topic and questions: `OutputVersions`, every version is kept) may mention the person: read those of the person's projects for mentions of them and leave those parts out of the copy.
 ```
 PERSON_ID='paste-the-id-here'
 sudo sqlite3 -readonly -json "$data/idea-discovery.db" <<SQL > ~/their-data.json
@@ -976,7 +976,7 @@ screen picks the words from its own strings), and two former participants stay t
 different writers. (This was checked on the API: a message whose author has no
 membership, name or email address is still returned and shown.)
 
-The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept) or the idea page's job flow and similar businesses he typed (`OutputVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand. Only the person's id on those rows is cleared.
+The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept) or what he typed for the idea page and the next conversation (job flow, similar businesses, idea snapshot, and next-conversation topic and questions: `OutputVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand. Only the person's id on those rows is cleared.
 
 **The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
 invitation) and the rows of their join requests (the request, its approval or claim,

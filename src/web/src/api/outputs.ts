@@ -36,8 +36,13 @@ export function createOutputApi(api: ApiClient) {
   const route = (projectId: string, kind: OutputKind) =>
     `/consultant/projects/${encodeURIComponent(projectId)}/outputs/${slugs[kind]}`
   return {
-    async get<K extends OutputKind>(projectId: string, kind: K): Promise<SavedOutput<K> | null> {
-      return toSavedOutput(kind, await api.get<unknown>(route(projectId, kind)))
+    async get<K extends OutputKind>(
+      projectId: string,
+      kind: K,
+      conversation?: number,
+    ): Promise<SavedOutput<K> | null> {
+      const query = conversation === undefined ? '' : `?conversation=${conversation}`
+      return toSavedOutput(kind, await api.get<unknown>(route(projectId, kind) + query))
     },
 
     // The answer is the latest version: the new one, or the current one when nothing changed.

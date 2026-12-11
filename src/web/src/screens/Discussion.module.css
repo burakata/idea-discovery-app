@@ -342,7 +342,9 @@
   max-width: 100%;
 }
 
-.stageName {
+/* Shown on phones too, where the header's other lines are hidden. */
+.head .stageName {
+  display: block;
   font-weight: 600;
 }
 

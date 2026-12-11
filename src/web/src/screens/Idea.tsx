@@ -19,7 +19,7 @@ import styles from './Idea.module.css'
 export default function Idea() {
   const room = useOutletContext<Room>()
   const { t, pick } = useT()
-  const { projectImageUrl, loadIdea, loadSummary } = useStore()
+  const { projectImageUrl, loadIdea } = useStore()
   // The version that failed to load: that image is replaced by the illustration.
   const [failedVersion, setFailedVersion] = useState<string | null>(null)
 
@@ -38,21 +38,7 @@ export default function Idea() {
     // The demo's loadIdea changes identity with its state, and the page then reads again.
   }, [room.id, loadIdea])
   const content = read?.id === room.id ? read.content : undefined
-  // The summary counts towards the print version too, confirmed statements included.
-  const [summaryOfRoom, setSummaryOfRoom] = useState<{ id: string; has: boolean } | null>(null)
-  useEffect(() => {
-    let current = true
-    loadSummary(room.id).then(
-      (statements) => current && setSummaryOfRoom({ id: room.id, has: statements.length > 0 }),
-      () => {},
-    )
-    return () => {
-      current = false
-    }
-    // Read once per project: the demo's loadSummary changes identity with its state.
-  }, [room.id])
-  const printable =
-    !!content && hasPrintContent(content, summaryOfRoom?.id === room.id && summaryOfRoom.has)
+  const printable = !!content && hasPrintContent(content, content.hasStatements)
   const heroVersion = showsHeroImage(room.imageVersion, failedVersion) ? room.imageVersion : null
   const needsConfirmation = <Pill tone="amber">{t.status.needsConfirmation}</Pill>
 

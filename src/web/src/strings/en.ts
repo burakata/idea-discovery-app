@@ -226,12 +226,12 @@ const en = {
     newMessage: 'New message from {name}',
     newerTitle: 'A newer conversation has started.',
     newerGo: 'Go to conversation {number}',
-    nextTopic: 'Next topic: {topic}',
+    nextTopic: 'Topic of this conversation: {topic}',
     stageLabel: 'Stage',
     stages: {
       understanding: 'Understanding the idea',
-      checkingUnderstanding: 'Checking understanding',
-      readyForNext: 'Ready for next conversation',
+      checkingUnderstanding: 'Checking we understood you',
+      readyForNext: 'Nearly done here; you can still write',
     },
     // In Burak's finish dialog.
     writeNext: 'Write the snapshot and next topic',
@@ -241,6 +241,7 @@ const en = {
     button: 'Print or save',
     back: 'Back to the idea',
     date: 'Printed {date}',
+    tellUs: 'Tell us in the app whether each one is right.',
     loadFailed: 'This page could not be loaded. Reload the page to try again.',
   },
   summary: {
