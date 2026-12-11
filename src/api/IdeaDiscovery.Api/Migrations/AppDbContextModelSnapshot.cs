@@ -333,6 +333,9 @@ namespace IdeaDiscovery.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("AgentRunId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("AnswersMessageId")
                         .HasColumnType("TEXT");
 

@@ -1,5 +1,18 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { AiMode, ConversationStage, Invitation, OutputKind, ProposalRun, SavedOutput, SignInSession, SummarySource } from './context'
+import type {
+  AgentResult,
+  AgentRole,
+  AgentRunState,
+  AiMode,
+  ConversationStage,
+  DraftFailure,
+  Invitation,
+  OutputKind,
+  ProposalRun,
+  SavedOutput,
+  SignInSession,
+  SummarySource,
+} from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -60,6 +73,8 @@ export interface MessageDraft extends Written {
   replyTo: string
   // Written for @Lead rather than for an owner's message.
   mention?: boolean
+  // Made from a specialist's suggested text (Send to my queue).
+  fromSpecialist?: boolean
 }
 
 export interface StatementProposal {
@@ -114,6 +129,21 @@ export interface PostedReply {
   mention: boolean
 }
 
+// A simulated specialist run in the demo. Its sources come from the numbers its result cites.
+export interface DemoAgentRun {
+  id: string
+  role: AgentRole
+  purpose: string | null
+  conversationNumber: number
+  state: AgentRunState
+  failureReason: DraftFailure | null
+  // How many messages the conversation held when the run read it.
+  readUpTo: number
+  result: AgentResult | null
+  createdAt: string
+  updatedAt: string
+}
+
 // One saved version of an output Burak typed; the highest number is the current one.
 export type DemoOutputs = { [K in OutputKind]: Array<SavedOutput<K>> }
 
@@ -133,6 +163,8 @@ export interface Room {
   // The newest simulated run of summary suggestions; null before the first.
   proposalRun: ProposalRun | null
   posted: PostedReply[]
+  // Simulated specialist runs, oldest first.
+  agentRuns: DemoAgentRun[]
   // Index of the next scripted line.
   scriptIndex: number
 }

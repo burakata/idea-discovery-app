@@ -1,0 +1,106 @@
+/* The specialists' answers: Burak's alone, so calm and quiet like the summary suggestions. */
+.result {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.finding {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+
+.label {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.evidence {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.quote {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
+  color: var(--color-muted-strong);
+  border-left: 3px solid var(--color-line-strong);
+}
+
+.text {
+  padding: var(--space-3) var(--space-4);
+  white-space: pre-line;
+  background: var(--color-bubble-ai);
+  border: 1px solid var(--color-bubble-ai-line);
+  border-radius: var(--radius-md);
+}
+
+.note {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
+.topic {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+}
+
+.askRow {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.askRow label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.block {
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.notice {
+  margin: var(--space-3) 0;
+}
+
+/* The AI activity log. */
+.log {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
+.facts strong {
+  color: var(--color-ink);
+}
+
+.plain {
+  white-space: pre-line;
+}

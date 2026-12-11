@@ -241,7 +241,7 @@ export interface Draft {
   text: string
   language: Lang
   // The assistant wrote it for an owner's message, Burak asked for it, or someone wrote @Lead.
-  trigger: 'owner_message' | 'consultant' | 'mention'
+  trigger: 'owner_message' | 'consultant' | 'mention' | 'specialist'
   // The message this draft answers; null when Burak asked.
   answersMessageId: string | null
   // The discussion has moved on since the draft was written.
@@ -345,6 +345,69 @@ export interface ProposalList {
 export interface ProposalEdit {
   text?: Bilingual
   group?: 'early' | 'open'
+}
+
+// The private specialists, all Burak's (PR 3 of track A): the Clarity Reviewer reads the
+// discussion and says what is unclear; the Domain Specialist gives general background on a topic
+// Burak names. A run is never shown to owners, and what it suggests reaches them only when Burak
+// sends it to his queue and approves it there. Every text is model text: shown as plain text.
+export type AgentRole = 'clarity_reviewer' | 'domain_specialist'
+export type AgentRunState = ProposalRunState
+
+export interface ReviewerResult {
+  role: 'clarity_reviewer'
+  finding: string
+  // The messages that show it, by their place in the conversation.
+  evidence: { message: number; point: string }[]
+  ambiguity: { kind: 'disagreement' | 'exception' | 'own_correction' | 'background'; text: string } | null
+  interviewerIssue: string | null
+  nextAction: { kind: 'question' | 'recap' | 'acknowledge' | 'none'; text: string | null; language: Lang | null; when: 'now' | 'later' }
+  why: string
+  caution: string | null
+}
+
+export interface SpecialistResult {
+  role: 'domain_specialist'
+  explanation: string
+  question: string
+  language: Lang
+}
+
+export type AgentResult = ReviewerResult | SpecialistResult
+
+// A message a result cites: as written, with who wrote it.
+export interface AgentSource {
+  number: number
+  writer: string
+  role: 'owner' | 'consultant' | 'assistant' | 'former participant'
+  text: string
+}
+
+export interface AgentRun {
+  id: string
+  role: AgentRole
+  // Who asked; always Burak for now.
+  askedBy: 'consultant'
+  // The Domain Specialist's topic; null for the reviewer.
+  purpose: string | null
+  conversationNumber: number
+  state: AgentRunState
+  failureReason: DraftFailure | null
+  // A person wrote in the conversation after the run read it.
+  stale: boolean
+  // What the run read: messages firstMessage to lastMessage, `leftOut` older ones left out.
+  context: {
+    firstMessage: number
+    lastMessage: number
+    leftOut: number
+    summaryIncluded: boolean
+    instructionsVersion: number | null
+  }
+  // Only a finished run has one.
+  result: AgentResult | null
+  sources: AgentSource[]
+  createdAt: string
+  updatedAt: string
 }
 
 // What Burak writes when he adds a statement, or changes one. On an edit `group` and `saidBy`
@@ -488,6 +551,13 @@ export interface Store {
   // Returns the statement that came of it. It is never Confirmed.
   approveProposal: (projectId: string, proposalId: string, edit?: ProposalEdit) => Promise<SummaryStatement>
   rejectProposal: (projectId: string, proposalId: string) => Promise<void>
+
+  // The private specialists, Burak's alone, newest run first. A refusal throws an ApiError; the
+  // screens show text for its `consultantKey`. `topic` goes with the Domain Specialist only.
+  listAgentRuns: (projectId: string) => Promise<AgentRun[]>
+  askSpecialist: (projectId: string, role: AgentRole, topic?: string) => Promise<void>
+  // Turns a finished run's suggested text into a draft in the queue; it waits for Burak's approval.
+  sendRunToQueue: (projectId: string, runId: string) => Promise<void>
 
   // What Burak types for the idea page and the next conversation, his alone. `getOutput` is the latest version
   // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and

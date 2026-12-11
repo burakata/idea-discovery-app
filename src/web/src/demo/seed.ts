@@ -1,7 +1,7 @@
 // Invented demo data for the home-cooked meals room. None of it was said by
 // real people. Project content lives in projects/homeMeals.ts, not here.
 import type { NextGuideContent } from '../state/context'
-import type { Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
+import type { DemoAgentRun, Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
 import { opening, seededLine } from './script'
 
 export interface RoomSeed {
@@ -18,6 +18,8 @@ export interface RoomSeed {
   queue: QueueItem[]
   // What the demo's simulated "Suggest summary changes" finds next (see Room.suggestions).
   suggestions: StatementProposal[]
+  // Simulated specialist runs already finished, so the screens are not empty.
+  agentRuns?: DemoAgentRun[]
   scriptIndex: number
   // What Burak chose for a conversation: owners see the topic, he sees the questions too.
   guide?: NextGuideContent
@@ -224,6 +226,40 @@ export const homeMealsSeed: RoomSeed = {
       },
       messageIds: ['seed-10'],
       readVersion: 1,
+    },
+  ],
+  // One finished review, so the specialists' screens are not empty. It claims only what message 9 says
+  // and what Tom's answer on the summary says; the demo labels it as simulated.
+  agentRuns: [
+    {
+      id: 'seed-ar1',
+      role: 'clarity_reviewer',
+      purpose: null,
+      conversationNumber: 1,
+      state: 'done',
+      failureReason: null,
+      readUpTo: 10,
+      createdAt: '2026-11-13T15:00:00.000Z',
+      updatedAt: '2026-11-13T15:00:20.000Z',
+      result: {
+        role: 'clarity_reviewer',
+        finding:
+          'Elif says meals should be ordered a day ahead. Tom answered “Not right” on that line of the summary and added a correction.',
+        evidence: [{ message: 9, point: 'Elif says meals should be ordered a day ahead, so nobody cooks food for nothing.' }],
+        ambiguity: {
+          kind: 'disagreement',
+          text: 'Tom’s correction says some cooks make extra and sell what is left, so ordering ahead may not always apply.',
+        },
+        interviewerIssue: null,
+        nextAction: {
+          kind: 'question',
+          text: 'Does a meal always have to be ordered a day ahead, or can it also be bought on the day?',
+          language: 'en',
+          when: 'now',
+        },
+        why: 'Two owners gave different answers on this point, and the summary shows it only as an open question.',
+        caution: null,
+      },
     },
   ],
   scriptIndex: 3,

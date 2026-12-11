@@ -108,6 +108,88 @@ public static class SpecialistEndpoints
                 .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(ListLimit).ToListAsync();
             return Results.Ok(new { runs = await Describe(db, project.Id, runs) });
         });
+
+        // Burak's choice to send a specialist's suggested owner-facing text on: it becomes an ordinary
+        // Lead draft (Ready, waiting for him) that follows approve, edit, reject and redraft. Nothing
+        // reaches owners until he approves it, whatever the AI mode.
+        consultant.MapPost("/projects/{projectId:guid}/agent-runs/{runId:guid}/to-queue", async (
+            Guid projectId, Guid runId, HttpContext http, AppDbContext db, TimeProvider clock, LeadDraftCreator creator) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            var run = await db.AgentRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == runId && r.ProjectId == project.Id);
+            if (run is null) return Results.NotFound();
+
+            var suggestion = run.State == AgentRunState.Done ? OwnerText(run) : null;
+            var conversation = await db.Conversations.AsNoTracking()
+                .SingleAsync(c => c.Id == run.ConversationId && c.ProjectId == project.Id);
+            if (conversation.State != ConversationState.Active) return Conflict("not_active");
+            if (conversation.AiMode == AiMode.Off) return Conflict("ai_off");
+            if (suggestion is null) return Conflict("nothing_to_send");
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var now = clock.GetUtcNow().UtcDateTime;
+            LeadDraft? draft = null;
+            try
+            {
+                draft = await Retrying(async () =>
+                {
+                    db.ChangeTracker.Clear(); // a retry must not add the draft twice
+                    await using var tx = await db.Database.BeginTransactionAsync();
+                    if (await db.LeadDrafts.AnyAsync(d => d.ConversationId == conversation.Id
+                            && (d.State == LeadDraftState.Queued || d.State == LeadDraftState.Drafting || d.State == LeadDraftState.Ready)))
+                        return null;
+                    var language = suggestion.Value.Language
+                        ?? await LeadDraftCreator.LanguageFor(db, project.Id, conversation.Id, null);
+                    var created = new LeadDraft
+                    {
+                        Id = Guid.NewGuid(), ProjectId = project.Id, ConversationId = conversation.Id,
+                        State = LeadDraftState.Ready, Trigger = LeadDraftTrigger.Specialist, Mode = conversation.AiMode,
+                        RequestedById = actor, AgentRunId = run.Id, SeenSequence = run.SeenSequence,
+                        PromptVersion = run.PromptVersion, InstructionsVersion = run.InstructionsVersion,
+                        Language = language, Text = suggestion.Value.Text, OriginalText = suggestion.Value.Text,
+                        CreatedAt = now, UpdatedAt = now,
+                    };
+                    db.LeadDrafts.Add(created);
+                    AuditLog.Add(db, clock, "agent_run_sent_to_queue", actor, Ip(http), project.Id,
+                        $"run:{run.Id} draft:{created.Id}");
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync();
+                    return created;
+                });
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                return Conflict("draft_open"); // a parallel request opened one first
+            }
+            if (draft is null) return Conflict("draft_open");
+            return Results.Accepted(null, new { draft = new { id = draft.Id, conversation = conversation.Number } });
+        });
+    }
+
+
+    // The owner-facing words a finished run suggests, and their language (null when the result
+    // names none). The reviewer's question, recap or acknowledgement; the specialist's explanation
+    // then its question. Null when there is nothing to send.
+    private static (string Text, string? Language)? OwnerText(AgentRun run)
+    {
+        if (run.ResultJson is null) return null;
+        using var doc = JsonDocument.Parse(run.ResultJson);
+        var root = doc.RootElement;
+        string? Read(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (run.Role == AgentRole.DomainSpecialist)
+        {
+            var explanation = Read(root, "explanation");
+            var question = Read(root, "question");
+            return string.IsNullOrWhiteSpace(explanation) || string.IsNullOrWhiteSpace(question)
+                ? null : ($"{explanation}\n\n{question}", Read(root, "language"));
+        }
+        if (!root.TryGetProperty("nextAction", out var action) || action.ValueKind != JsonValueKind.Object) return null;
+        var kind = Read(action, "kind");
+        var text = Read(action, "text");
+        return kind is "question" or "recap" or "acknowledge" && !string.IsNullOrWhiteSpace(text)
+            ? (text, Read(action, "language")) : null;
     }
 
     private static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;

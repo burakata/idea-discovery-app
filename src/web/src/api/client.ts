@@ -48,6 +48,7 @@ export function errorKey(status: number, code: string | null): ErrorKey {
 
 const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   invalid_request: 'invalidRequest',
+  invalid: 'invalidRequest',
   already_member: 'alreadyMember',
   already_invited: 'alreadyInvited',
   cannot_invite_consultant: 'ownEmail',
@@ -59,6 +60,8 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   image_not_valid: 'imageNotValid',
   // The assistant's drafts.
   conversation_not_active: 'conversationNotActive',
+  not_active: 'conversationNotActive',
+  nothing_to_send: 'nothingToSend',
   draft_open: 'draftOpen',
   ai_off: 'aiOff',
   invalid_mode: 'invalidRequest',
