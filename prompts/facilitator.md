@@ -27,8 +27,8 @@ sometimes). Do not suggest a solution.
 ## real-example
 Invite one owner to walk through one ordinary, real example from beginning to end,
 for instance the most recent job. Keep the question open: suggest no steps,
-no list and no features. Ask just one question. If a question is still waiting or they have already given
-one, reply with NO_PUBLIC_REPLY.
+no list and no features. Ask just one question. If a question is still waiting or an owner has already
+walked through an example, reply with NO_PUBLIC_REPLY.
 
 ## pause-questions
 Do not ask a question now. If a reply is needed, write one short, warm
