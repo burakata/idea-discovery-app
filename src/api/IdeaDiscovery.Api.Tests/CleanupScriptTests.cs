@@ -741,10 +741,11 @@ public sealed class CleanupScriptTests
             db.AgentRuns.AddRange(inProject, elsewhere);
             db.SaveChanges();
             db.AgentRunSources.Add(new AgentRunSource { RunId = inProject.Id, MessageId = w.MessageA });
-            // A draft made from the run (Send to my queue), waiting in the queue: it holds the run's text.
+            // A draft made from the run (Send to my queue) and rejected: not approved, it still holds the run's text. (The
+            // conversation already has its one open draft.)
             var draft = new LeadDraft
             {
-                Id = Guid.NewGuid(), ProjectId = w.Project, ConversationId = conversation.Id, State = LeadDraftState.Ready,
+                Id = Guid.NewGuid(), ProjectId = w.Project, ConversationId = conversation.Id, State = LeadDraftState.Rejected,
                 Trigger = LeadDraftTrigger.Specialist, AgentRunId = inProject.Id, RequestedById = w.Consultant,
                 PromptVersion = "v1", Text = "A suggested question.", OriginalText = "A suggested question.",
                 CreatedAt = Now, UpdatedAt = Now,
