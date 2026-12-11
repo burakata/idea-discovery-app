@@ -82,7 +82,7 @@ public static class LeadEndpoints
             {
                 case CreateKind.Created:
                     if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
-                    return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0));
+                    return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0, await ConsultRoleOf(db, project.Id, result.Draft)));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
                 case CreateKind.AiOff: return Conflict("ai_off");
@@ -315,7 +315,7 @@ public static class LeadEndpoints
                     if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
                     var number = await db.Conversations.AsNoTracking().Where(c => c.Id == draft.ConversationId)
                         .Select(c => c.Number).SingleAsync();
-                    return Results.Accepted(null, Describe(result.Draft, number, 0));
+                    return Results.Accepted(null, Describe(result.Draft, number, 0, await ConsultRoleOf(db, project.Id, result.Draft)));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
                 case CreateKind.AiOff: return Conflict("ai_off");
@@ -354,6 +354,11 @@ public static class LeadEndpoints
     private static async Task<int> LatestSequence(AppDbContext db, Guid conversationId) =>
         await db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId)
             .Select(m => (int?)m.Sequence).MaxAsync() ?? 0;
+
+    private static async Task<string?> ConsultRoleOf(AppDbContext db, Guid projectId, LeadDraft d) =>
+        d.ConsultRunId is not { } run ? null
+        : await db.AgentRuns.AsNoTracking().Where(r => r.Id == run && r.ProjectId == projectId)
+            .Select(r => (AgentRole?)r.Role).SingleOrDefaultAsync() is { } role ? SpecialistEndpoints.RoleName(role) : null;
 
     private static object Describe(LeadDraft d, int conversationNumber, int latestSequence, string? consultRole = null) => new
     {

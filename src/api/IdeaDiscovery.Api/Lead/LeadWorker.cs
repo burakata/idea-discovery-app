@@ -171,9 +171,13 @@ public sealed partial class LeadWorker(
             .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
         // A facilitator instruction shaped this draft: record the wording of that file too.
-        if (facilitator.Count > 0)
+        // The consult offer shaped it too. Together the three must fit the column's 32 characters, so the
+        // consult file's part is its first 6 characters (12 + 1 + 12 + 1 + 6).
+        if (facilitator.Count > 0 || consultable)
         {
-            var withFacilitator = $"{prompt.Version}+{facilitatorPrompts.Version}";
+            var withFacilitator = prompt.Version
+                + (facilitator.Count > 0 ? $"+{facilitatorPrompts.Version}" : "")
+                + (consultable ? $"+{consultPrompts.Version[..6]}" : "");
             await Retrying(() => db.LeadDrafts
                 .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
                 .ExecuteUpdateAsync(s => s.SetProperty(d => d.PromptVersion, withFacilitator), stop));
@@ -234,7 +238,7 @@ public sealed partial class LeadWorker(
     private static Task<bool> CanConsultAsync(AppDbContext db, LeadDraft draft) =>
         db.Conversations.AsNoTracking().AnyAsync(c =>
             c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.State == ConversationState.Active
-            && c.AiMode == AiMode.Review && db.Projects.Any(p => p.Id == c.ProjectId && p.LeadMayConsult));
+            && draft.Mode == AiMode.Review && c.AiMode == AiMode.Review && db.Projects.Any(p => p.Id == c.ProjectId && p.LeadMayConsult));
 
     // Runs the specialist the Lead asked for, here and now, as a run of the Lead's own (trigger Lead,
     // linked to the draft, counted in the caps, reading what a run of Burak's reads). Returns the
@@ -267,6 +271,7 @@ public sealed partial class LeadWorker(
                     .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConsultRunId, created.Id), stop);
                 if (linked == 0) return null;
                 await tx.CommitAsync(stop);
+                draft.ConsultRunId = created.Id; // so this draft can never be posted automatically
                 return created;
             });
         }
@@ -374,8 +379,8 @@ public sealed partial class LeadWorker(
         return true;
     }
 
-    private static bool IsAutomaticEligible(LeadDraft draft) =>
-        draft.Mode == AiMode.Automatic && draft.Trigger != LeadDraftTrigger.Consultant && draft.RequestedById is null;
+    public static bool IsAutomaticEligible(LeadDraft draft) =>
+        draft.Mode == AiMode.Automatic && draft.ConsultRunId is null && draft.Trigger != LeadDraftTrigger.Consultant && draft.RequestedById is null;
 
     // Only a row that is still Drafting changes: finishing the conversation may
     // have closed it meanwhile, and that wins.

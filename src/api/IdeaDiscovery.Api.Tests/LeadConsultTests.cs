@@ -137,6 +137,66 @@ public class LeadConsultTests
 
         Assert.Empty(f.Fake().Calls);
         Assert.Empty(await r.Burak.ReadRuns(r.ProjectId));
+        Assert.Empty(await r.Burak.Drafts(r.ProjectId));
+    }
+
+    [Fact]
+    public async Task A_draft_made_in_Automatic_is_not_offered_the_consult_after_a_switch_to_Review()
+    {
+        using var f = new RoomsFactory();
+        var r = await ConsultRoom(f); // Review, switch on
+        f.WithDb(db =>
+        {
+            db.LeadDrafts.Add(new IdeaDiscovery.Api.Data.LeadDraft
+            {
+                Id = Guid.NewGuid(), ProjectId = r.ProjectId,
+                ConversationId = db.Conversations.Single(c => c.ProjectId == r.ProjectId).Id,
+                State = IdeaDiscovery.Api.Data.LeadDraftState.Queued, Trigger = IdeaDiscovery.Api.Data.LeadDraftTrigger.Consultant,
+                Mode = IdeaDiscovery.Api.Data.AiMode.Automatic, CreatedAt = f.Now, UpdatedAt = f.Now,
+            });
+            db.SaveChanges();
+            return 0;
+        });
+        Script(f, Reviewer);
+
+        var draft = await r.Burak.WaitForState(r.ProjectId, "failed");
+
+        Assert.Equal("invalid_output", draft.FailureReason);
+        Assert.DoesNotContain("consult_offer", Assert.Single(f.Fake().Calls).Context);
+        Assert.Empty(await r.Burak.ReadRuns(r.ProjectId));
+    }
+
+    [Fact]
+    public void A_draft_with_a_consult_run_is_never_posted_automatically()
+    {
+        IdeaDiscovery.Api.Data.LeadDraft Draft(Guid? consult) => new()
+        {
+            Mode = IdeaDiscovery.Api.Data.AiMode.Automatic, Trigger = IdeaDiscovery.Api.Data.LeadDraftTrigger.OwnerMessage,
+            ConsultRunId = consult,
+        };
+        Assert.True(LeadWorker.IsAutomaticEligible(Draft(null)));
+        Assert.False(LeadWorker.IsAutomaticEligible(Draft(Guid.NewGuid())));
+    }
+
+    [Fact]
+    public async Task A_redraft_may_consult_again_once()
+    {
+        using var f = new RoomsFactory();
+        var r = await ConsultRoom(f);
+        Script(f, Reviewer, ReviewerAnswer(Finding, 1), Question);
+        await r.OwnerSays("We take orders by phone.");
+        var first = await r.Burak.WaitForState(r.ProjectId, "ready");
+        var firstRun = (await RawNewestDraft(r.Burak, r.ProjectId)).GetProperty("consultRunId").GetGuid();
+
+        await r.OwnerSays("And also by email."); // the draft is now stale, so it can be redrafted
+        Script(f, Reviewer, ReviewerAnswer(Finding, 1), Question);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.Burak.Post(RedraftUrl(r.ProjectId, first.Id))).StatusCode);
+        var second = await r.Burak.WaitForState(r.ProjectId, "ready");
+
+        Assert.NotEqual(first.Id, second.Id);
+        var raw = await RawNewestDraft(r.Burak, r.ProjectId);
+        Assert.NotEqual(firstRun, raw.GetProperty("consultRunId").GetGuid());
+        Assert.Equal(2, (await r.Burak.ReadRuns(r.ProjectId)).Count); // one consult per draft
     }
 
     // ---- limits ----
