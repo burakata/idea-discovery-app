@@ -7,6 +7,7 @@ import { createDraftApi } from '../api/drafts'
 import { createIdeaApi } from '../api/idea'
 import { createJoinApi } from '../api/join'
 import { createOutputApi } from '../api/outputs'
+import { createOutputDraftApi } from '../api/outputDrafts'
 import { createPrivacyApi } from '../api/privacy'
 import { createSummaryApi } from '../api/summary'
 import { createAgentRunApi } from '../api/agentRuns'
@@ -155,6 +156,7 @@ export function createApiSession(options: SessionOptions = {}) {
   const summaryApi = createSummaryApi(api)
   const ideaApi = createIdeaApi(api)
   const outputApi = createOutputApi(api)
+  const outputDraftApi = createOutputDraftApi(api)
   const proposalApi = createSummaryProposalApi(api)
   const agentRunApi = createAgentRunApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
@@ -342,6 +344,10 @@ export function createApiSession(options: SessionOptions = {}) {
     removeMember: consultantApi.removeMember,
 
     // What Burak types for the idea page and the next conversation: the server refuses anyone else.
+    askSummaryEditor: outputDraftApi.ask,
+    listOutputDrafts: outputDraftApi.list,
+    approveOutputDraft: outputDraftApi.approve,
+    rejectOutputDraft: outputDraftApi.reject,
     getOutput: outputApi.get,
     saveOutput: outputApi.save,
 

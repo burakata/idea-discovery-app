@@ -108,7 +108,7 @@ SummaryStatementSources|MessageId TEXT
 AgentRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
 AgentRunSources|RunId TEXT, MessageId TEXT
 ProjectInstructionVersions|CreatedById TEXT
-OutputVersions|CreatedById TEXT, DecidedById TEXT
+OutputVersions|ProjectId TEXT, ConversationId TEXT, State TEXT, CreatedById TEXT, DecidedById TEXT
 TABLES
 }
 
@@ -181,6 +181,11 @@ DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE Conve
 DELETE FROM AgentRunSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM AgentRuns WHERE ConversationId IN
+  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- A draft of the idea snapshot or the next-conversation guide that was never approved (the Summary Editor's, waiting
+-- or rejected) may quote the person too: always in their projects, and in the conversations they wrote in.
+DELETE FROM OutputVersions WHERE State <> 'Approved' AND ProjectId IN (SELECT Id FROM target_project);
+DELETE FROM OutputVersions WHERE State <> 'Approved' AND ConversationId IN
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM SummaryStatementSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));

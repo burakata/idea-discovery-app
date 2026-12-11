@@ -62,7 +62,7 @@ export const consultant = {
   },
   // The Lead's suggestions for the shared summary, on the queue page.
   proposals: {
-    heading: 'Summary suggestions',
+    heading: 'Summary Editor',
     hint: 'The assistant reads the discussion and suggests changes to the shared summary. Owners see nothing until you approve.',
     ask: 'Suggest summary changes',
     askAgain: 'Ask again',
@@ -91,6 +91,7 @@ export const consultant = {
   // The private specialists, on the queue page and on the AI activity screen. Only Burak sees them.
   specialists: {
     heading: 'Specialists',
+    editor: 'Summary Editor',
     private: 'Only you see this',
     hint: 'Ask a specialist to look at the discussion. The answer is for you. Nothing reaches the owners unless you send it to your queue and approve it there.',
     reviewer: {
@@ -350,6 +351,29 @@ export const consultant = {
     howTooLong: 'This is longer than {max} characters.',
     badCharacter: 'Use plain text on one line, without line breaks.',
     urlNotValid: 'Write a full address that starts with https://',
+  },
+  // The Summary Editor's drafts of the snapshot and the next guide, on the idea page and the queue.
+  outputDrafts: {
+    ask: 'Draft with AI',
+    writing: 'The Summary Editor is writing a draft…',
+    heading: 'Summary Editor draft',
+    hint: 'Only you see this. Owners see nothing until you approve it. Edit it first if you like. Asking again replaces it.',
+    now: 'Owners see now',
+    nothingNow: 'Nothing yet.',
+    draft: 'Draft',
+    said: 'Said',
+    inferred: 'Inferred',
+    open: 'Still open',
+    newMessages: 'There are new messages since this was written.',
+    newerVersion: 'A newer version was saved since this was written. Approving replaces it.',
+    approve: 'Approve',
+    reject: 'Reject',
+    approved: 'Approved. Owners now see it.',
+    dealtWith: 'This draft has already been dealt with.',
+    snapshotWaiting: 'A draft of the idea snapshot is waiting for you.',
+    guideWaiting: 'A draft guide for conversation {number} is waiting for you.',
+    review: 'Review',
+    pastConversation: 'Conversation {number}',
   },
   notes: {
     title: 'Private notes',

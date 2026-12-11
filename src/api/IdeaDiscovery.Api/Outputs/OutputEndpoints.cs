@@ -67,14 +67,15 @@ public static class OutputEndpoints
                     // A guide is for the conversation that is open now, or the one after the latest.
                     if (guideFor is { } wanted && !await MayGuide(db, project.Id, wanted))
                         return Results.Conflict(new { error = "conversation_not_active" });
-                    var current = await Latest(db, project.Id, outputKind);
-                    var same = guideFor is { } of ? await LatestGuide(db, project.Id, of) : current;
+                    var same = guideFor is { } of
+                        ? await LatestGuide(db, project.Id, of)
+                        : await Latest(db, project.Id, outputKind);
                     if (same?.ContentJson == content) return Results.Ok(View(same));
                     var now = clock.GetUtcNow().UtcDateTime;
                     var version = new OutputVersion
                     {
                         Id = Guid.NewGuid(), ProjectId = project.Id, Kind = outputKind,
-                        Number = (current?.Number ?? 0) + 1, ContentJson = content, State = OutputState.Approved,
+                        Number = await ApprovedOutputs.NextNumberAsync(db, project.Id, outputKind), ContentJson = content, State = OutputState.Approved,
                         ConversationNumber = guideFor,
                         CreatedById = actor, CreatedAt = now, DecidedById = actor, DecidedAt = now,
                     };
@@ -93,7 +94,7 @@ public static class OutputEndpoints
         }).WithMetadata(new RequestSizeLimitAttribute(OutputBodyBytes));
     }
 
-    private const long OutputBodyBytes = 64 * 1024;
+    internal const long OutputBodyBytes = 64 * 1024;
 
     private static Task<OutputVersion?> LatestGuide(AppDbContext db, Guid projectId, int conversation) =>
         db.OutputVersions.AsNoTracking()
@@ -101,7 +102,7 @@ public static class OutputEndpoints
                 && v.ConversationNumber == conversation && v.State == OutputState.Approved)
             .OrderByDescending(v => v.Number).FirstOrDefaultAsync();
 
-    private static async Task<bool> MayGuide(AppDbContext db, Guid projectId, int number)
+    internal static async Task<bool> MayGuide(AppDbContext db, Guid projectId, int number)
     {
         var conversations = await db.Conversations.AsNoTracking().Where(c => c.ProjectId == projectId)
             .Select(c => new { c.Number, c.State }).ToListAsync();
@@ -120,7 +121,7 @@ public static class OutputEndpoints
         current = version is null ? null : new { number = version.Number, content = Content(version), createdAt = version.CreatedAt },
     };
 
-    private static async Task<JsonElement?> ReadBody(HttpContext http)
+    internal static async Task<JsonElement?> ReadBody(HttpContext http)
     {
         try { return http.Request.HasJsonContentType() ? await http.Request.ReadFromJsonAsync<JsonElement>() : null; }
         catch (JsonException) { return null; }

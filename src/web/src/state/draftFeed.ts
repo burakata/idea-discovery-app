@@ -9,7 +9,7 @@
 // - A 401 already signs the person out (the api client), and a 404 means the project is gone
 //   (the room's layout sends the person away), so the feed only stops.
 import { ApiError } from '../api/client'
-import type { AgentRun, Draft, ProposalList } from './context'
+import type { AgentRun, Draft, OutputDraft, ProposalList } from './context'
 import { POLL_INTERVAL_MS, browserTimers, browserVisibility, type FeedTimers, type FeedVisibility } from './conversationFeed'
 
 export const noProposals: ProposalList = { run: null, proposals: [] }
@@ -20,6 +20,8 @@ export interface DraftFeedState {
   proposals: ProposalList
   // The private specialists' runs, newest first, read in the same round.
   agentRuns: AgentRun[]
+  // The Summary Editor's drafts that wait, read in the same round.
+  outputDrafts: OutputDraft[]
   // The first read has arrived.
   loaded: boolean
   retrying: boolean
@@ -32,6 +34,7 @@ export interface DraftFeedOptions {
     listDrafts: (projectId: string) => Promise<Draft[]>
     listProposals?: (projectId: string) => Promise<ProposalList>
     listAgentRuns?: (projectId: string) => Promise<AgentRun[]>
+    listOutputDrafts?: (projectId: string) => Promise<OutputDraft[]>
   }
   intervalMs?: number
   timers?: FeedTimers
@@ -44,7 +47,7 @@ export function createDraftFeed(options: DraftFeedOptions) {
   const timers = options.timers ?? browserTimers
   const visibility = options.visibility ?? browserVisibility
 
-  let state: DraftFeedState = { drafts: [], proposals: noProposals, agentRuns: [], loaded: false, retrying: false }
+  let state: DraftFeedState = { drafts: [], proposals: noProposals, agentRuns: [], outputDrafts: [], loaded: false, retrying: false }
   const listeners = new Set<() => void>()
   let timer: unknown
   let stopped = true
@@ -88,14 +91,15 @@ export function createDraftFeed(options: DraftFeedOptions) {
         // Paused: nothing is read, and the next round after the pause ends catches up.
         if (isPaused()) break
         try {
-          const [drafts, proposals, agentRuns] = await Promise.all([
+          const [drafts, proposals, agentRuns, outputDrafts] = await Promise.all([
             source.listDrafts(projectId),
             source.listProposals?.(projectId),
             source.listAgentRuns?.(projectId),
+            source.listOutputDrafts?.(projectId),
           ])
           if (stopped) return
           // A pause that began during the read keeps what is on screen as it was.
-          if (!isPaused()) publish({ drafts, ...(proposals ? { proposals } : {}), ...(agentRuns ? { agentRuns } : {}), loaded: true, retrying: false })
+          if (!isPaused()) publish({ drafts, ...(proposals ? { proposals } : {}), ...(agentRuns ? { agentRuns } : {}), ...(outputDrafts ? { outputDrafts } : {}), loaded: true, retrying: false })
         } catch (failure) {
           if (stopped) return
           if (failure instanceof ApiError && (failure.status === 401 || failure.status === 404)) {

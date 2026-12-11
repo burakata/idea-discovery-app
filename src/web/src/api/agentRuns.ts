@@ -10,16 +10,21 @@ import type {
   AgentRun,
   AgentRunState,
   AgentSource,
+  DraftableKind,
+  DraftBasis,
   DraftFailure,
   ReviewerResult,
   SpecialistResult,
+  SummaryEditorResult,
 } from '../state/context'
 import { splitPurpose, type ReviewerFocus } from '../state/facilitator'
 import { ApiError, type ApiClient } from './client'
+import { outputReaders, outputSlugs } from './outputs'
 
 type Row = Record<string, unknown>
 
-const roles: readonly AgentRole[] = ['clarity_reviewer', 'domain_specialist']
+const roles: readonly AgentRole[] = ['clarity_reviewer', 'domain_specialist', 'summary_editor']
+const draftable: readonly DraftableKind[] = ['ideaSnapshot', 'nextGuide']
 const states: readonly AgentRunState[] = ['queued', 'drafting', 'done', 'failed']
 const failures: readonly DraftFailure[] = ['cap_reached', 'error', 'timeout', 'invalid_output', 'max_tokens']
 const sourceRoles: readonly AgentSource['role'][] = ['owner', 'consultant', 'assistant', 'former participant']
@@ -76,12 +81,35 @@ function toSpecialist(r: Row): SpecialistResult | null {
   return { role: 'domain_specialist', explanation, question, language: r.language }
 }
 
+// The output named by the API's route name, when it is one the Summary Editor drafts.
+export const toDraftableKind = (value: unknown): DraftableKind | null =>
+  draftable.find((kind) => outputSlugs[kind] === value) ?? null
+
+export function toDraftBasis(r: Row): DraftBasis | null {
+  if (!Array.isArray(r.said) || !Array.isArray(r.inferred) || !Array.isArray(r.open)) return null
+  const said: DraftBasis['said'] = []
+  for (const line of r.said) {
+    if (!isRow(line) || typeof line.message !== 'number' || !text(line.point)) return null
+    said.push({ message: line.message, point: line.point as string })
+  }
+  const lines = (list: unknown[]) => list.filter((entry): entry is string => text(entry) !== null)
+  return { said, inferred: lines(r.inferred), open: lines(r.open) }
+}
+
+function toEditor(r: Row): SummaryEditorResult | null {
+  const output = toDraftableKind(r.output)
+  const basis = toDraftBasis(r)
+  const content = output ? outputReaders[output](r.content) : null
+  return output && basis && content ? { role: 'summary_editor', output, content, ...basis } : null
+}
+
 function toResult(role: AgentRole, value: unknown): AgentResult | null {
   if (!isRow(value)) return null
+  if (role === 'summary_editor') return toEditor(value)
   return role === 'clarity_reviewer' ? toReviewer(value) : toSpecialist(value)
 }
 
-function toSource(value: unknown): AgentSource | null {
+export function toSource(value: unknown): AgentSource | null {
   if (!isRow(value)) return null
   const role = sourceRoles.find((entry) => entry === value.role)
   if (typeof value.number !== 'number' || !role || typeof value.text !== 'string') return null
@@ -103,6 +131,12 @@ export function toAgentRun(value: unknown): AgentRun | null {
     role,
     askedBy: 'consultant',
     ...splitPurpose(role, textOrNull(value.purpose)),
+    ...(role === 'summary_editor'
+      ? {
+          output: toDraftableKind(value.output),
+          outputConversation: typeof value.outputConversation === 'number' ? value.outputConversation : null,
+        }
+      : {}),
     conversationNumber: typeof value.conversation === 'number' ? value.conversation : 0,
     state,
     failureReason:

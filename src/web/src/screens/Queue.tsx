@@ -13,7 +13,7 @@ import type { Draft, Room } from '../state/context'
 import { isOff } from '../state/aiMode'
 import { canReject, newestDraft, postedDrafts, queueView, waitingTotal } from '../state/draftRules'
 import { cleanOptions, MAX_OPTION_LENGTH } from '../state/questionRules'
-import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
+import { MAX_MESSAGE_LENGTH, roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useDrafts, type DraftsView } from '../state/useDraftFeed'
 import { fill, useT } from '../strings'
@@ -32,6 +32,7 @@ export default function Queue() {
   const drafts = useDrafts()
   // The demo's own count also holds its summary suggestions and job-flow proposals.
   const demoCount = __DEMO__ ? useDemoStore().state.rooms[room.id]?.queue.length ?? 0 : 0
+  const outputDrafts = drafts?.outputDrafts ?? []
 
   const list = drafts?.drafts ?? []
   const newest = newestDraft(list)
@@ -39,7 +40,8 @@ export default function Queue() {
   // In Off nothing is asked for, approved or regenerated; the room's list says which mode.
   const off = isOff(room.conversations.find((conversation) => conversation.state === 'active'))
   // The summary suggestions and the demo's job-flow proposals fill the page on their own.
-  const nothingElse = (!__DEMO__ || demoCount === 0) && (drafts?.proposals.proposals.length ?? 0) === 0
+  const nothingElse =
+    (!__DEMO__ || demoCount === 0) && (drafts?.proposals.proposals.length ?? 0) === 0 && outputDrafts.length === 0
 
   return (
     <Page narrow>
@@ -47,7 +49,11 @@ export default function Queue() {
         title={c.queue.title}
         sub={c.queue.sub}
         count={{
-          value: __DEMO__ ? demoCount : drafts ? waitingTotal(list, drafts.proposals) : 0,
+          value: __DEMO__
+            ? demoCount + outputDrafts.length
+            : drafts
+              ? waitingTotal(list, drafts.proposals, outputDrafts.length)
+              : 0,
           label: c.nav.waiting,
         }}
       />
@@ -81,6 +87,25 @@ export default function Queue() {
 
         {drafts?.loaded &&
           posted.map((draft) => <DraftCard key={draft.id} room={room} draft={draft} drafts={drafts} aiOff={off} />)}
+
+        {outputDrafts.map((draft) => (
+          <Card key={draft.id}>
+            <div className={styles.pills}>
+              <Pill tone="info">{c.specialists.editor}</Pill>
+              {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
+            </div>
+            <p>
+              {draft.output === 'ideaSnapshot'
+                ? c.outputDrafts.snapshotWaiting
+                : fill(c.outputDrafts.guideWaiting, { number: String(draft.conversationNumber) })}
+            </p>
+            <div className={styles.actions}>
+              <Button variant="primary" size="sm" to={roomPath(room.id, 'idea-page')}>
+                {c.outputDrafts.review}
+              </Button>
+            </div>
+          </Card>
+        ))}
 
         {drafts?.loaded && <SummarySuggestions room={room} drafts={drafts} />}
         {drafts?.loaded && <SpecialistsSection room={room} drafts={drafts} />}

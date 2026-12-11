@@ -307,6 +307,7 @@ app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
 app.MapOutputs();
+app.MapOutputDrafts();
 app.MapSummary();
 app.MapSummaryProposals();
 app.MapSpecialists();

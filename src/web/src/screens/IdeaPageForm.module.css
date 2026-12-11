@@ -88,6 +88,20 @@
   gap: var(--space-3);
 }
 
+.draftHeading,
+.draftLabel {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.draftHeading {
+  font-size: var(--text-body);
+}
+
+.draftLabel {
+  font-size: var(--text-sm);
+}
+
 .titleActions {
   display: flex;
   flex-wrap: wrap;

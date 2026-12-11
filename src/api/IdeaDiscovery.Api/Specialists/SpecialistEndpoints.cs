@@ -3,6 +3,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Projects;
 using IdeaDiscovery.Api.Summary;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,8 @@ using static IdeaDiscovery.Api.Summary.SummaryEndpoints;
 
 namespace IdeaDiscovery.Api.Specialists;
 
-// Burak's side of the private specialists (the Clarity Reviewer and the Domain Specialist): ask
+// Burak's side of the private specialists (the Clarity Reviewer, the Domain Specialist and the
+// Summary Editor, whose drafts are reviewed in Outputs/OutputDraftEndpoints.cs): ask
 // for a run and read the runs. Every route is under /consultant (the consultant policy), then
 // ProjectAccess for the project, and every query is scoped by that project's id. A run is private:
 // no route outside /consultant reads it, and nothing a run writes is posted or confirmed.
@@ -26,9 +28,12 @@ public static class SpecialistEndpoints
     {
         ["clarity_reviewer"] = AgentRole.ClarityReviewer,
         ["domain_specialist"] = AgentRole.DomainSpecialist,
+        ["summary_editor"] = AgentRole.SummaryEditor,
     };
 
-    private sealed record RunRequest(string? Role, string? Topic, string? Focus);
+    // Output and Conversation are the Summary Editor's: which output to draft, and for the next
+    // guide which conversation.
+    private sealed record RunRequest(string? Role, string? Topic, string? Focus, string? Output, int? Conversation);
 
     public static void MapSpecialists(this IEndpointRouteBuilder app)
     {
@@ -43,9 +48,18 @@ public static class SpecialistEndpoints
 
             var body = await ReadBody<RunRequest>(http);
             if (body?.Role is not { } roleName || !Roles.TryGetValue(roleName, out var role)) return Invalid("invalid");
-            // The topic belongs to the Domain Specialist: required there, refused for the reviewer.
+            // The topic belongs to the Domain Specialist: required there, refused for the others.
             string? topic = null;
-            if (role == AgentRole.DomainSpecialist)
+            SummaryEditorTask? task = null;
+            if (role == AgentRole.SummaryEditor)
+            {
+                if (body.Topic is not null || body.Focus is not null) return Invalid("invalid");
+                task = SummaryEditorTask.Parse(body.Conversation is { } wanted ? $"{body.Output}:{wanted}" : body.Output);
+                if (task is null) return Invalid("invalid");
+                topic = task.ToPurpose();
+            }
+            else if (body.Output is not null || body.Conversation is not null) return Invalid("invalid");
+            else if (role == AgentRole.DomainSpecialist)
             {
                 topic = ConversationEndpoints.Clean(body.Topic, MaxTopicLength);
                 if (topic is null) return Invalid("invalid");
@@ -63,6 +77,8 @@ public static class SpecialistEndpoints
             // The active conversation, else the latest, whatever its AI mode.
             var conversation = await SummaryChanges.CurrentConversation(db, project.Id);
             if (conversation is null) return Conflict("no_conversation");
+            if (task?.Conversation is { } guideFor && !await OutputEndpoints.MayGuide(db, project.Id, guideFor))
+                return Conflict("conversation_not_active");
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var now = clock.GetUtcNow().UtcDateTime;
@@ -91,7 +107,8 @@ public static class SpecialistEndpoints
                     // The topic is Burak's words and stays out of the audit log.
                     AuditLog.Add(db, clock, "agent_run_requested", actor, Ip(http), project.Id,
                         $"run:{created.Id} role:{RoleName(role)} conversation:{conversation.Id}"
-                        + (role == AgentRole.ClarityReviewer && topic is not null ? $" focus:{topic}" : ""));
+                        + (role == AgentRole.ClarityReviewer && topic is not null ? $" focus:{topic}" : "")
+                        + (task is null ? "" : $" output:{task.ToPurpose()}"));
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
                     return created;
@@ -181,7 +198,7 @@ public static class SpecialistEndpoints
     // then its question. Null when there is nothing to send.
     private static (string Text, string? Language)? OwnerText(AgentRun run)
     {
-        if (run.ResultJson is null) return null;
+        if (run.ResultJson is null || run.Role == AgentRole.SummaryEditor) return null;
         using var doc = JsonDocument.Parse(run.ResultJson);
         var root = doc.RootElement;
         string? Read(JsonElement e, string name) =>
@@ -202,6 +219,26 @@ public static class SpecialistEndpoints
 
     private static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;
 
+    // The messages each run cites, as written, oldest first. Every run id gets a list. The caller
+    // has already taken the runs from this project.
+    internal static async Task<Dictionary<Guid, List<object>>> SourcesAsync(AppDbContext db, Guid projectId, List<Guid> runIds)
+    {
+        var links = await db.AgentRunSources.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync();
+        var messages = (await ConversationEndpoints.QueryMessages(
+            db, projectId, null, 0, null, links.Select(x => x.MessageId).Distinct().ToList(), Languages.Default))
+            .ToDictionary(m => m.Id);
+        return runIds.ToDictionary(id => id, id => links.Where(x => x.RunId == id && messages.ContainsKey(x.MessageId))
+            .Select(x => messages[x.MessageId]).OrderBy(m => m.Sequence)
+            .Select(m => (object)new
+            {
+                number = m.Sequence,
+                writer = m.AuthorKind == MessageAuthorKind.Assistant ? LeadContext.AssistantName : m.DisplayName ?? "",
+                role = m.AuthorKind == MessageAuthorKind.Assistant ? "assistant"
+                    : m.Role?.ToString().ToLowerInvariant() ?? "former participant",
+                text = m.Text,
+            }).ToList());
+    }
+
     private static async Task<List<object>> Describe(AppDbContext db, Guid projectId, List<AgentRun> runs)
     {
         if (runs.Count == 0) return [];
@@ -216,30 +253,19 @@ public static class SpecialistEndpoints
             .GroupBy(m => m.ConversationId).Select(g => new { g.Key, Last = g.Max(m => m.Sequence) }).ToListAsync())
             .ToDictionary(x => x.Key, x => x.Last);
 
-        var runIds = runs.Select(r => r.Id).ToList();
-        var links = await db.AgentRunSources.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync();
-        var messages = (await ConversationEndpoints.QueryMessages(
-            db, projectId, null, 0, null, links.Select(x => x.MessageId).Distinct().ToList(), Languages.Default))
-            .ToDictionary(m => m.Id);
+        var sources = await SourcesAsync(db, projectId, runs.Select(r => r.Id).ToList());
 
         return runs.Select(r =>
         {
-            var sources = links.Where(x => x.RunId == r.Id && messages.ContainsKey(x.MessageId))
-                .Select(x => messages[x.MessageId]).OrderBy(m => m.Sequence)
-                .Select(m => new
-                {
-                    number = m.Sequence,
-                    writer = m.AuthorKind == MessageAuthorKind.Assistant ? LeadContext.AssistantName : m.DisplayName ?? "",
-                    role = m.AuthorKind == MessageAuthorKind.Assistant ? "assistant"
-                        : m.Role?.ToString().ToLowerInvariant() ?? "former participant",
-                    text = m.Text,
-                }).ToList();
+            var task = r.Role == AgentRole.SummaryEditor ? SummaryEditorTask.Parse(r.Purpose) : null;
             return (object)new
             {
                 id = r.Id,
                 role = RoleName(r.Role),
                 trigger = Wire(r.Trigger),
-                purpose = r.Purpose,
+                purpose = r.Role == AgentRole.SummaryEditor ? null : r.Purpose,
+                output = task is null ? null : OutputContent.Slug(task.Kind),
+                outputConversation = task?.Conversation,
                 conversation = numbers.GetValueOrDefault(r.ConversationId),
                 state = Wire(r.State),
                 failureReason = r.FailureReason,
@@ -254,7 +280,7 @@ public static class SpecialistEndpoints
                     instructionsVersion = r.InstructionsVersion,
                 },
                 result = r.ResultJson is null ? (JsonElement?)null : JsonDocument.Parse(r.ResultJson).RootElement.Clone(),
-                sources,
+                sources = sources[r.Id],
                 createdAt = r.CreatedAt,
                 updatedAt = r.UpdatedAt,
             };

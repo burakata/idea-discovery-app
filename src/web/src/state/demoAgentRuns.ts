@@ -9,6 +9,7 @@ import { demoConsultant } from '../strings/demo'
 import type { AgentResult, AgentRole, AgentRun, AgentSource } from './context'
 import { isReviewerFocus, splitPurpose, type ReviewerFocus } from './facilitator'
 import { MAX_TOPIC_LENGTH, suggestedText as suggestedTextOf } from './specialistRules'
+import { citedSources, finishEditorRun } from './demoOutputDrafts'
 import { activeOf, messageDrafts } from './demoRoom'
 import type { AppState, DemoAgentRun, DemoConversation, MessageDraft, Room } from './types'
 
@@ -50,6 +51,9 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
       role: run.role,
       askedBy: 'consultant',
       ...splitPurpose(run.role, run.purpose),
+      ...(run.role === 'summary_editor'
+        ? { output: run.output ?? null, outputConversation: run.outputConversation ?? null }
+        : {}),
       conversationNumber: run.conversationNumber,
       state: run.state,
       failureReason: run.failureReason,
@@ -62,7 +66,10 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
         instructionsVersion: null,
       },
       result: run.result,
-      sources: sourcesOf(state, conversation, run.result),
+      sources:
+        run.result?.role === 'summary_editor'
+          ? citedSources(state, room, run.conversationNumber, run.result.said)
+          : sourcesOf(state, conversation, run.result),
       createdAt: run.createdAt,
       updatedAt: run.updatedAt,
     }
@@ -80,6 +87,8 @@ export function startRun(
   focus?: ReviewerFocus,
 ): AppState {
   const room = consultantRoom(state, projectId)
+  // The Summary Editor is asked for through startEditorRun, with the output it drafts.
+  if (role === 'summary_editor') throw new ApiError(400, 'invalid')
   let purpose: string | null = null
   if (role === 'domain_specialist') {
     purpose = topic?.trim() ?? ''
@@ -149,11 +158,14 @@ export function finishRun(state: AppState, projectId: string, runId: string): Ap
   const room = state.rooms[projectId]
   const run = room?.agentRuns.find((entry) => entry.id === runId)
   if (!room || !run || !isOpen(run)) return state
-  const done: DemoAgentRun = { ...run, state: 'done', result: sampleResult(state, run, room) }
-  return {
-    ...state,
-    rooms: { ...state.rooms, [projectId]: { ...room, agentRuns: room.agentRuns.map((entry) => (entry === run ? done : entry)) } },
+  const editor = run.role === 'summary_editor' ? finishEditorRun(state, room, run) : null
+  const done: DemoAgentRun = { ...run, state: 'done', result: editor ? editor.result : sampleResult(state, run, room) }
+  const changed = {
+    ...room,
+    agentRuns: room.agentRuns.map((entry) => (entry === run ? done : entry)),
+    ...(editor ? { outputDrafts: editor.drafts } : {}),
   }
+  return { ...state, rooms: { ...state.rooms, [projectId]: changed } }
 }
 
 // A run left unfinished by a reload ends at once, so the demo never waits on a timer that is gone.
@@ -169,7 +181,7 @@ export function finishAllRuns(state: AppState): AppState {
 export function suggestedText(run: DemoAgentRun): { text: string; language: Lang } | null {
   const text = suggestedTextOf(run)
   const result = run.result
-  if (!text || !result) return null
+  if (!text || !result || result.role === 'summary_editor') return null
   const language = result.role === 'domain_specialist' ? result.language : result.nextAction.language
   return { text, language: language ?? DEFAULT_LANG }
 }

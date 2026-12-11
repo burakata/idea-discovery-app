@@ -391,7 +391,7 @@ export interface ProposalEdit {
 // discussion and says what is unclear; the Domain Specialist gives general background on a topic
 // Burak names. A run is never shown to owners, and what it suggests reaches them only when Burak
 // sends it to his queue and approves it there. Every text is model text: shown as plain text.
-export type AgentRole = 'clarity_reviewer' | 'domain_specialist'
+export type AgentRole = 'clarity_reviewer' | 'domain_specialist' | 'summary_editor'
 export type AgentRunState = ProposalRunState
 
 export interface ReviewerResult {
@@ -413,7 +413,37 @@ export interface SpecialistResult {
   language: Lang
 }
 
-export type AgentResult = ReviewerResult | SpecialistResult
+// The outputs the Summary Editor drafts.
+export type DraftableKind = 'ideaSnapshot' | 'nextGuide'
+
+// What a draft rests on, for Burak only: said (by message number), inferred and still open.
+export interface DraftBasis {
+  said: { message: number; point: string }[]
+  inferred: string[]
+  open: string[]
+}
+
+export interface SummaryEditorResult extends DraftBasis {
+  role: 'summary_editor'
+  output: DraftableKind
+  content: IdeaSnapshotContent | NextGuideContent
+}
+
+export type AgentResult = ReviewerResult | SpecialistResult | SummaryEditorResult
+
+// A draft of an output that waits for Burak: owners see none of it until he approves it.
+export interface OutputDraft extends DraftBasis {
+  id: string
+  output: DraftableKind
+  // The guide's conversation; null for the snapshot.
+  conversationNumber: number | null
+  content: IdeaSnapshotContent | NextGuideContent
+  sources: AgentSource[]
+  // Why it may be out of date.
+  newMessages: boolean
+  newerVersion: boolean
+  createdAt: string
+}
 
 // A message a result cites: as written, with who wrote it.
 export interface AgentSource {
@@ -430,6 +460,9 @@ export interface AgentRun {
   askedBy: 'consultant'
   // The Domain Specialist's topic; null for the reviewer.
   purpose: string | null
+  // What the Summary Editor was asked to draft, and for a guide which conversation.
+  output?: DraftableKind | null
+  outputConversation?: number | null
   // The Clarity Reviewer's focus when Burak asked with one; null otherwise.
   focus?: ReviewerFocus | null
   conversationNumber: number
@@ -608,6 +641,14 @@ export interface Store {
   askSpecialist: (projectId: string, role: AgentRole, topic?: string, focus?: ReviewerFocus) => Promise<void>
   // Turns a finished run's suggested text into a draft in the queue; it waits for Burak's approval.
   sendRunToQueue: (projectId: string, runId: string) => Promise<void>
+
+  // The Summary Editor's drafts, Burak's alone. Asking works in every AI mode; the run shows in
+  // `listAgentRuns`. `conversation` goes with the next guide only.
+  askSummaryEditor: (projectId: string, output: DraftableKind, conversation?: number) => Promise<void>
+  listOutputDrafts: (projectId: string) => Promise<OutputDraft[]>
+  // Approves the draft as Burak has it now: the new version owners read.
+  approveOutputDraft: (projectId: string, draftId: string, content: IdeaSnapshotContent | NextGuideContent) => Promise<void>
+  rejectOutputDraft: (projectId: string, draftId: string) => Promise<void>
 
   // What Burak types for the idea page and the next conversation, his alone. `getOutput` is the latest version
   // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
