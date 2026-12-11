@@ -21,7 +21,7 @@ namespace IdeaDiscovery.Api.Lead;
 // LeadWorker.AgentRuns.cs): one queue, oldest request first, one model call at a time.
 public sealed partial class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt, SummaryPrompt summaryPrompt,
-    SpecialistPrompts specialistPrompts, FacilitatorPrompts facilitatorPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    SpecialistPrompts specialistPrompts, FacilitatorPrompts facilitatorPrompts, ConsultPrompts consultPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
@@ -153,8 +153,12 @@ public sealed partial class LeadWorker(
         if (await db.Conversations.AsNoTracking().AnyAsync(c =>
                 c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.StayHighLevel, stop))
             facilitator.Add(facilitatorPrompts.Block(FacilitatorPrompts.StayHighLevel));
-        var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
-            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, facilitator);
+        // The private consult is offered only with Burak's switch on and the conversation in Review now.
+        var consultable = await CanConsultAsync(db, draft);
+        Task<LeadContext.Built?> Build(IReadOnlyList<string> blocks) =>
+            LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
+                draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, blocks);
+        var built = await Build(consultable ? [.. facilitator, consultPrompts.Offer()] : facilitator);
         if (built is null)
         {
             await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
@@ -176,9 +180,25 @@ public sealed partial class LeadWorker(
         }
 
         var call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
-        var (output, failure) = (call.Output, call.Failure);
         void Logged(string outcome, string? error) =>
             LogCall(OpsLog.LeadDraft, outcome, draft.ProjectId, draft.ConversationId, id, call, error);
+
+        // The Lead asked to consult (its whole output is the marker): run the specialist, then ask the
+        // Lead again, once, with the answer as private background. If the run cannot start, ask again
+        // without it. Either way the second request offers no consult.
+        if (consultable && call.Failure is null && LeadOutput.ParseConsult(call.Output!) is var (role, reason))
+        {
+            Logged(OpsLog.Ok, null);
+            var result = await ConsultAsync(db, draft, role, reason, stop);
+            built = await Build(result is null ? facilitator : [.. facilitator, result]);
+            if (built is null)
+            {
+                await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
+                return;
+            }
+            call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
+        }
+        var (output, failure) = (call.Output, call.Failure);
 
         if (failure is not null)
         {
@@ -189,6 +209,12 @@ public sealed partial class LeadWorker(
         {
             Logged(OpsLog.NoReply, null);
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
+        }
+        else if (LeadOutput.HasConsult(output!))
+        {
+            // Never a message: no consult was offered, or this is the second marker.
+            Logged(OpsLog.Failed, "invalid_output");
+            await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
         }
         else if (LeadOptions.Split(output!) is var (body, options) && ConversationEndpoints.Clean(body) is { } text)
         {
@@ -202,6 +228,59 @@ public sealed partial class LeadWorker(
             Logged(OpsLog.Failed, "invalid_output");
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
         }
+    }
+
+    // Offered only when Burak's project switch is on and the conversation is Active and in Review.
+    private static Task<bool> CanConsultAsync(AppDbContext db, LeadDraft draft) =>
+        db.Conversations.AsNoTracking().AnyAsync(c =>
+            c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.State == ConversationState.Active
+            && c.AiMode == AiMode.Review && db.Projects.Any(p => p.Id == c.ProjectId && p.LeadMayConsult));
+
+    // Runs the specialist the Lead asked for, here and now, as a run of the Lead's own (trigger Lead,
+    // linked to the draft, counted in the caps, reading what a run of Burak's reads). Returns the
+    // private result block, or null when the run could not start or did not finish: the draft goes on
+    // without it and is never lost.
+    private async Task<string?> ConsultAsync(AppDbContext db, LeadDraft draft, AgentRole role, string reason, CancellationToken stop)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        AgentRun? run;
+        try
+        {
+            run = await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear(); // a retry must not add the run twice
+                await using var tx = await db.Database.BeginTransactionAsync(stop);
+                if (await db.AgentRuns.AnyAsync(r => r.ProjectId == draft.ProjectId && r.Role == role
+                        && (r.State == AgentRunState.Queued || r.State == AgentRunState.Drafting), stop)
+                    || await creator.IsCappedAsync(db, draft.ProjectId, now))
+                    return null;
+                var created = new AgentRun
+                {
+                    Id = Guid.CreateVersion7(), ProjectId = draft.ProjectId, ConversationId = draft.ConversationId, Role = role,
+                    Trigger = AgentRunTrigger.Lead, Purpose = reason, State = AgentRunState.Queued,
+                    PromptVersion = specialistPrompts.Version(role), CreatedAt = now, UpdatedAt = now,
+                };
+                db.AgentRuns.Add(created);
+                await db.SaveChangesAsync(stop);
+                var linked = await db.LeadDrafts
+                    .Where(d => d.Id == draft.Id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+                    .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConsultRunId, created.Id), stop);
+                if (linked == 0) return null;
+                await tx.CommitAsync(stop);
+                return created;
+            });
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return null; // another run of that role opened first
+        }
+        if (run is null) return null;
+
+        await ProcessAgentRunAsync(db, run.Id, stop);
+        var done = await db.AgentRuns.AsNoTracking()
+            .Where(r => r.Id == run.Id && r.ProjectId == draft.ProjectId && r.State == AgentRunState.Done)
+            .Select(r => r.ResultJson).SingleOrDefaultAsync(stop);
+        return done is null ? null : consultPrompts.Result(SpecialistEndpoints.RoleName(role), done);
     }
 
     // What one model call did. Status is the provider's HTTP status when it gave one.

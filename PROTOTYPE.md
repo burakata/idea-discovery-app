@@ -57,7 +57,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      (with the message it rests on; "Suggest summary changes" simulates a run and finds one more),
      and a job-flow change that records one owner's view while the step stays
      a question.
-     Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. The sidebar's "AI activity" lists every run.
+     Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. The sidebar's "AI activity" lists every run. On the project form, the switch "The assistant may consult the specialists privately" makes later drafts in Review mode come with a simulated consult ("The assistant consulted the Clarity Reviewer", with what it said on request).
      In the discussion, the "Ask the AI assistant" menu (Burak only) holds the facilitator controls: "Draft a reply", Clarify, Real example, Pause questions and Correct (a scripted draft in the queue, labelled with the command), Find gaps, Check agreement and Review pacing (a simulated reviewer run with that focus), Summarise, Call specialist (opens the topic field on the queue page) and a "Stay high-level" switch. All of it is simulated. The demo's Pause questions is a scripted draft; the real build may end in no reply.
   5. In the Discussion, set the AI mode to **Automatic** (Burak's
      participants panel on desktop, **More** › **AI mode** on phones), switch

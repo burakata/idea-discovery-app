@@ -104,7 +104,13 @@ export function createProject(state: AppState, id: string, draft: ProjectDraft):
 export function saveProject(state: AppState, id: string, draft: ProjectDraft): AppState {
   // A draft without the field keeps the instructions already saved for the project.
   const instructions = draft.instructions ?? state.texts[id]?.instructions
-  return { ...state, texts: { ...state.texts, [id]: instructions ? { ...draft, instructions } : draft } }
+  const leadMayConsult = draft.leadMayConsult ?? state.texts[id]?.leadMayConsult
+  const saved: ProjectDraft = {
+    ...draft,
+    ...(instructions ? { instructions } : {}),
+    ...(leadMayConsult === undefined ? {} : { leadMayConsult }),
+  }
+  return { ...state, texts: { ...state.texts, [id]: saved } }
 }
 
 export function detailsOf(state: AppState, projectId: string): ProjectDetails {
@@ -124,7 +130,7 @@ export function detailsOf(state: AppState, projectId: string): ProjectDetails {
   const sample = projects.find((project) => project.id === projectId)
   const instructions = texts.instructions ?? sample?.aiInstructions ?? emptyBilingual()
   return {
-    id: projectId, title: texts.title, intro: texts.intro, instructions,
+    id: projectId, title: texts.title, intro: texts.intro, instructions, leadMayConsult: texts.leadMayConsult === true,
     imageVersion: imageVersionOf(state, projectId), members,
   }
 }

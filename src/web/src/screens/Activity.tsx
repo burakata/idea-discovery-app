@@ -68,7 +68,7 @@ function RunCard({ run }: { run: AgentRun }) {
       </div>
       <div className={styles.facts}>
         <p>
-          <strong>{a.askedBy}</strong> {a.you}
+          <strong>{a.askedBy}</strong> {run.askedBy === 'lead' ? a.theAssistant : a.you}
         </p>
         {run.focus && (
           <p>

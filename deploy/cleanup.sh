@@ -172,6 +172,8 @@ DELETE FROM SummaryProposalSources WHERE MessageId IN
 -- the person wrote in.
 -- A draft made from such a run (Send to my queue) holds the run's text: one not approved goes with it. (In a
 -- conversation the person wrote in, the drafts already went above.)
+-- LeadDrafts.ConsultRunId (the run the Lead asked for itself) needs nothing here: it is not a foreign key,
+-- and an id left pointing at a deleted run is harmless (Burak's queue then shows no run behind it).
 DELETE FROM LeadDrafts WHERE State <> 'Approved' AND AgentRunId IN
   (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
 DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));

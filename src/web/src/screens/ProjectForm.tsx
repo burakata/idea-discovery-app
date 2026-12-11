@@ -4,7 +4,7 @@ import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
-import { TextArea, TextInput } from '../components/Field'
+import { Switch, TextArea, TextInput } from '../components/Field'
 import type { ProjectDraft } from '../state/context'
 import { useStore } from '../state/store'
 import { fill } from '../strings'
@@ -41,7 +41,12 @@ export default function ProjectForm() {
     getProject(projectId).then(
       (project) => {
         if (!current) return
-        setDraft({ title: project.title, intro: project.intro, instructions: project.instructions })
+        setDraft({
+          title: project.title,
+          intro: project.intro,
+          instructions: project.instructions,
+          leadMayConsult: project.leadMayConsult,
+        })
         setImageVersion(project.imageVersion)
       },
       (error: unknown) => {
@@ -184,6 +189,17 @@ export default function ProjectForm() {
               </fieldset>
             )
           })}
+          <section className={styles.group} aria-labelledby="project-consult-title">
+            <h2 id="project-consult-title" className={styles.groupTitle}>
+              {t.consultLabel}
+            </h2>
+            <p className={styles.hint}>{t.consultHint}</p>
+            <Switch
+              checked={draft.leadMayConsult === true}
+              onChange={(on) => setDraft({ ...draft, leadMayConsult: on })}
+              label={t.consultLabel}
+            />
+          </section>
           <section className={styles.group} aria-labelledby="project-instructions-title">
             <h2 id="project-instructions-title" className={styles.groupTitle}>
               {t.instructionsTitle}

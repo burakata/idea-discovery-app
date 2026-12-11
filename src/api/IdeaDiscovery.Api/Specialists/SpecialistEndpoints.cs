@@ -200,7 +200,7 @@ public static class SpecialistEndpoints
             ? (text, Read(action, "language")) : null;
     }
 
-    private static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;
+    internal static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;
 
     private static async Task<List<object>> Describe(AppDbContext db, Guid projectId, List<AgentRun> runs)
     {

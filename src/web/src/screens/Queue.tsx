@@ -21,6 +21,7 @@ import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError, refusedWith409 } from './draftErrors'
 import { DemoModeNote, DemoProposals, DemoScriptNote } from './QueueDemo'
+import { RunResult } from './RunResult'
 import { SpecialistsSection } from './SpecialistsSection'
 import { SummarySuggestions } from './SummarySuggestions'
 import styles from './Queue.module.css'
@@ -89,6 +90,32 @@ export default function Queue() {
         {__DEMO__ && <DemoScriptNote roomId={room.id} />}
       </div>
     </Page>
+  )
+}
+
+// "The assistant consulted the Clarity Reviewer", with what the specialist said on request.
+function ConsultLine({ draft, drafts }: { draft: Draft; drafts: DraftsView }) {
+  const [open, setOpen] = useState(false)
+  const consult = draft.consult!
+  const run = drafts.agentRuns.find((entry) => entry.id === consult.runId)
+  const name = consult.role === 'clarity_reviewer' ? c.specialists.reviewer.name : c.specialists.domain.name
+  return (
+    <>
+      <p className={styles.meta}>{fill(c.queue.consulted, { name })}</p>
+      {run?.state === 'done' && (
+        <>
+          <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? c.queue.hideConsult : c.queue.showConsult}
+          </Button>
+          {open && (
+            <div className={styles.notice}>
+              <RunResult run={run} />
+              {__DEMO__ && <p className={styles.meta}>{demoConsultant.queue.specialistNote}</p>}
+            </div>
+          )}
+        </>
+      )}
+    </>
   )
 }
 
@@ -217,6 +244,7 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
             (draft.trigger === 'specialist' && <p className={styles.meta}>{c.queue.fromSpecialist}</p>) ||
             (draft.trigger === 'mention' && <p className={styles.meta}>{calledBy}</p>)
           )}
+          {draft.consult && <ConsultLine draft={draft} drafts={drafts} />}
           {posted && <p className={styles.meta}>{c.queue.postedNote}</p>}
           {view === 'staleReady' && (
             <div className={styles.notice}>

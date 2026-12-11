@@ -42,7 +42,7 @@ import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Per
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 19
+const VERSION = 20
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -339,7 +339,8 @@ export function reducer(state: AppState, action: Action): AppState {
             text: line[viewer.language],
             translation: line[otherLang(viewer.language)],
           }
-          return { ...next, queue: [...room.queue, draft], scriptIndex: room.scriptIndex + 1 }
+          const consulted = agentRules.consultFor(state, action.roomId, next, draft as MessageDraft)
+          return { ...consulted.room, queue: [...room.queue, consulted.draft], scriptIndex: room.scriptIndex + 1 }
         },
         2,
       )
@@ -402,7 +403,12 @@ export function reducer(state: AppState, action: Action): AppState {
             text: line[writer.language],
             translation: line[otherLang(writer.language)],
           }
-          return { ...room, queue: [...room.queue, draft], scriptIndex: room.scriptIndex + 1 }
+          // The consult is Review mode only, as in the API.
+          const consulted =
+            roomRules.activeOf(room)?.aiMode === 'review'
+              ? agentRules.consultFor(state, action.roomId, room, draft as MessageDraft)
+              : { room, draft: draft as MessageDraft }
+          return { ...consulted.room, queue: [...room.queue, consulted.draft], scriptIndex: room.scriptIndex + 1 }
         },
         1,
       )

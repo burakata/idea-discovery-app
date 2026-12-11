@@ -54,5 +54,6 @@ export function cleanDraft(draft: ProjectDraft, langs: readonly Lang[] = LANGS):
     clean.intro[lang] = (draft.intro[lang] ?? '').trim()
     clean.instructions![lang] = (draft.instructions?.[lang] ?? '').trim()
   }
+  if (draft.leadMayConsult !== undefined) clean.leadMayConsult = draft.leadMayConsult
   return clean
 }

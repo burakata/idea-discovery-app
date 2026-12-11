@@ -57,6 +57,8 @@ public class Project
     // Random 128-bit base64url code in the project link. Not a credential, so it
     // is stored as is and Burak can see the link again. Null until first switched on.
     public string? JoinCode { get; set; }
+    // Burak's switch: the Lead may privately ask one specialist before it drafts, in Review mode only.
+    public bool LeadMayConsult { get; set; }
 }
 
 // Burak's instructions for the AI on one project (decision R11): free text in both languages,
@@ -257,6 +259,9 @@ public class LeadDraft
     public Guid? RequestedById { get; set; }
     // The specialist run whose suggested text this draft holds; null for the Lead's own drafts.
     public Guid? AgentRunId { get; set; }
+    // The specialist run the Lead itself asked for before writing this draft (the private consult);
+    // null when it asked none. Not a foreign key: a run deleted by a clean-up leaves a harmless id.
+    public Guid? ConsultRunId { get; set; }
     // The facilitator command Burak asked with (clarify, real-example, pause-questions or correct); null otherwise.
     public string? Command { get; set; }
     // The last message sequence the draft read; a newer message makes it stale.
@@ -528,7 +533,7 @@ public class SummaryStatementSource
 public enum AgentRole { ClarityReviewer, DomainSpecialist }
 
 // Only Consultant for now; the Lead and the assistant may call a specialist later.
-public enum AgentRunTrigger { Consultant }
+public enum AgentRunTrigger { Consultant, Lead }
 
 public enum AgentRunState { Queued, Drafting, Done, Failed }
 
