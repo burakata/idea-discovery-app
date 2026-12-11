@@ -291,7 +291,7 @@ describe('a queue proposal that rewords a statement', () => {
         },
       },
     }
-    const after = reducer(state, { type: 'approve', roomId: home.id, itemId: 'p1' })
+    const after = reducer(state, { type: 'approve', roomId: home.id, itemId: 'p1', now: '2026-12-10T10:00:00.000Z' })
     const next = after.rooms[home.id].statements.find((s) => s.id === 'small-portions')!
     expect(next).toMatchObject({ group: 'early', version: 2, text: { en: 'Reworded.' } })
     expect(next.earlier[1]).toEqual(before.text)

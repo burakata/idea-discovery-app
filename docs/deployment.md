@@ -412,10 +412,38 @@ A failure is logged as a warning and never stops the app.
 
 **Logs** (from `~/idea-discovery`): `docker compose logs --tail 100 api`, and
 `docker compose logs --tail 100 web` for Caddy. Add `-f` to follow them live.
-Docker keeps the last 30 MB per service. There is no log shipping.
+Docker keeps the last 50 MB per service (five files of 10 MB). There is no log shipping.
+See "Reading the logs" below for AI and email failures.
 
 **Stop or start:** `docker compose stop` and `docker compose up -d`. The
 containers also restart by themselves after a server reboot.
+
+## Reading the logs
+
+In production the API writes one JSON line per entry, with UTC times. Run these from
+`~/idea-discovery`; `--since 24h` limits them to the last day.
+
+- AI failures: `docker compose logs api --since 24h | grep '"ai_call ' | grep -v ' ok '`.
+  Each line has the kind (`lead_draft`, `summary_proposals`, `translation`), the outcome
+  (`ok`, `no_reply`, `failed`, `cap_reached`), project, conversation, model, duration in
+  ms, an error code or exception type, and the provider's HTTP status when it gave one.
+- Email failures: `docker compose logs api --since 24h | grep '"email_send ' | grep ' failed '`. Each line has
+  the kind (`sign_in`, `invitation`, `added`), the attempts made (only failure lines carry
+  it), the error type and
+  Resend's status (a 401 or 403 means a wrong key or sender; check `Email__Resend__ApiKey`).
+  All sends: `grep '"email_send '`.
+- A dead worker: `docker compose logs api | grep -E 'worker_(started|stopped|crashed)'`.
+  A crash stops the app, and Docker restarts it.
+
+Never logged: message, summary or prompt text, the AI's replies, names, email addresses,
+sign-in links or tokens, API keys, IP addresses (the app blanks those after 30 days, and
+logs must not keep them; Caddy's error lines have them deleted in `deploy/Caddyfile`) and
+SQL parameter values. Lines carry ids only. An error line from the database may still
+include the statement text.
+
+Docker's rotation keeps the newest 50 MB per service, which is months at this traffic. In
+practice the logs end sooner: `update.sh` recreates the containers, and a recreated
+container starts with empty logs. They are not part of the database backups.
 
 ## IPv6
 
@@ -762,7 +790,7 @@ New sign-ins are recorded again from then on: tell the person.
 
 ### Give someone a copy of their data
 
-With the API running, read-only. Times are UTC. The consultant's instructions for the AI are kept as versions (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and leave those parts out of the copy.
+With the API running, read-only. Times are UTC. The consultant's instructions for the AI are kept as versions (`ProjectInstructionVersions`, every version is kept) and the idea page's job flow and similar businesses that he typed (`OutputVersions`, every version is kept) may mention the person: read those of the person's projects for mentions of them and leave those parts out of the copy.
 ```
 PERSON_ID='paste-the-id-here'
 sudo sqlite3 -readonly -json "$data/idea-discovery.db" <<SQL > ~/their-data.json
@@ -821,6 +849,7 @@ SELECT 'Users', COUNT(*) FROM Users
 UNION ALL SELECT 'Projects', COUNT(*) FROM Projects
 UNION ALL SELECT 'ProjectMembers', COUNT(*) FROM ProjectMembers
 UNION ALL SELECT 'ProjectInstructionVersions', COUNT(*) FROM ProjectInstructionVersions
+UNION ALL SELECT 'OutputVersions', COUNT(*) FROM OutputVersions
 UNION ALL SELECT 'Invitations', COUNT(*) FROM Invitations
 UNION ALL SELECT 'JoinRequests', COUNT(*) FROM JoinRequests
 UNION ALL SELECT 'SignInTokens', COUNT(*) FROM SignInTokens
@@ -881,6 +910,7 @@ DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStateme
 DELETE FROM SummaryStatementSpeakers WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryStatementVersions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
 DELETE FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target);
+DELETE FROM OutputVersions WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
 -- Questions point at their messages and answers point at their options: unlink, then options, then questions.
@@ -952,7 +982,7 @@ screen picks the words from its own strings), and two former participants stay t
 different writers. (This was checked on the API: a message whose author has no
 membership, name or email address is still returned and shown.)
 
-The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand.
+The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept) or the idea page's job flow and similar businesses he typed (`OutputVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand. Only the person's id on those rows is cleared.
 
 **The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
 invitation) and the rows of their join requests (the request, its approval or claim,
@@ -1028,7 +1058,9 @@ sudo ls -l "$data"
 ```
 Then do the next task for the person's join requests linked to no account, if there are
 any. Finish as for a project: `ls` must show no `idea-discovery.db-wal` or `-shm` file left
-behind by `sudo`, then `docker compose up -d`, and delete the copies.
+behind by `sudo`, then `docker compose up -d`, and delete the copies. The API's log lines
+(`email_send`) keep the person's user id until the containers are next recreated, so run an
+update (or `docker compose up -d --force-recreate`) after a deletion if it should go at once.
 
 ### Delete join requests linked to no account
 

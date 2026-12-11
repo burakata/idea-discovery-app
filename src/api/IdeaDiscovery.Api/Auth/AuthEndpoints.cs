@@ -93,7 +93,7 @@ public static class AuthEndpoints
             catch (Exception ex) when (ex is DbUpdateException or SqliteException)
             {
                 // Typically the loser of two parallel uses of one link.
-                log.LogWarning(ex, "A link could not be redeemed.");
+                log.LogWarning("A link could not be redeemed ({Error}).", ex.GetType().Name);
             }
         }
 

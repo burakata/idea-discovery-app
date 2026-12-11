@@ -10,6 +10,7 @@ import type {
   AiMode,
   ConversationSummary,
   Draft,
+  IdeaPageContent,
   MessagePage,
   QuestionAnswer,
   QuestionOption,
@@ -19,8 +20,9 @@ import type {
 } from './context'
 import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
+import { businessesOf, emptyOutputs, latestOf } from './outputRules'
 import { cleanOptions, givenOptions } from './questionRules'
-import { MAX_MESSAGE_LENGTH } from './roomRules'
+import { MAX_MESSAGE_LENGTH, openQuestionsOf } from './roomRules'
 import type { AppState, DemoConversation, Message, MessageDraft, PostedReply, Room as DemoRoom } from './types'
 
 // A sample room's Conversation 1 starts on a fixed day, so the seed stays the same.
@@ -32,6 +34,7 @@ export function newDemoRoom(startedAt: string): DemoRoom {
     conversations: [{ number: 1, state: 'active', startedAt, finishedAt: null, aiMode: 'review', messages: [] }],
     statements: [],
     jobFlow: [],
+    outputs: emptyOutputs(),
     queue: [],
     suggestions: [],
     proposalRun: null,
@@ -81,19 +84,20 @@ export function roomOf(state: AppState, projectId: string): Room {
     throw new ApiError(404, null)
   }
 
-  // Burak's own project starts with no content; only a sample project has any.
-  const sample = findProject(projectId)
+  // Burak's own project starts with no content; a sample project's starts from its seed. The idea
+  // page shows the latest saved version of each output, and the shared summary's open statements.
   const own = state.rooms[projectId]
   const content = emptyContent()
   if (own) {
     content.jobFlow = own.jobFlow
     content.statements = own.statements
+    content.openQuestions = openQuestionsOf(own.statements)
+    const cards = latestOf(own.outputs, 'similarBusinesses')
+    content.similarBusinesses = cards ? businessesOf(cards.content) : []
   }
-  if (sample) {
-    content.understanding = sample.understanding
-    content.openQuestions = sample.unclear
-    content.similarBusinesses = sample.similarBusinesses
-  }
+  // The sample's own understanding, until the idea snapshot replaces it.
+  const sample = findProject(projectId)
+  if (sample) content.understanding = sample.understanding
 
   return {
     id: projectId,
@@ -104,6 +108,12 @@ export function roomOf(state: AppState, projectId: string): Room {
     conversations: own ? own.conversations.map(summaryOf(isConsultant(state))) : [],
     content,
   }
+}
+
+// What the idea page shows, from the same room the demo's other screens read.
+export function ideaOf(state: AppState, projectId: string): IdeaPageContent {
+  const { jobFlow, understanding, openQuestions, similarBusinesses } = roomOf(state, projectId).content
+  return { jobFlow, understanding, openQuestions, similarBusinesses }
 }
 
 function roomOrRefuse(state: AppState, projectId: string): DemoRoom {
@@ -240,7 +250,7 @@ export function lastActiveMessage(state: AppState, projectId: string): RoomMessa
   return toRoomMessage(state, projectId, messages[messages.length - 1])
 }
 
-function consultantRoom(state: AppState, projectId: string): DemoRoom {
+export function consultantRoom(state: AppState, projectId: string): DemoRoom {
   const room = roomOrRefuse(state, projectId)
   if (state.people[state.viewAs].role !== 'consultant') throw new ApiError(403, null)
   return room

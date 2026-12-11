@@ -8,12 +8,12 @@ services:
   web:
     image: ghcr.io/burakata/idea-discovery-app/web:${IMAGE_TAG:?Set IMAGE_TAG in .env to a commit SHA}
     restart: unless-stopped
-    # Docker never trims logs by default; keep the last 30 MB per service.
+    # Docker never trims logs by default; keep the last 50 MB per service.
     logging:
       driver: json-file
       options:
         max-size: 10m
-        max-file: "3"
+        max-file: "5"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
     # IPv4 only, on purpose (see "IPv6" in docs/deployment.md). Binding to 0.0.0.0
@@ -37,12 +37,12 @@ services:
   api:
     image: ghcr.io/burakata/idea-discovery-app/api:${IMAGE_TAG}
     restart: unless-stopped
-    # Docker never trims logs by default; keep the last 30 MB per service.
+    # Docker never trims logs by default; keep the last 50 MB per service.
     logging:
       driver: json-file
       options:
         max-size: 10m
-        max-file: "3"
+        max-file: "5"
     # No ports are published: only Caddy, on the private network, can reach it.
     env_file: .env
     environment:

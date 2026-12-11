@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Page } from '../components/AppShell'
 import { Button } from '../components/Button'
@@ -7,7 +7,7 @@ import { HeroArt } from '../components/HeroArt'
 import { Icon } from '../components/Icon'
 import { JobFlow } from '../components/JobFlow'
 import { Pill } from '../components/Pill'
-import type { Room } from '../state/context'
+import type { IdeaPageContent, Room } from '../state/context'
 import { hasDiscussion, roomPath, showsHeroImage } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useT } from '../strings'
@@ -18,15 +18,29 @@ import styles from './Idea.module.css'
 export default function Idea() {
   const room = useOutletContext<Room>()
   const { t, pick } = useT()
-  const { projectImageUrl } = useStore()
+  const { projectImageUrl, loadIdea } = useStore()
   // The version that failed to load: that image is replaced by the illustration.
   const [failedVersion, setFailedVersion] = useState<string | null>(null)
 
-  const { content } = room
+  // The page's own content, read for this project. Until it is read, or when it cannot be, the page
+  // says so: never an empty page that reads as "nothing here".
+  const [read, setRead] = useState<{ id: string; content: IdeaPageContent | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    loadIdea(room.id).then(
+      (content) => current && setRead({ id: room.id, content }),
+      () => current && setRead({ id: room.id, content: null }),
+    )
+    return () => {
+      current = false
+    }
+    // The demo's loadIdea changes identity with its state, and the page then reads again.
+  }, [room.id, loadIdea])
+  const content = read?.id === room.id ? read.content : undefined
   const heroVersion = showsHeroImage(room.imageVersion, failedVersion) ? room.imageVersion : null
   const needsConfirmation = <Pill tone="amber">{t.status.needsConfirmation}</Pill>
 
-  const steps = content.jobFlow.map((step) => {
+  const steps = (content?.jobFlow ?? []).map((step) => {
     return {
       id: step.id,
       icon: step.icon,
@@ -88,6 +102,10 @@ export default function Idea() {
         </Card>
       </div>
 
+      {content === undefined && <p role="status">{t.app.loading}</p>}
+      {content === null && <NoticeBox tone="amber">{t.idea.loadFailed}</NoticeBox>}
+      {content && (
+        <>
       <SectionTitle
         title={t.idea.flowTitle}
         sub={steps.length > 0 ? t.idea.flowSub : undefined}
@@ -173,6 +191,8 @@ export default function Idea() {
         </>
       ) : (
         <Empty>{t.idea.empty}</Empty>
+      )}
+        </>
       )}
     </Page>
   )

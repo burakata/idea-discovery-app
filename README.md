@@ -35,6 +35,9 @@ What works against the real API:
 - **Instructions for the AI:** Burak writes background and guidance for the
   assistant on each project, in English and Turkish. The Lead and the summary
   suggestions read it (their core rules still win); owners never see it.
+- **The idea page's content:** Burak types the job flow and the similar
+  businesses in both languages, kept as versions; owners see the latest, and
+  "still unclear" lists the summary's open questions.
 - **The shared summary:** owners answer Right or Not right (with a
   correction); Burak adds, confirms, edits and removes statements.
 - **The Lead's summary suggestions:** Burak asks (in any AI mode) and reads

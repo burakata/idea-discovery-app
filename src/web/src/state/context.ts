@@ -134,6 +134,29 @@ export type IdeaContent = {
   statements: Statement[]
 }
 
+// What Burak types for the idea page, one version at a time (the API's outputs, PRD section 9).
+// Every text is in every language; the API refuses anything less (OutputContent.cs).
+export interface JobFlowContent {
+  steps: Array<{ who: Bilingual; what: Bilingual; unknown: boolean; icon: JobFlowStep['icon'] }>
+}
+export interface SimilarBusinessesContent {
+  cards: Array<{ label: Bilingual; how: Bilingual; url?: string }>
+}
+export interface OutputContents {
+  jobFlow: JobFlowContent
+  similarBusinesses: SimilarBusinessesContent
+}
+export type OutputKind = keyof OutputContents
+// The latest saved version of one output.
+export interface SavedOutput<K extends OutputKind = OutputKind> {
+  number: number
+  content: OutputContents[K]
+  createdAt: string
+}
+
+// What the idea page shows, read by that page alone: the room itself carries none of it.
+export type IdeaPageContent = Omit<IdeaContent, 'statements'>
+
 export interface Room {
   id: string
   title: Bilingual
@@ -380,6 +403,9 @@ export interface Store {
   // A project's room, for the idea page and the shared summary (M1 PR 8a). Throws an
   // ApiError: a 404 when the project is gone or the person is not in it.
   loadRoom: (projectId: string) => Promise<Room>
+  // The idea page's own content (job flow, similar businesses, what is still unclear, and the
+  // understanding). A failed read throws an ApiError; the page says so and never shows an empty one.
+  loadIdea: (projectId: string) => Promise<IdeaPageContent>
   // The discussion (M1 PR 8b). Refusals throw an ApiError; the screens show text for its `key`.
   // Without a cursor, readMessages gives the whole conversation. Only Burak may finish or start.
   listConversations: (projectId: string) => Promise<ConversationSummary[]>
@@ -470,6 +496,16 @@ export interface Store {
   // Returns the statement that came of it. It is never Confirmed.
   approveProposal: (projectId: string, proposalId: string, edit?: ProposalEdit) => Promise<SummaryStatement>
   rejectProposal: (projectId: string, proposalId: string) => Promise<void>
+
+  // The idea page's job flow and similar businesses, Burak's alone. `getOutput` is the latest version
+  // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
+  // returns the latest. A refusal throws an ApiError; the screens show text for its `consultantKey`.
+  getOutput: <K extends OutputKind>(projectId: string, kind: K) => Promise<SavedOutput<K> | null>
+  saveOutput: <K extends OutputKind>(
+    projectId: string,
+    kind: K,
+    content: OutputContents[K],
+  ) => Promise<SavedOutput<K>>
 
   // The privacy notice's contact. Open to anyone, signed in or not; throws an ApiError
   // when it cannot be read. The demo answers with an invented sample.

@@ -83,6 +83,13 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
       app takes 5 MB). Open the project's idea page, or View as an owner who
       is a member: the image replaces the illustration. Remove it from the
       Edit project screen. The image stays in this browser.
+  11. As Burak, open **Idea page** (on the project list, or in the room's links)
+      and change the job flow or the similar businesses in English and Turkish:
+      add, move or remove a step or a card, mark a step "Not known yet", then
+      **Save**. Each save is a new version ("Version 2 · saved ..."); saving
+      the same content again makes none. Open the project's idea page, or View
+      as an owner, to see it. "Still unclear" there lists the shared summary's
+      open questions.
 
 | Person | Role | Starts as |
 |---|---|---|
@@ -126,7 +133,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | "View as" decides who you are | Each person signs in on their own device with a one-time link from their email, a link Burak copies, or an approved request to join |
 | `?as=burak&lang=tr` in the address sets the viewer and language | Must not exist. It would expose Burak's queue to anyone |
 | Everything is saved in this browser's local storage | A server and database shared by everyone in the room |
-| Rooms come from config files in the code | The consultant creates projects in the app (PRD R01) |
+| Rooms come from config files in the code. The job flow and similar businesses are only seeded from config (version 1); Burak edits them in the app | The consultant creates projects in the app (PRD R01) |
 | No Print version link | Generated from the idea page and shared summary, in the reader's language (M3) |
 | "Try the demo" signs in as Burak; the email form sends nothing, and the sign-in link page is a labelled sample | One-time email sign-in links, a copied link or an approved join request (built in M1) |
 
