@@ -4,6 +4,8 @@ using System.Text;
 using IdeaDiscovery.Api.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace IdeaDiscovery.Api.Tests;
 
@@ -790,6 +792,103 @@ public sealed class CleanupScriptTests
         // The draft made from a removed run goes with it.
         Assert.Equal(0, Count(w.Path, $"SELECT COUNT(*) FROM LeadDrafts WHERE Id = '{s.UnapprovedDraft}' COLLATE NOCASE"));
         Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
+    }
+
+    // ---- deletions made inside the app, repeated after a restore ----
+
+    // The database of a running app, written to a file, as a restored copy or a replaced database.
+    private static void Snapshot(RoomsFactory app, string path) => app.WithDb(db =>
+        db.Database.ExecuteSql($"VACUUM INTO {path}"));
+
+    [CleanupFact]
+    public async Task Replaying_repeats_a_project_and_a_person_deleted_in_the_app()
+    {
+        using var f = new Databases();
+        using var app = new RoomsFactory();
+        var kept = app.SeedEverything("kept");
+        var gone = app.SeedEverything("gone");
+        var restored = Path.Combine(f.Folder, "restored.db");
+        var replaced = Path.Combine(f.Folder, "replaced.db");
+        var burak = await app.ConsultantSignedIn();
+        Snapshot(app, restored);
+
+        var project = await burak.Post($"/consultant/projects/{gone.Project}/delete", new { confirmName = gone.Title });
+        var person = await burak.Post($"/consultant/people/{kept.Owner}/delete", new { confirmName = "Owner kept", withMessages = true });
+        Assert.True(project.IsSuccessStatusCode && person.IsSuccessStatusCode);
+        Snapshot(app, replaced);
+
+        var run = Cleanup.Run("replay", restored, replaced);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(restored, $"SELECT COUNT(*) FROM Projects WHERE Id = '{gone.Project}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored, $"SELECT COUNT(*) FROM Messages WHERE ConversationId = '{gone.Conversation}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(restored, $"SELECT COUNT(*) FROM Projects WHERE Id = '{kept.Project}' COLLATE NOCASE"));
+        Assert.Equal(0, Count(restored, $"SELECT COUNT(*) FROM Users WHERE Id = '{kept.Owner}' COLLATE NOCASE"));
+        Assert.Equal($"project:{gone.Project}", Text(restored, "SELECT Details FROM AuditEvents WHERE Action = 'project_deleted'"));
+        Assert.Equal(0, Count(restored, "SELECT COUNT(*) FROM pragma_foreign_key_check"));
+
+        var afterFirst = Snapshot(restored);
+        var second = Cleanup.Run("replay", restored, replaced);
+        Assert.True(second.Exit == 0, second.Text);
+        Assert.Equal(afterFirst, Snapshot(restored));
+    }
+
+    [CleanupFact]
+    public async Task Replaying_repeats_a_project_deletion_on_a_copy_from_before_questions_existed()
+    {
+        using var f = new Databases();
+        using var app = new RoomsFactory();
+        var gone = app.SeedEverything("gone");
+        var restored = Path.Combine(f.Folder, "restored.db");
+        var replaced = Path.Combine(f.Folder, "replaced.db");
+        var burak = await app.ConsultantSignedIn();
+        var current = Path.Combine(f.Folder, "current.db");
+        Snapshot(app, current);
+        var deleted = await burak.Post($"/consultant/projects/{gone.Project}/delete", new { confirmName = gone.Title });
+        Assert.True(deleted.IsSuccessStatusCode);
+        Snapshot(app, replaced);
+        BuildOlderCopy(current, restored, "20261210165753_AddLeadDraftAgentRunId");
+        Assert.Equal(0, Count(restored, "SELECT COUNT(*) FROM pragma_table_info('Messages') WHERE name = 'AnswersOptionId'"));
+        Assert.Equal(1, Count(restored, "SELECT COUNT(*) FROM Projects"));
+
+        var run = Cleanup.Run("replay", restored, replaced);
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(0, Count(restored, "SELECT COUNT(*) FROM Projects"));
+        Assert.Equal(0, Count(restored, "SELECT COUNT(*) FROM Messages"));
+        Assert.Equal(0, Count(restored, "SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    // A database as an older build left it: migrated up to `migration`, holding the rows of `from`
+    // in the tables and columns that build had.
+    private static void BuildOlderCopy(string from, string path, string migration)
+    {
+        using (var old = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={path}").Options))
+            old.GetService<IMigrator>().Migrate(migration);
+        SqliteConnection.ClearAllPools();
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, ForeignKeys = false }.ToString());
+        connection.Open();
+        List<string> Read(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            using var reader = command.ExecuteReader();
+            var values = new List<string>();
+            while (reader.Read()) values.Add(reader.GetString(0));
+            return values;
+        }
+        void Run(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+        Run($"ATTACH DATABASE '{from}' AS source");
+        foreach (var table in Read("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '__*'"))
+        {
+            var columns = string.Join(", ", Read($"SELECT '\"' || name || '\"' FROM pragma_table_info('{table}', 'main')"));
+            Run($"INSERT INTO main.\"{table}\" ({columns}) SELECT {columns} FROM source.\"{table}\"");
+        }
     }
 
     // ---- reading a database and running the script ----

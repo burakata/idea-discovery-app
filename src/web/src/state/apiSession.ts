@@ -340,6 +340,12 @@ export function createApiSession(options: SessionOptions = {}) {
     listSessions: consultantApi.listSessions,
     endSession: consultantApi.endSession,
     removeMember: consultantApi.removeMember,
+    deletePerson: consultantApi.deletePerson,
+    async deleteProject(projectId: string, confirmName: string) {
+      const rewritten = await consultantApi.deleteProject(projectId, confirmName)
+      await loadProjects()
+      return rewritten
+    },
 
     // What Burak types for the idea page and the next conversation: the server refuses anyone else.
     getOutput: outputApi.get,

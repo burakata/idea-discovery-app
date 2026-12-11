@@ -15,7 +15,7 @@ export function PrototypeBar() {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
 
-  const people = Object.values(state.people).filter((person) => person.role !== 'assistant')
+  const people = Object.values(state.people).filter((person) => person.role !== 'assistant' && !person.deleted)
 
   const reset = () => {
     dispatch({ type: 'reset' })

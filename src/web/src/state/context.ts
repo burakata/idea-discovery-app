@@ -541,6 +541,11 @@ export interface Store {
   listSessions: (userId: string) => Promise<SignInSession[]>
   endSession: (sessionId: string) => Promise<void>
   removeMember: (projectId: string, userId: string) => Promise<void>
+  // Burak deletes a person's account, or a project with everything in it. `confirmName` is the
+  // name he typed (the person's, or the project's title in any language). False when it is
+  // deleted but the server could not yet rewrite its database file.
+  deletePerson: (userId: string, confirmName: string, withMessages: boolean) => Promise<boolean>
+  deleteProject: (projectId: string, confirmName: string) => Promise<boolean>
 
   // Ask to join, the person's side (M1 PR 7c). All work signed out and throw an
   // ApiError when refused; the screens show text for its `key`. Nothing of the

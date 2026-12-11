@@ -1,5 +1,8 @@
 // Text only Burak sees. English only, as recorded in docs/decisions.md.
 export const consultant = {
+  // Said after a deletion when the server could not rewrite its database file at once.
+  fileNotRewritten:
+    'The database file could not be rewritten just now, so old values may still be readable in it on the server. The server log says why.',
   nav: {
     queue: 'Waiting for you',
     notes: 'Private notes',
@@ -374,6 +377,8 @@ export const consultant = {
     ownEmail: 'That is your own email address. You are already in every project.',
     invitationNotOpen: 'This invitation is no longer open. Reload the page to see where it stands.',
     cannotRemoveConsultant: 'You cannot remove yourself from a project.',
+    cannotDeleteConsultant: 'You cannot delete your own account.',
+    nameMismatch: 'The name you typed does not match. Reload the page and type it as shown.',
     tryLater: 'Too many invitations went to this address today. Try again tomorrow.',
     requestNotWaiting: 'This request was already answered or has run out. Refresh the list.',
     conversationNotActive: 'This discussion has finished, so nothing more can be sent to it.',
@@ -437,6 +442,15 @@ export const consultant = {
       'Background and guidance for the assistant on this project. Owners never see this text, but in Automatic mode the assistant’s replies are not checked before they post, so write nothing you would mind an owner reading. The assistant’s core rules always apply.',
     instructionsHintLimit: 'Optional. Up to {max} characters.',
     instructionsTooLong: 'The instructions are longer than {max} characters.',
+    deleteSectionTitle: 'Delete project',
+    deleteSectionNote: 'Removes the project and everything in it, for everyone. This cannot be undone.',
+    deleteButton: 'Delete project',
+    deleteTitle: 'Delete {name}?',
+    deleteBody:
+      'The discussions, the shared summary, the idea page, your instructions, the invitations and the join requests of this project are deleted. The people keep their accounts. This cannot be undone. Backups still hold it for up to 30 days.',
+    deleteTypeLabel: 'Type {name} to confirm',
+    deleteConfirm: 'Delete project',
+    deleting: 'Deleting…',
   },
   people: {
     title: 'People',
@@ -491,6 +505,17 @@ export const consultant = {
     removeBody:
       '{name} loses access to this project at once and is signed out everywhere. Their earlier messages stay. You can invite them again later.',
     removeConfirm: 'Remove {name}',
+    deleteAccount: 'Delete account',
+    deleteTitle: 'Delete the account of {name}?',
+    deleteBody:
+      '{name} loses access to every project and is signed out everywhere. Their name, email address, sign-ins, invitations and reactions are deleted. Their messages stay, shown as from a former participant. This cannot be undone. Backups still hold it for up to 30 days.',
+    deleteMessagesLabel: 'Also delete their messages',
+    deleteMessagesNote:
+      'Their messages disappear from the discussions, and so do the unpublished drafts that may quote them. Replies from others stay and may still mention them.',
+    deleteTypeLabel: 'Type {name} to confirm',
+    deleteConfirm: 'Delete account',
+    deleting: 'Deleting…',
+    deleted: 'The account of {name} was deleted.',
     cancel: 'Cancel',
     removed: '{name} was removed from the project.',
     invitationRevoked: 'The invitation was revoked.',

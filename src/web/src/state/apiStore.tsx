@@ -65,6 +65,8 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     listSessions: session.listSessions,
     endSession: session.endSession,
     removeMember: session.removeMember,
+    deletePerson: session.deletePerson,
+    deleteProject: session.deleteProject,
     getOutput: session.getOutput,
     saveOutput: session.saveOutput,
     loadSummary: session.loadSummary,

@@ -93,8 +93,8 @@ public sealed class TranslationWorker(
             ? await db.SummaryReactions.AsNoTracking().Where(r => r.Id == item.SourceId)
                 .Select(r => r.Correction).SingleOrDefaultAsync(stop)
             : await db.Messages.AsNoTracking().Where(m => m.Id == item.SourceId)
-                .Select(m => m.Text).SingleAsync(stop);
-        if (text is null) return true; // the correction was taken back since it was picked
+                .Select(m => m.Text).SingleOrDefaultAsync(stop);
+        if (text is null) return true; // taken back or deleted since it was picked
 
         // Only for the log line: a message names its conversation and project, a correction its project only.
         var (projectId, conversationId) = item.Correction
@@ -308,11 +308,14 @@ public sealed class TranslationWorker(
         {
             db.ChangeTracker.Clear(); // a retry must not add the row twice
             await using var tx = await db.Database.BeginTransactionAsync();
-            // A correction may have been changed, relabelled or taken back while the model worked:
-            // then this answer is for words nobody has now and nothing is stored, but the call
-            // still counts toward the daily cap.
-            if (item.Correction && !await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId
-                    && r.Correction == translated && r.CorrectionLanguage != item.Target))
+            // A correction may have been changed, relabelled or taken back while the model worked, and a
+            // message may have been deleted: then this answer is for words nobody has now and nothing
+            // is stored, but the call still counts toward the daily cap.
+            var current = item.Correction
+                ? await db.SummaryReactions.AnyAsync(r => r.Id == item.SourceId
+                    && r.Correction == translated && r.CorrectionLanguage != item.Target)
+                : await db.Messages.AnyAsync(m => m.Id == item.SourceId);
+            if (!current)
             {
                 db.TranslationSpends.Add(new TranslationSpend { Id = Guid.NewGuid(), UserId = author, Attempts = 1, At = now });
                 await db.SaveChangesAsync();

@@ -90,3 +90,16 @@
     justify-content: flex-start;
   }
 }
+
+.deleteSection {
+  margin-top: var(--space-5);
+}
+
+.danger {
+  color: var(--color-red);
+  border-color: var(--color-red-line);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--color-red-tint);
+}

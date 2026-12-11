@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Removes a person's data from the database by hand, and repeats removals after a restore.
+# Needs delete-person.sql and delete-project.sql beside it.
 # Run it with the sqlite3 command-line tool installed, on the database files you name,
 # with the API stopped (the API must not write while it runs). Use sudo on the server.
 #
@@ -11,7 +12,8 @@
 #       After a restore: repeats, on the restored database, what was done by hand and in
 #       the app after the copy was made and is read from the replaced database: member
 #       removals (unless the person was added again later), invitation revocations, join
-#       rejections, join requests and people deleted by hand. Running it twice changes
+#       rejections, join requests deleted by hand, people deleted (by hand or in the app)
+#       and projects deleted in the app. Running it twice changes
 #       nothing. It also removes invitations and join requests that exist only in the
 #       restored database (deleted by hand since), revokes invitations accepted since by
 #       someone who is no longer a member, and copies each project's join-link state.
@@ -26,6 +28,8 @@
 # changed. After the commit VACUUM and the checkpoint rewrite the file and empty its
 # log, so deleted rows are not left readable in free pages or in the log.
 set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -85,7 +89,7 @@ report_run() {
   esac
 }
 
-# Databases from before a migration lack some tables. The person statements name them, so
+# Databases from before a migration lack some tables. The deletion statements name them, so
 # for each one that is missing in DB, print a temp stand-in with the columns they use.
 # Only when missing: a temp table of the same name would hide a real one.
 standin_sql() {
@@ -93,118 +97,41 @@ standin_sql() {
   while IFS='|' read -r name columns; do
     [ "$(sqlite3 -readonly "$1" "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '$name';" </dev/null)" = 0 ] || continue
     echo "CREATE TEMP TABLE $name ($columns);"
-  # A migration that adds a table person_sql touches must add it to this list.
+  # A migration that adds a table named in delete-person.sql or delete-project.sql must add it to this list.
   done <<'TABLES'
 SummaryReactions|Id TEXT, UserId TEXT, StatementId TEXT
 SummaryStatements|Id TEXT, ProjectId TEXT
+SummaryStatementVersions|StatementId TEXT
 SummaryCorrectionTranslations|ReactionId TEXT
-SummaryStatementSpeakers|UserId TEXT
+SummaryStatementSpeakers|UserId TEXT, StatementId TEXT
 MessageTranslations|MessageId TEXT
-LeadDrafts|State TEXT, ConversationId TEXT, AgentRunId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
-SummaryProposalRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
+LeadDrafts|ProjectId TEXT, State TEXT, ConversationId TEXT, AgentRunId TEXT, Text TEXT, OriginalText TEXT, AnswersMessageId TEXT, RequestedById TEXT, DecidedById TEXT
+SummaryProposalRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT, State TEXT
 SummaryProposals|Id TEXT, RunId TEXT, ProjectId TEXT, State TEXT, TextEn TEXT, TextTr TEXT, OriginalTextEn TEXT, OriginalTextTr TEXT, DecidedById TEXT
 SummaryProposalSources|ProposalId TEXT, MessageId TEXT
-SummaryStatementSources|MessageId TEXT
+SummaryStatementSources|StatementId TEXT, MessageId TEXT
 AgentRuns|Id TEXT, ProjectId TEXT, ConversationId TEXT, RequestedById TEXT
 AgentRunSources|RunId TEXT, MessageId TEXT
-ProjectInstructionVersions|CreatedById TEXT
-OutputVersions|CreatedById TEXT, DecidedById TEXT
+ProjectInstructionVersions|ProjectId TEXT, CreatedById TEXT
+OutputVersions|ProjectId TEXT, CreatedById TEXT, DecidedById TEXT
+ProjectImages|ProjectId TEXT
+Questions|Id TEXT, ProjectId TEXT
+QuestionOptions|QuestionId TEXT
 TABLES
 }
 
-# The person-deletion statements, written once. They work on the temp table
-# target (Id, WithMessages), which the caller has filled. WithMessages = 1 also deletes
-# the person's messages; otherwise the messages stay and the account row is blanked.
-person_sql() {
-  cat <<'SQL'
-CREATE TEMP TABLE target_email (Email TEXT);
-INSERT INTO target_email SELECT Email FROM Users WHERE Id IN (SELECT Id FROM target) AND Email IS NOT NULL;
-CREATE TEMP TABLE target_invitation (Id TEXT);
-INSERT INTO target_invitation SELECT Id FROM Invitations
-  WHERE AcceptedUserId IN (SELECT Id FROM target) OR Email IN (SELECT Email FROM target_email) COLLATE NOCASE;
-CREATE TEMP TABLE target_request (Id TEXT);
-INSERT INTO target_request SELECT Id FROM JoinRequests WHERE UserId IN (SELECT Id FROM target);
--- Drafts never published may quote the person: remove them in every conversation the person wrote in.
-DELETE FROM LeadDrafts WHERE State <> 'Approved' AND ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- An approved draft keeps the model's unedited text, which may quote the person: set it to the published text.
-UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM LeadDrafts WHERE AnswersMessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- The person's projects, found before the reactions go: where they are a member, and where they reacted
--- (a removed member keeps their reactions, so those still lead to the project).
-CREATE TEMP TABLE target_project (Id TEXT, WithMessages INTEGER);
-INSERT INTO target_project SELECT pm.ProjectId, t.WithMessages FROM ProjectMembers pm JOIN target t ON t.Id = pm.UserId;
-INSERT INTO target_project SELECT st.ProjectId, t.WithMessages FROM SummaryReactions r
-  JOIN SummaryStatements st ON st.Id = r.StatementId JOIN target t ON t.Id = r.UserId;
-DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
-DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
-UPDATE LeadDrafts SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
-UPDATE SummaryProposalRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
-UPDATE AgentRuns SET RequestedById = NULL WHERE RequestedById IN (SELECT Id FROM target);
-UPDATE SummaryProposals SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
-UPDATE ProjectInstructionVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
-UPDATE OutputVersions SET CreatedById = NULL WHERE CreatedById IN (SELECT Id FROM target);
-UPDATE OutputVersions SET DecidedById = NULL WHERE DecidedById IN (SELECT Id FROM target);
--- Summary suggestions (Burak-only, short-lived) may quote or restate the person. One not approved goes: when the
--- messages are deleted, any in a conversation the person wrote in or resting on their messages; always, any in a
--- project the person is or was a member of, or reacted in. An approved one keeps the wording Burak approved, and its original
--- is set to that. Then the links to the deleted messages go.
-CREATE TEMP TABLE target_proposal (Id TEXT);
-INSERT INTO target_proposal SELECT ProposalId FROM SummaryProposalSources WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-INSERT INTO target_proposal SELECT p.Id FROM SummaryProposals p JOIN SummaryProposalRuns r ON r.Id = p.RunId
-  WHERE r.ConversationId IN
-    (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-INSERT INTO target_proposal SELECT Id FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target_project);
-UPDATE SummaryProposals SET OriginalTextEn = TextEn, OriginalTextTr = TextTr
-  WHERE State = 'Approved' AND Id IN (SELECT Id FROM target_proposal);
-DELETE FROM SummaryProposalSources WHERE ProposalId IN
-  (SELECT Id FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal));
-DELETE FROM SummaryProposals WHERE State <> 'Approved' AND Id IN (SELECT Id FROM target_proposal);
-DELETE FROM SummaryProposalSources WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- Specialist runs (Burak-only) may quote or restate the person: always, every run in a project the person is or was
--- a member of, or reacted in, goes, with its sources; when the messages are deleted, also every run in a conversation
--- the person wrote in.
--- A draft made from such a run (Send to my queue) holds the run's text: one not approved goes with it. (In a
--- conversation the person wrote in, the drafts already went above.)
-DELETE FROM LeadDrafts WHERE State <> 'Approved' AND AgentRunId IN
-  (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
-DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project));
-DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target_project);
-DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1)));
-DELETE FROM AgentRunSources WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM AgentRuns WHERE ConversationId IN
-  (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM SummaryStatementSources WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
-DELETE FROM MessageTranslations WHERE MessageId IN
-  (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- An answer to a multiple-choice question is one of these messages: its link to the option goes with it.
--- Questions and their options belong to the assistant's messages, so a person's removal leaves them.
-DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
-DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);
-UPDATE AuditEvents SET Details = substr(Details, 1, instr(Details, ' to:') - 1)
-  WHERE instr(Details, ' to:') > 0
-    AND (EXISTS (SELECT 1 FROM target t WHERE AuditEvents.Details LIKE 'user:' || lower(t.Id) || ' to:%')
-      OR EXISTS (SELECT 1 FROM target_invitation i WHERE AuditEvents.Details LIKE 'invitation:' || lower(i.Id) || ' to:%'));
-DELETE FROM AuditEvents WHERE ActorUserId IN (SELECT Id FROM target)
-  OR EXISTS (SELECT 1 FROM target_request r WHERE AuditEvents.Details LIKE 'request:' || lower(r.Id) || '%');
-DELETE FROM Invitations WHERE Id IN (SELECT Id FROM target_invitation);
-DELETE FROM JoinRequests WHERE Id IN (SELECT Id FROM target_request);
-DELETE FROM UserSessions WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target);
-DELETE FROM Users WHERE Id IN (SELECT Id FROM target)
-  AND NOT EXISTS (SELECT 1 FROM Messages m WHERE m.AuthorId = Users.Id);
-UPDATE Users SET Email = NULL, DisplayName = '', UiLanguage = 'en' WHERE Id IN (SELECT Id FROM target);
-SQL
+# The deletion statements are written once, in the SQL files beside this script; the API runs
+# the same files (see their headers).
+person_sql() { cat "$here/delete-person.sql"; }
+
+# DB: the statements of delete-project.sql, without those that name a column DB does not
+# have yet (a copy from an older build).
+project_sql() {
+  if [ "$(sqlite3 -readonly "$1" "SELECT COUNT(*) FROM pragma_table_info('Messages') WHERE name = 'AnswersOptionId';" </dev/null)" = 0 ]; then
+    grep -v 'needs:Messages.AnswersOptionId' "$here/delete-project.sql"
+  else
+    cat "$here/delete-project.sql"
+  fi
 }
 
 # The end of every run: the database must have no broken reference. The temp table makes
@@ -301,8 +228,8 @@ UPDATE JoinRequests SET State = 'Rejected',
     DecidedAt = (SELECT o.DecidedAt FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id),
     DecidedById = (SELECT o.DecidedById FROM old.JoinRequests o WHERE o.Id = JoinRequests.Id)
   WHERE State = 'Pending' AND Id IN (SELECT Id FROM old.JoinRequests WHERE State = 'Rejected');
--- The app never deletes an invitation or a join request; only a deletion by hand does. So
--- one that the replaced database no longer has was deleted by hand after the copy (for
+-- Only a deletion (of a person or a project, by hand or in the app) removes an invitation or a join
+-- request. So one that the replaced database no longer has was deleted after the copy (for
 -- example the invitation of someone who accepted it later and was then deleted).
 CREATE TEMP TABLE gone_invitation (Id TEXT);
 INSERT INTO gone_invitation SELECT Id FROM Invitations WHERE lower(Id) NOT IN (SELECT lower(Id) FROM old.Invitations);
@@ -329,10 +256,18 @@ INSERT INTO target SELECT u.Id, a.Details LIKE '% messages:deleted' FROM old.Aud
 SQL
     person_sql
     cat <<'SQL'
+-- Projects deleted in the app: the same statements as the app, driven by the log.
+CREATE TEMP TABLE doomed_project (Id TEXT);
+INSERT INTO doomed_project SELECT p.Id FROM old.AuditEvents a
+  JOIN Projects p ON lower(p.Id) = substr(a.Details, 9, 36)
+  WHERE a.Action = 'project_deleted' AND a.Details LIKE 'project:%';
+SQL
+    project_sql "$restored"
+    cat <<'SQL'
 -- Keep the record that these deletions were made.
 INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
   SELECT Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt FROM old.AuditEvents
-  WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand') AND Id NOT IN (SELECT Id FROM AuditEvents);
+  WHERE Action IN ('person_deleted_by_hand', 'join_request_deleted_by_hand', 'project_deleted') AND Id NOT IN (SELECT Id FROM AuditEvents);
 SQL
     # The join link: a link turned off or renewed after the copy must stay so, or an old or
     # leaked code works again. Only when both databases have the two columns.
@@ -365,6 +300,9 @@ SQL
 }
 
 [ $# -ge 1 ] || usage
+for file in delete-person.sql delete-project.sql; do
+  [ -f "$here/$file" ] || fail "$file must sit next to cleanup.sh (copy it from deploy/)."
+done
 command -v sqlite3 >/dev/null || fail "sqlite3 is needed. Install it once with: sudo apt install -y sqlite3"
 command="$1"
 shift

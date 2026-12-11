@@ -5,22 +5,27 @@ import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
 import { TextArea, TextInput } from '../components/Field'
+import { DEFAULT_LANG } from '../languages'
 import type { ProjectDraft } from '../state/context'
 import { useStore } from '../state/store'
 import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoProjectForm } from '../strings/demo'
-import { ConfirmDialog } from './PeopleDialogs'
+import { ConfirmDialog, TypeNameDialog } from './PeopleDialogs'
 import { cleanDraft, emptyDraft, formGroups, INSTRUCTIONS_LIMIT, PROJECT_LIMITS, validateDraft } from './projectFormRules'
 import styles from './ProjectForm.module.css'
 
 // Create a project, or edit one: the same form, prefilled when editing.
 export default function ProjectForm() {
   const { projectId } = useParams()
-  const { createProject, saveProject, getProject, uploadProjectImage, removeProjectImage, projectImageUrl } = useStore()
+  const { createProject, saveProject, getProject, deleteProject, uploadProjectImage, removeProjectImage, projectImageUrl } =
+    useStore()
   const navigate = useNavigate()
   const t = c.projectForm
   const [draft, setDraft] = useState<ProjectDraft | null>(projectId ? null : emptyDraft())
+  // The saved titles: what must be typed to delete, whatever the form holds now.
+  const [savedTitle, setSavedTitle] = useState<ProjectDraft['title'] | null>(null)
+  const [deleting, setDeleting] = useState<{ busy: boolean; error: ConsultantErrorKey | null } | null>(null)
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ConsultantErrorKey | null>(null)
@@ -43,6 +48,7 @@ export default function ProjectForm() {
         if (!current) return
         setDraft({ title: project.title, intro: project.intro, instructions: project.instructions })
         setImageVersion(project.imageVersion)
+        setSavedTitle(project.title)
       },
       (error: unknown) => {
         if (!current) return
@@ -109,6 +115,18 @@ export default function ProjectForm() {
       setRemoveError(error instanceof ApiError ? error.consultantKey : 'generic')
     } finally {
       setImageBusy(false)
+    }
+  }
+
+  const confirmDelete = async (typed: string) => {
+    if (!projectId) return
+    setDeleting({ busy: true, error: null })
+    try {
+      const rewritten = await deleteProject(projectId, typed)
+      // The list says what happened only when something is left to know.
+      navigate('/', { replace: true, state: rewritten ? undefined : { fileNotRewritten: true } })
+    } catch (error) {
+      setDeleting({ busy: false, error: error instanceof ApiError ? error.consultantKey : 'generic' })
     }
   }
 
@@ -272,6 +290,33 @@ export default function ProjectForm() {
             </Button>
           </div>
         </form>
+      )}
+      {/* Apart from the form, so it is never taken for one of its buttons. */}
+      {draft && savedTitle && (
+        <section className={`${styles.group} ${styles.deleteSection}`} aria-labelledby="project-delete-title">
+          <h2 id="project-delete-title" className={styles.groupTitle}>
+            {t.deleteSectionTitle}
+          </h2>
+          <p className={styles.hint}>{t.deleteSectionNote}</p>
+          <div className={styles.actions}>
+            <Button variant="secondary" icon="remove" className={styles.danger} onClick={() => setDeleting({ busy: false, error: null })}>
+              {t.deleteButton}
+            </Button>
+          </div>
+        </section>
+      )}
+      {deleting && savedTitle && (
+        <TypeNameDialog
+          title={fill(t.deleteTitle, { name: savedTitle[DEFAULT_LANG] })}
+          body={t.deleteBody}
+          typeLabel={fill(t.deleteTypeLabel, { name: savedTitle[DEFAULT_LANG] })}
+          names={Object.values(savedTitle)}
+          confirmLabel={deleting.busy ? t.deleting : t.deleteConfirm}
+          busy={deleting.busy}
+          error={deleting.error}
+          onConfirm={(typed) => void confirmDelete(typed)}
+          onClose={() => setDeleting(null)}
+        />
       )}
       {removing && (
         <ConfirmDialog
