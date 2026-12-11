@@ -48,8 +48,8 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
     return {
       id: run.id,
       role: run.role,
-      askedBy: 'consultant',
-      ...splitPurpose(run.role, run.purpose),
+      askedBy: run.askedBy ?? 'consultant',
+      ...(run.askedBy ? { purpose: run.purpose, focus: null } : splitPurpose(run.role, run.purpose)),
       conversationNumber: run.conversationNumber,
       state: run.state,
       failureReason: run.failureReason,
@@ -141,6 +141,33 @@ function sampleResult(state: AppState, run: DemoAgentRun, room: Room): AgentResu
       : { kind: 'none', text: null, language: null, when: 'later' },
     why: sample.why,
     caution: null,
+  }
+}
+
+// The assistant's simulated private consult: with Burak's switch on, a draft written in Review mode
+// comes with a finished Clarity Reviewer run that the assistant asked for itself. Nobody reads the
+// discussion in the demo; the answer is the same sample as any simulated run.
+export function consultFor(state: AppState, roomId: string, room: Room, draft: MessageDraft): { room: Room; draft: MessageDraft } {
+  const conversation = activeOf(room)
+  if (state.texts[roomId]?.leadMayConsult !== true || !conversation) return { room, draft }
+  const at = new Date().toISOString()
+  const run: DemoAgentRun = {
+    id: `ar${state.seq}c`,
+    role: 'clarity_reviewer',
+    askedBy: 'lead',
+    purpose: sample.consultReason,
+    conversationNumber: conversation.number,
+    state: 'done',
+    failureReason: null,
+    readUpTo: conversation.messages.length,
+    result: null,
+    createdAt: at,
+    updatedAt: at,
+  }
+  const done = { ...run, result: sampleResult(state, run, room) }
+  return {
+    room: { ...room, agentRuns: [...(room.agentRuns ?? []), done] },
+    draft: { ...draft, consult: { runId: done.id, role: done.role } },
   }
 }
 

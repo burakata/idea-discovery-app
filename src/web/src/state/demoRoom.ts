@@ -329,6 +329,7 @@ function toDraft(state: AppState, item: MessageDraft, active: DemoConversation):
     stale: false,
     failureReason: null,
     translation: item.translation ?? null,
+    ...(item.consult ? { consult: item.consult } : {}),
     createdAt: answered?.at ?? active.startedAt,
     ...(item.options ? { options: item.options } : {}),
   }

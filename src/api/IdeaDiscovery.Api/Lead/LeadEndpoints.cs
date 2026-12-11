@@ -2,6 +2,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
+using IdeaDiscovery.Api.Specialists;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -47,9 +48,14 @@ public static class LeadEndpoints
                 .OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.UpdatedAt)
                 .Take(RecentCount).ToListAsync();
             var latest = await LatestSequence(db, active.Id);
+            // Who the Lead consulted, scoped to this project (a run id on a draft is never trusted alone).
+            var consultIds = rows.Where(d => d.ConsultRunId is not null).Select(d => d.ConsultRunId!.Value).ToList();
+            var consulted = await db.AgentRuns.AsNoTracking().Where(r => r.ProjectId == project.Id && consultIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => r.Role);
             // Drafts made in the same instant (a redraft and what it replaces): the open one first.
             return Results.Ok(rows.OrderByDescending(d => d.CreatedAt).ThenBy(d => IsOpen(d.State) ? 0 : 1)
-                .Select(d => Describe(d, active.Number, latest)));
+                .Select(d => Describe(d, active.Number, latest,
+                    d.ConsultRunId is { } run && consulted.TryGetValue(run, out var role) ? SpecialistEndpoints.RoleName(role) : null)));
         });
 
         consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/lead", async (
@@ -76,7 +82,7 @@ public static class LeadEndpoints
             {
                 case CreateKind.Created:
                     if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
-                    return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0));
+                    return Results.Accepted(null, Describe(result.Draft, conversation.Number, 0, await ConsultRoleOf(db, project.Id, result.Draft)));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
                 case CreateKind.AiOff: return Conflict("ai_off");
@@ -205,7 +211,7 @@ public static class LeadEndpoints
             if (draft.State != LeadDraftState.Ready) return Conflict("draft_not_ready");
 
             var final = edited ?? draft.Text!;
-            if (LeadOutput.IsNoReply(final)) return Invalid();
+            if (LeadOutput.IsNoReply(final) || LeadOutput.HasConsult(final)) return Invalid();
             var actor = SessionValidation.UserId(http.User)!.Value;
             var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
                 draft, final, LeadDraftState.Ready, LeadDraftState.Approved,
@@ -309,7 +315,7 @@ public static class LeadEndpoints
                     if (result.Draft!.State == LeadDraftState.Queued) creator.Wake();
                     var number = await db.Conversations.AsNoTracking().Where(c => c.Id == draft.ConversationId)
                         .Select(c => c.Number).SingleAsync();
-                    return Results.Accepted(null, Describe(result.Draft, number, 0));
+                    return Results.Accepted(null, Describe(result.Draft, number, 0, await ConsultRoleOf(db, project.Id, result.Draft)));
                 case CreateKind.DraftOpen: return Conflict("draft_open");
                 case CreateKind.ConversationNotActive: return Conflict("conversation_not_active");
                 case CreateKind.AiOff: return Conflict("ai_off");
@@ -349,7 +355,12 @@ public static class LeadEndpoints
         await db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId)
             .Select(m => (int?)m.Sequence).MaxAsync() ?? 0;
 
-    private static object Describe(LeadDraft d, int conversationNumber, int latestSequence) => new
+    private static async Task<string?> ConsultRoleOf(AppDbContext db, Guid projectId, LeadDraft d) =>
+        d.ConsultRunId is not { } run ? null
+        : await db.AgentRuns.AsNoTracking().Where(r => r.Id == run && r.ProjectId == projectId)
+            .Select(r => (AgentRole?)r.Role).SingleOrDefaultAsync() is { } role ? SpecialistEndpoints.RoleName(role) : null;
+
+    private static object Describe(LeadDraft d, int conversationNumber, int latestSequence, string? consultRole = null) => new
     {
         id = d.Id,
         conversationNumber,
@@ -365,6 +376,8 @@ public static class LeadEndpoints
         answersMessageId = d.AnswersMessageId,
         stale = d.State == LeadDraftState.Ready && latestSequence > d.SeenSequence,
         failureReason = d.FailureReason,
+        consultRunId = d.ConsultRunId,
+        consultRole = consultRole,
         createdAt = d.CreatedAt,
         updatedAt = d.UpdatedAt,
     };

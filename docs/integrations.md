@@ -163,7 +163,7 @@ are written by Claude. Only the server calls it; the key never reaches a browser
   assistant to review the conversation (the Clarity Reviewer), the shared summary
   goes too, with the owners' reactions, corrections and names. When he asks for
   background on a topic (the Domain Specialist), the conversation and the topic
-  he types go.
+  he types go. If he has allowed it for a project, the Lead itself may ask one of these specialists for a view before it drafts a reply (Review mode only, once per draft); the same conversation goes, and the answer stays private to him.
 - **Privacy notice:** yes, and it already says the following (checked
   2026-12-02; status stays planned until the Lead is switched on in M2a).
   The contracting party is Anthropic Ireland. Data may be processed outside the

@@ -348,6 +348,9 @@ namespace IdeaDiscovery.Api.Migrations
                     b.Property<string>("Command")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ConsultRunId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("TEXT");
 
@@ -609,6 +612,9 @@ namespace IdeaDiscovery.Api.Migrations
                     b.Property<string>("JoinCode")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("LeadMayConsult")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Status")
                         .IsRequired()

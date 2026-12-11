@@ -92,6 +92,8 @@ export const demoConsultant = {
       'Simulated: the demo does not read the discussion. This answer is a sample built from its messages.',
     // What a simulated specialist run says. Generic on purpose: nobody read the discussion.
     specialistSample: {
+      // The reason the simulated assistant gives for its private consult.
+      consultReason: 'Simulated: the assistant asks the reviewer whether the latest owner answer is clear.',
       finding: 'Sample finding: the newest owner message is where a real review would look first.',
       point: 'Sample line: a real review would say here what this message shows.',
       why: 'Sample reason: a real review would say why this matters for the discussion.',

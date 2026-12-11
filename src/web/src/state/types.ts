@@ -87,6 +87,8 @@ export interface MessageDraft extends Written {
   fromSpecialist?: boolean
   // The facilitator command Burak asked with.
   command?: LeadCommand
+  // The simulated run the assistant asked for before writing this draft.
+  consult?: { runId: string; role: AgentRole }
 }
 
 export interface StatementProposal {
@@ -147,6 +149,8 @@ export interface PostedReply {
 export interface DemoAgentRun {
   id: string
   role: AgentRole
+  // Asked by the assistant itself (its private consult before a draft); absent = asked by Burak.
+  askedBy?: 'lead'
   // The topic, or for the Clarity Reviewer its facilitator focus (as the API stores it).
   purpose: string | null
   conversationNumber: number
@@ -197,6 +201,8 @@ export interface DemoTexts {
   intro: Bilingual
   // Burak's instructions for the AI; absent until he saves some (a sample's own are in its config).
   instructions?: Bilingual
+  // The assistant's private consult switch; absent = off.
+  leadMayConsult?: boolean
 }
 
 // A request to join, in the demo: the person's side (name, device) and Burak's decision.

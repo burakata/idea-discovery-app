@@ -23,6 +23,10 @@ export const consultant = {
     draftMessage: 'Draft message',
     replyTo: 'Replying to',
     askedByYou: 'Asked by you',
+    // {name} is the specialist the assistant consulted before drafting.
+    consulted: 'The assistant consulted the {name}',
+    showConsult: 'Show what it said',
+    hideConsult: 'Hide what it said',
     // Who called the assistant with @Lead; {name} is the writer, or the second line when unknown.
     calledBy: 'Called by {name}',
     calledWithLead: 'Called with @Lead',
@@ -159,6 +163,7 @@ export const consultant = {
     empty: 'No specialist has been asked yet.',
     askedBy: 'Asked by',
     you: 'You',
+    theAssistant: 'The assistant',
     about: 'About',
     discussion: 'Discussion {number}',
     read: 'Read messages {first} to {last}',
@@ -437,6 +442,9 @@ export const consultant = {
       'Background and guidance for the assistant on this project. Owners never see this text, but in Automatic mode the assistant’s replies are not checked before they post, so write nothing you would mind an owner reading. The assistant’s core rules always apply.',
     instructionsHintLimit: 'Optional. Up to {max} characters.',
     instructionsTooLong: 'The instructions are longer than {max} characters.',
+    consultLabel: 'The assistant may consult the specialists privately',
+    consultHint:
+      'Before it drafts a reply, the assistant may privately ask one specialist (the Clarity Reviewer or the Domain Specialist) for a view. This works only in Review mode, so you still approve every reply. You see what it asked in AI activity. Owners never see it.',
   },
   people: {
     title: 'People',
