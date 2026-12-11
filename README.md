@@ -93,7 +93,7 @@ flowchart TB
         workers --> db
     end
     workers --> claude["Claude API<br/>drafts, translations"]
-    workers --> resend["Resend<br/>sign-in emails"]
+    workers --> resend["Resend<br/>sign-in and notification emails"]
     github["GitHub<br/>code, CI, images"] -->|update.sh| caddy
 ```
 
@@ -168,6 +168,10 @@ correction), and Burak's add, confirm, edit and remove, with their source and
 who said them; owners' corrections are translated beneath them. Burak's queue also
 holds the Lead's summary suggestions. In
 Development the API answers with a fake model, so no real AI call is made.
+People get one email when something starts waiting for them in a project
+(owners: Burak's or the assistant's message, an early interpretation to react
+to; Burak: a draft, a suggestion or a join request) and can turn it off with
+the switch in the app.
 
 ## Deploying it
 

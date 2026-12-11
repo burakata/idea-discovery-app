@@ -1,0 +1,13 @@
+Subject: "{project}" projesinde yanıtınız bekleniyor
+
+Merhaba {name},
+
+Bu e-postayı Idea Discovery Rooms'ta "{project}" projesinde yer aldığınız için alıyorsunuz.
+
+Projede yanıtınızı bekleyen yeni bir şey var. Okuyup yanıtlamak için projeyi açın:
+
+{link}
+
+Bir proje için günde en fazla bir e-posta gönderiyoruz; siz projeyi açana kadar da yenisini göndermiyoruz. Bağlantı sizden giriş yapmanızı isterse, o sayfaya e-posta adresinizi yazın; size yeni bir bağlantı gönderelim.
+
+Bu e-postaları uygulamadaki "Beni bekleyen bir şey olduğunda bana e-posta gönder" anahtarıyla istediğiniz zaman kapatabilirsiniz: telefonda her sayfanın üstünde, bilgisayarda soldaki menüde.

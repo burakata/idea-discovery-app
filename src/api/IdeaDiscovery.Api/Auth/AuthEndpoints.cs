@@ -265,6 +265,6 @@ public static class AuthEndpoints
     internal static Task<object?> ReadMeAsync(AppDbContext db, Guid userId) =>
         db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => (object?)new { id = u.Id, displayName = u.DisplayName, email = u.Email, uiLanguage = u.UiLanguage, isConsultant = u.IsConsultant })
+            .Select(u => (object?)new { id = u.Id, displayName = u.DisplayName, email = u.Email, uiLanguage = u.UiLanguage, isConsultant = u.IsConsultant, emailNotifications = u.EmailNotifications })
             .SingleOrDefaultAsync();
 }

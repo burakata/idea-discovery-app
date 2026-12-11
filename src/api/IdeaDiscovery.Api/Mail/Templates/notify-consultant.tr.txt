@@ -1,0 +1,13 @@
+Subject: "{project}" projesinde sizi bekleyen bir şey var
+
+Merhaba {name},
+
+Bu e-postayı Idea Discovery Rooms'ta "{project}" projesini yönettiğiniz için alıyorsunuz.
+
+Projede incelemenizi bekleyen bir şey var: yapay zekâ yardımcısından bir taslak, ortak özet için önerilen bir değişiklik ya da bir katılma isteği. Görmek için projeyi açın:
+
+{link}
+
+Projeyi açana kadar bu proje için yeni bir e-posta almayacaksınız. Bağlantı sizden giriş yapmanızı isterse, o sayfaya e-posta adresinizi yazın; size yeni bir bağlantı gönderelim.
+
+Bu e-postaları uygulamadaki "Beni bekleyen bir şey olduğunda bana e-posta gönder" anahtarıyla istediğiniz zaman kapatabilirsiniz: telefonda her sayfanın üstünde, bilgisayarda soldaki menüde.

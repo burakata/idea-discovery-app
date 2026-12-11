@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { toMessage, toMessagePage } from '../api/room'
 import en from '../strings/en'
@@ -90,6 +90,28 @@ async function failureOf(run: Promise<unknown>): Promise<ApiError> {
 }
 
 describe('the discussion against the API', () => {
+  it('keeps recording the open room as opened while it is polled, at most once a minute', async () => {
+    vi.useFakeTimers()
+    try {
+      const { session, calls } = await signedIn((url) => {
+        if (url === '/api/projects/p1/conversations/2/messages') return json({ messages: [row], cursor: '2-1' })
+        if (url === '/api/projects/p1/conversations') return json([])
+        return url === '/api/projects/p1' ? json({ id: 'p1', members: [] }) : undefined
+      })
+      const opened = () => calls.filter((call) => call.url === '/api/projects/p1/opened').length
+      await session.loadRoom('p1')
+      await session.readMessages('p1', 2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(opened()).toBe(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await session.readMessages('p1', 2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(opened()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reads a conversation without a cursor first, then passes the cursor back as `after`', async () => {
     const { session, calls } = await signedIn((url) =>
       url.startsWith('/api/projects/p1/conversations/2/messages') ? json({ messages: [row], cursor: '2-1' }) : undefined,

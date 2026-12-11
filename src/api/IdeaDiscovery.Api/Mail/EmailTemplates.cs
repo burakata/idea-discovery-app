@@ -19,7 +19,9 @@ public sealed partial class EmailTemplates
     public const string SignIn = "sign-in";
     public const string Invitation = "invitation";
     public const string Added = "added";
-    public static readonly IReadOnlyList<string> Names = [SignIn, Invitation, Added];
+    public const string NotifyOwner = "notify-owner";
+    public const string NotifyConsultant = "notify-consultant";
+    public static readonly IReadOnlyList<string> Names = [SignIn, Invitation, Added, NotifyOwner, NotifyConsultant];
 
     private const string SubjectPrefix = "Subject: ";
 
@@ -94,6 +96,15 @@ public sealed partial class EmailTemplates
         {
             ["name"] = name, ["inviter"] = inviter, ["project"] = project, ["link"] = link,
             ["minutes"] = Minutes,
+        });
+
+    // "Something is waiting for you" (R21). Holds the project's title and its address, never a sign-in
+    // link and never anything a person wrote.
+    public (string Subject, string Body) RenderNotification(
+        bool forConsultant, string? language, string name, string project, string link) =>
+        Render(forConsultant ? NotifyConsultant : NotifyOwner, language, new Dictionary<string, string>
+        {
+            ["name"] = name, ["project"] = project, ["link"] = link,
         });
 
     private static string Minutes => ((int)SignInLinks.SignInLifetime.TotalMinutes).ToString();

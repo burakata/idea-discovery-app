@@ -166,5 +166,5 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 ## Not built
 
 Everything in the PRD's future feature register. In the demo also sharing
-between devices, creating a project in the app, notifications, exporting
+between devices, creating a project in the app, notification emails (the "Email me when something is waiting for me" switch is there, but simulated: it saves your choice and sends nothing), exporting
 the discussion, and a "request a note" button.

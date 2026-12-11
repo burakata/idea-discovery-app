@@ -17,6 +17,8 @@ import type {
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
   roomId: string | null
+  // The demo's simulated switch for "something is waiting for you" emails; on when absent.
+  emailNotifications?: boolean
 }
 
 // Stored as written. The translation is shown beneath for other readers.
