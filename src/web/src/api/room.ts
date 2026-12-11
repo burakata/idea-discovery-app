@@ -31,6 +31,7 @@ export function toConversations(rows: unknown): ConversationSummary[] {
       // Only what the server sent: an owner's row has no mode, and nothing is guessed.
       ...(isAiMode(row.aiMode) ? { aiMode: row.aiMode } : {}),
       ...(row.aiPaused === true ? { aiPaused: true as const } : {}),
+      ...(typeof row.stayHighLevel === 'boolean' ? { stayHighLevel: row.stayHighLevel } : {}),
     })
   }
   return found
@@ -121,6 +122,11 @@ export function createConversationApi(api: ApiClient) {
     // Burak's switch. The answer is not read: the list shows the mode.
     async setAiMode(projectId: string, number: number, mode: AiMode): Promise<void> {
       await api.post(`/consultant/projects/${id(projectId)}/conversations/${number}/ai-mode`, { mode })
+    },
+
+    // Burak's "stay high-level" switch. The answer is not read: the list shows it.
+    async setStayHighLevel(projectId: string, number: number, on: boolean): Promise<void> {
+      await api.post(`/consultant/projects/${id(projectId)}/conversations/${number}/stay-high-level`, { on })
     },
 
     async finish(projectId: string): Promise<void> {

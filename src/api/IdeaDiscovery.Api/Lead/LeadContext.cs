@@ -41,7 +41,7 @@ public static class LeadContext
 
     public static async Task<Built?> BuildAsync(
         AppDbContext db, Guid projectId, Guid conversationId, string language, CancellationToken ct,
-        Guid? calledByMessageId = null)
+        Guid? calledByMessageId = null, IReadOnlyList<string>? facilitator = null)
     {
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
@@ -57,6 +57,8 @@ public static class LeadContext
         var caller = window.Rows.FirstOrDefault(r => r.Id == calledByMessageId && r.AuthorKind == MessageAuthorKind.Person);
         if (caller is not null)
             text.AppendLine($"<called_by writer=\"{EscapeAttribute(string.IsNullOrWhiteSpace(caller.Name) ? FormerParticipant : caller.Name)}\" message=\"{caller.Sequence}\"/>");
+        // Burak's facilitator instructions for this request (a command, and "stay high-level" while it is on).
+        foreach (var block in facilitator ?? []) text.AppendLine(block);
         text.AppendLine($"Write your reply in the language with the code \"{language}\".");
         return new Built(text.ToString(), window.LastSequence, instructions?.Number);
     }

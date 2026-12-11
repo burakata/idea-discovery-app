@@ -237,6 +237,8 @@ builder.Services.AddSingleton(LeadPrompt.LoadFromBuildOutput());
 builder.Services.AddSingleton(SummaryPrompt.LoadFromBuildOutput());
 // And the two private specialists' prompts.
 builder.Services.AddSingleton(SpecialistPrompts.LoadFromBuildOutput());
+// And Burak's facilitator commands (one section per command, checked at startup).
+builder.Services.AddSingleton(FacilitatorPrompts.LoadFromBuildOutput());
 builder.Services.AddSingleton<LeadDraftCreator>();
 switch (aiSettings.Provider)
 {

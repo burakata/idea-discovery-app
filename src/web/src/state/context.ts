@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ErrorKey } from '../api/client'
 import type { Lang } from '../languages'
 import type { Bilingual, JobFlowStep, SimilarBusiness, Text } from '../projects/types'
+import type { LeadCommand, ReviewerFocus } from './facilitator'
 import type { Statement } from './types'
 
 // Who is signed in. The same in both builds.
@@ -68,6 +69,8 @@ export interface ConversationSummary {
   aiMode?: AiMode
   // True when the assistant is paused here (Off); left out otherwise. Owners see this alone.
   aiPaused?: true
+  // Burak's list only: his "stay high-level" instruction is on in this conversation.
+  stayHighLevel?: boolean
 }
 
 // One message of a conversation, the same in both builds. The AI assistant's messages have
@@ -220,6 +223,8 @@ export interface Draft {
   language: Lang
   // The assistant wrote it for an owner's message, Burak asked for it, or someone wrote @Lead.
   trigger: 'owner_message' | 'consultant' | 'mention' | 'specialist'
+  // The facilitator command Burak asked with; null for every other draft.
+  command?: LeadCommand | null
   // The message this draft answers; null when Burak asked.
   answersMessageId: string | null
   // The discussion has moved on since the draft was written.
@@ -368,6 +373,8 @@ export interface AgentRun {
   askedBy: 'consultant'
   // The Domain Specialist's topic; null for the reviewer.
   purpose: string | null
+  // The Clarity Reviewer's focus when Burak asked with one; null otherwise.
+  focus?: ReviewerFocus | null
   conversationNumber: number
   state: AgentRunState
   failureReason: DraftFailure | null
@@ -449,6 +456,8 @@ export interface Store {
   startConversation: (projectId: string) => Promise<ConversationSummary>
   // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
   setAiMode: (projectId: string, number: number, mode: AiMode) => Promise<void>
+  // Burak turns "stay high-level" on or off for the active conversation. 409 when it is no longer active.
+  setStayHighLevel: (projectId: string, number: number, on: boolean) => Promise<void>
 
   // Burak's project and people actions (M1 PR 7b). They throw an ApiError when the
   // call is refused; the screens show text for its `consultantKey`. Both
@@ -495,8 +504,9 @@ export interface Store {
   // show text for its `consultantKey`. The list is newest first and holds the active
   // conversation's only. After a 409 the screen reads the list again.
   listDrafts: (projectId: string) => Promise<Draft[]>
-  // Asks for a draft in the conversation. The draft then shows in the list.
-  askLead: (projectId: string, number: number) => Promise<void>
+  // Asks for a draft in the conversation, with one of Burak's facilitator commands or none. The draft then
+  // shows in the list.
+  askLead: (projectId: string, number: number, command?: LeadCommand) => Promise<void>
   // `text` is Burak's edit; without it the draft goes out as written.
   approveDraft: (projectId: string, draftId: string, text?: string) => Promise<void>
   rejectDraft: (projectId: string, draftId: string) => Promise<void>
@@ -531,7 +541,8 @@ export interface Store {
   // The private specialists, Burak's alone, newest run first. A refusal throws an ApiError; the
   // screens show text for its `consultantKey`. `topic` goes with the Domain Specialist only.
   listAgentRuns: (projectId: string) => Promise<AgentRun[]>
-  askSpecialist: (projectId: string, role: AgentRole, topic?: string) => Promise<void>
+  // `focus` goes with the Clarity Reviewer only.
+  askSpecialist: (projectId: string, role: AgentRole, topic?: string, focus?: ReviewerFocus) => Promise<void>
   // Turns a finished run's suggested text into a draft in the queue; it waits for Burak's approval.
   sendRunToQueue: (projectId: string, runId: string) => Promise<void>
 

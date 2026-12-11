@@ -52,11 +52,14 @@ public static class LeadEndpoints
         });
 
         consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/lead", async (
-            Guid projectId, string number, HttpContext http, AppDbContext db, LeadDraftCreator creator) =>
+            Guid projectId, string number, HttpContext http, AppDbContext db, LeadDraftCreator creator, TimeProvider clock) =>
         {
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
             if (!int.TryParse(number, out var n)) return Results.NotFound();
+            // The body is optional: no command is a plain ask. A command that is not one of the Lead's four is refused.
+            var (command, valid) = await ReadCommand(http);
+            if (!valid) return Invalid();
             var conversation = await db.Conversations.AsNoTracking()
                 .Where(c => c.ProjectId == project.Id && c.Number == n).SingleOrDefaultAsync();
             if (conversation is null) return Results.NotFound();
@@ -65,7 +68,9 @@ public static class LeadEndpoints
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             var result = await Retrying(() => creator.CreateAsync(
-                db, project.Id, conversation.Id, LeadDraftTrigger.Consultant, null, actor));
+                db, project.Id, conversation.Id, LeadDraftTrigger.Consultant, null, actor, command,
+                d => AuditLog.Add(db, clock, "lead_asked", actor, Ip(http), project.Id,
+                    $"draft:{d.Id}" + (command is null ? "" : $" command:{command}"))));
             switch (result.Kind)
             {
                 case CreateKind.Created:
@@ -120,6 +125,42 @@ public static class LeadEndpoints
             });
             if (outcome != "ok") return Conflict(outcome);
             return Results.Ok(new { number = conversation.Number, aiMode = Wire(mode.ToString()) });
+        });
+
+        // Burak's ongoing "stay high-level" instruction for one conversation: on or off, audited, refused
+        // once the conversation has finished. While on, every Lead request in it carries the instruction.
+        consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/stay-high-level", async (
+            Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            if (!int.TryParse(number, out var n)) return Results.NotFound();
+            var conversation = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == project.Id && c.Number == n).SingleOrDefaultAsync();
+            if (conversation is null) return Results.NotFound();
+            if (await ReadOn(http) is not { } on) return Invalid();
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            var outcome = await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
+                await using var tx = await db.Database.BeginTransactionAsync();
+                var changed = await db.Conversations
+                    .Where(c => c.Id == conversation.Id && c.ProjectId == project.Id && c.State == ConversationState.Active
+                        && c.StayHighLevel != on)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.StayHighLevel, on));
+                if (changed == 0)
+                    return await db.Conversations.AsNoTracking().AnyAsync(c =>
+                        c.Id == conversation.Id && c.ProjectId == project.Id && c.State == ConversationState.Active)
+                        ? "ok" : "conversation_not_active";
+                AuditLog.Add(db, clock, "stay_high_level_changed", actor, Ip(http), project.Id,
+                    $"conversation:{conversation.Id} {(on ? "on" : "off")}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return "ok";
+            });
+            if (outcome != "ok") return Conflict(outcome);
+            return Results.Ok(new { number = conversation.Number, stayHighLevel = on });
         });
 
         consultant.MapPost("/projects/{projectId:guid}/drafts/{draftId:guid}/approve", async (
@@ -238,7 +279,7 @@ public static class LeadEndpoints
                     db, project.Id, draft.ConversationId,
                     // A specialist's draft is redrafted by the Lead as if Burak had asked for it, with no run behind it.
                     draft.Trigger == LeadDraftTrigger.Specialist ? LeadDraftTrigger.Consultant : draft.Trigger,
-                    draft.AnswersMessageId, actor);
+                    draft.AnswersMessageId, actor, draft.Command);
                 if (created.Kind != CreateKind.Created) return created; // the transaction is not committed
                 AuditLog.Add(db, clock, "lead_draft_redrafted", actor, Ip(http), project.Id,
                     $"draft:{draft.Id} new:{created.Draft!.Id}");
@@ -302,6 +343,7 @@ public static class LeadEndpoints
         originalText = d.OriginalText,
         language = d.Language,
         trigger = Wire(d.Trigger.ToString()),
+        command = d.Command,
         mode = Wire(d.Mode.ToString()),
         publishedMessageId = d.PublishedMessageId,
         answersMessageId = d.AnswersMessageId,
@@ -344,6 +386,46 @@ public static class LeadEndpoints
                 "off" => AiMode.Off,
                 "review" => AiMode.Review,
                 "automatic" => AiMode.Automatic,
+                _ => null,
+            };
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+        catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return null; }
+    }
+
+    // The ask's optional body: { "command": "clarify" }. Valid is false for a body that cannot be read or a command
+    // that is not one of the Lead's four.
+    private static async Task<(string? Command, bool Valid)> ReadCommand(HttpContext http)
+    {
+        if (http.Request.ContentLength is null or 0 && !http.Request.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.TransferEncoding))
+            return (null, true);
+        try
+        {
+            if (!http.Request.HasJsonContentType()) return (null, false);
+            var body = await http.Request.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            if (body.ValueKind != System.Text.Json.JsonValueKind.Object) return (null, false);
+            if (!body.TryGetProperty("command", out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                return (null, true);
+            return value.ValueKind == System.Text.Json.JsonValueKind.String
+                && value.GetString() is { } key && FacilitatorPrompts.LeadCommands.Contains(key)
+                ? (key, true) : (null, false);
+        }
+        catch (System.Text.Json.JsonException) { return (null, false); }
+        catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return (null, false); }
+    }
+
+    // { "on": true } or { "on": false }; anything else is null.
+    private static async Task<bool?> ReadOn(HttpContext http)
+    {
+        try
+        {
+            if (!http.Request.HasJsonContentType()) return null;
+            var body = await http.Request.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            if (body.ValueKind != System.Text.Json.JsonValueKind.Object || !body.TryGetProperty("on", out var value)) return null;
+            return value.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.True => true,
+                System.Text.Json.JsonValueKind.False => false,
                 _ => null,
             };
         }
