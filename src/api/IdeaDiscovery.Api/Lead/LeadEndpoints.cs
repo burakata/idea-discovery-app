@@ -19,7 +19,8 @@ public static class LeadEndpoints
     // Decided drafts shown next to the open ones.
     private const int RecentCount = 20;
 
-    private sealed record ApproveRequest(string? Text);
+    // `options` is absent (keep the draft's), null or [] (a plain question), or Burak's edited list.
+    private sealed record ApproveRequest(string? Text, System.Text.Json.JsonElement Options);
 
     // Web defaults, but a property other than `text` is refused, so a misspelt edit never approves the unedited draft.
     private static readonly System.Text.Json.JsonSerializerOptions ApproveOptions =
@@ -143,6 +144,20 @@ public static class LeadEndpoints
             // falls back to the unedited draft.
             else if (body is null && HasBody(http.Request)) return Invalid();
 
+            // The options: kept when the body has none, dropped for null or [], else checked like the Lead's.
+            var options = LeadOptions.FromJson(draft.OptionsJson);
+            if (body is not null)
+                switch (body.Options.ValueKind)
+                {
+                    case System.Text.Json.JsonValueKind.Undefined: break;
+                    case System.Text.Json.JsonValueKind.Null: options = null; break;
+                    case System.Text.Json.JsonValueKind.Array when body.Options.GetArrayLength() == 0: options = null; break;
+                    default:
+                        options = LeadOptions.FromJsonElement(body.Options);
+                        if (options is null) return Invalid();
+                        break;
+                }
+
             // A finished conversation takes nothing more, whatever the draft says; neither does an Off one.
             if (!await ConversationIsActive(db, project.Id, draft.ConversationId)) return Conflict("conversation_not_active");
             if (await ConversationIsOff(db, project.Id, draft.ConversationId)) return Conflict("ai_off");
@@ -153,7 +168,7 @@ public static class LeadEndpoints
             var actor = SessionValidation.UserId(http.User)!.Value;
             var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
                 draft, final, LeadDraftState.Ready, LeadDraftState.Approved,
-                "lead_draft_approved", _ => $"draft:{draft.Id}", Ip(http), actor));
+                "lead_draft_approved", _ => $"draft:{draft.Id}", Ip(http), actor, Options: options));
             if (messageId is null)
             {
                 db.ChangeTracker.Clear();
@@ -297,6 +312,7 @@ public static class LeadEndpoints
         state = Wire(d.State.ToString()),
         text = d.Text,
         originalText = d.OriginalText,
+        options = LeadOptions.FromJson(d.OptionsJson),
         language = d.Language,
         trigger = Wire(d.Trigger.ToString()),
         mode = Wire(d.Mode.ToString()),

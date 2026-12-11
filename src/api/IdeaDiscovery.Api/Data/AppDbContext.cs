@@ -17,6 +17,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<LeadDraft> LeadDrafts => Set<LeadDraft>();
+    public DbSet<Question> Questions => Set<Question>();
+    public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
     public DbSet<MessageTranslation> MessageTranslations => Set<MessageTranslation>();
     public DbSet<SummaryStatement> SummaryStatements => Set<SummaryStatement>();
     public DbSet<SummaryStatementVersion> SummaryStatementVersions => Set<SummaryStatementVersion>();
@@ -150,6 +152,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.ConversationId, x.Sequence }).IsUnique();
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.AnswersOptionId);
+            e.HasOne<QuestionOption>().WithMany().HasForeignKey(x => x.AnswersOptionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Question>(e =>
+        {
+            e.HasIndex(x => x.MessageId).IsUnique();
+            e.HasIndex(x => x.ConversationId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<QuestionOption>(e =>
+        {
+            e.Property(x => x.Kind).HasConversion<string>();
+            e.HasIndex(x => new { x.QuestionId, x.Position }).IsUnique();
+            e.HasOne<Question>().WithMany().HasForeignKey(x => x.QuestionId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<LeadDraft>(e =>

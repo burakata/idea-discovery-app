@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Avatar, type AvatarTone } from './Avatar'
 import { Icon } from './Icon'
 import styles from './MessageBubble.module.css'
@@ -29,9 +30,13 @@ interface Props {
   mine?: boolean
   tag?: string
   translation?: TranslationProps
+  // A small line above the text, such as that this message answers a question.
+  note?: string
+  // What goes beneath the bubble: a question's options and answers.
+  children?: ReactNode
 }
 
-export function MessageBubble({ name, role, time, text, tone, mine, tag, translation }: Props) {
+export function MessageBubble({ name, role, time, text, tone, mine, tag, translation, note, children }: Props) {
   const classes = [styles.message, mine && styles.mine, tone === 'assistant' && styles.assistant]
     .filter(Boolean)
     .join(' ')
@@ -44,9 +49,11 @@ export function MessageBubble({ name, role, time, text, tone, mine, tag, transla
           {role && <span>{role}</span>}
         </div>
         <div className={styles.bubble}>
+          {note && <p className={styles.note}>{note}</p>}
           <p className={styles.text}>{text}</p>
           {translation && <TranslationLine {...translation} />}
         </div>
+        {children}
         <div className={styles.meta}>
           <time>{time}</time>
           {tag && <span className={styles.tag}>{tag}</span>}

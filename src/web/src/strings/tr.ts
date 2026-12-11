@@ -209,6 +209,11 @@ const tr: Strings = {
     newMessage: '{name} yeni bir mesaj gönderdi',
     newerTitle: 'Daha yeni bir görüşme başladı.',
     newerGo: 'Görüşme {number} sayfasına git',
+    somethingElse: 'Başka bir şey',
+    notDecided: 'Henüz karar verilmedi',
+    answerOptions: 'Cevabınız',
+    answerNoteLabel: 'Not ekleyin (isteğe bağlı)',
+    answerToAbove: 'Yukarıdaki sorunun cevabı',
   },
   summary: {
     title: 'Ortak özet',

@@ -1,0 +1,75 @@
+.question {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* One per line on phones; they wrap side by side on wider screens. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.option,
+.readOnly {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.option {
+  color: var(--color-accent-ink);
+  background: var(--color-paper);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--color-accent-tint);
+}
+
+.option[aria-pressed='true'] {
+  color: var(--color-paper);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.readOnly {
+  color: var(--color-muted-strong);
+}
+
+.reply {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.reply textarea {
+  width: 100%;
+}
+
+.answers {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .options {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .option,
+  .readOnly {
+    width: auto;
+  }
+}

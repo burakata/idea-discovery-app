@@ -1,6 +1,8 @@
 // Invented demo data for the home-cooked meals room. None of it was said by
 // real people. Project content lives in projects/homeMeals.ts, not here.
 import type { Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
+import type { Bilingual } from '../projects/types'
+import { buildQuestionOptions } from '../state/questionRules'
 import { opening, seededLine } from './script'
 
 export interface RoomSeed {
@@ -18,6 +20,8 @@ export interface RoomSeed {
   // What the demo's simulated "Suggest summary changes" finds next (see Room.suggestions).
   suggestions: StatementProposal[]
   scriptIndex: number
+  // Scripted lines that are offered with options, by their place in the script.
+  lineOptions?: Record<number, Bilingual[]>
 }
 
 export interface SampleNote {
@@ -57,12 +61,17 @@ export const homeMealsSeed: RoomSeed = {
       text: whoUsesIt.tr,
       translation: whoUsesIt.en,
       scripted: true,
+      options: buildQuestionOptions('seed-3', [
+        { en: 'People who live nearby', tr: 'Yakında oturanlar' },
+        { en: 'People from anywhere in town', tr: 'Şehrin her yerinden insanlar' },
+      ]),
     },
     {
       id: 'seed-4',
       authorId: 'elif',
       at: '2026-11-12T10:31:00',
       lang: 'tr',
+      answersOption: 'seed-3-o1',
       text: 'Bence en çok yakında oturan, akşam yemek yapmaya vakti olmayan insanlar.',
       translation: 'I think mostly people who live nearby and have no time to cook in the evening.',
     },
@@ -224,6 +233,13 @@ export const homeMealsSeed: RoomSeed = {
     },
   ],
   scriptIndex: 3,
+  // "How would the business make money?"
+  lineOptions: {
+    3: [
+      { en: 'A small share of each order', tr: 'Her siparişten küçük bir pay' },
+      { en: 'A monthly fee from the cooks', tr: 'Yemek yapanlardan aylık bir ücret' },
+    ],
+  },
 }
 
 // A sample of what prompts/consultant-notes.md asks the assistant to write.

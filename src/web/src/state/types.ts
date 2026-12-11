@@ -1,5 +1,5 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { AiMode, Invitation, ProposalRun, SignInSession, SummarySource } from './context'
+import type { AiMode, Invitation, QuestionOption, ProposalRun, SignInSession, SummarySource } from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -18,6 +18,10 @@ export interface Message extends Written {
   authorId: string
   at: string
   scripted?: boolean
+  // The options the assistant's message offers, as the API stores them.
+  options?: QuestionOption[]
+  // The option a person's message answers.
+  answersOption?: string
 }
 
 export interface Reaction {
@@ -60,6 +64,8 @@ export interface MessageDraft extends Written {
   replyTo: string
   // Written for @Lead rather than for an owner's message.
   mention?: boolean
+  // The options offered with the question.
+  options?: Bilingual[]
 }
 
 export interface StatementProposal {

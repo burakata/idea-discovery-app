@@ -165,11 +165,11 @@ public sealed partial class LeadWorker(
             await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
         else if (LeadOutput.IsNoReply(output!))
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
-        else if (ConversationEndpoints.Clean(output) is { } text)
+        else if (LeadOptions.Split(output!) is var (body, options) && ConversationEndpoints.Clean(body) is { } text)
         {
-            if (!await TryPublishAutomaticallyAsync(db, draft, text, built.LastSequence)
+            if (!await TryPublishAutomaticallyAsync(db, draft, text, options, built.LastSequence)
                 && !await TryReplaceStaleAsync(db, draft, built.LastSequence))
-                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence, options);
         }
         else
             await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
@@ -199,12 +199,13 @@ public sealed partial class LeadWorker(
     // A chat reply written in Automatic mode, for a message (not Burak's Ask or a redraft), is
     // posted straight from Drafting if the conversation is still Active and Automatic and
     // nothing newer was written. Otherwise (false) it goes to Burak's queue as Ready.
-    private async Task<bool> TryPublishAutomaticallyAsync(AppDbContext db, LeadDraft draft, string text, int seen)
+    private async Task<bool> TryPublishAutomaticallyAsync(
+        AppDbContext db, LeadDraft draft, string text, List<Dictionary<string, string>>? options, int seen)
     {
         if (!IsAutomaticEligible(draft)) return false;
         var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
             draft, text, LeadDraftState.Drafting, LeadDraftState.Published,
-            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen));
+            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen, options));
         if (messageId is null) return false;
         translations.Wake();
         log.LogInformation("Lead draft {DraftId} was posted automatically.", draft.Id);
@@ -262,14 +263,18 @@ public sealed partial class LeadWorker(
 
     // Only a row that is still Drafting changes: finishing the conversation may
     // have closed it meanwhile, and that wins.
-    private async Task StoreAsync(AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen)
+    private async Task StoreAsync(
+        AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen,
+        List<Dictionary<string, string>>? options = null)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        var optionsJson = LeadOptions.ToJson(options);
         var changed = await Retrying(() => db.LeadDrafts.Where(d => d.Id == id && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(d => d.State, state)
                 .SetProperty(d => d.Text, text)
                 .SetProperty(d => d.OriginalText, text)
+                .SetProperty(d => d.OptionsJson, optionsJson)
                 .SetProperty(d => d.FailureReason, failure)
                 .SetProperty(d => d.SeenSequence, seen)
                 .SetProperty(d => d.UpdatedAt, now)));

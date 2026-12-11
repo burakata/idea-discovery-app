@@ -2,9 +2,19 @@
 // messages, checked where it comes in (docs/engineering.md section 7). The API has no idea
 // content until M3, so every list is empty and nothing is asked for.
 import { DEFAULT_LANG, isLang } from '../languages'
-import type { AiMode, ConversationSummary, IdeaContent, MessagePage, RoomMessage } from '../state/context'
+import type {
+  AiMode,
+  ConversationSummary,
+  IdeaContent,
+  MessagePage,
+  MessageQuestion,
+  QuestionAnswer,
+  QuestionOption,
+  RoomMessage,
+} from '../state/context'
 import { assistant as assistantPerson } from '../projects/types'
 import { isAiMode } from '../state/aiMode'
+import { cleanOptions, MIN_OPTIONS } from '../state/questionRules'
 import { ApiError, type ApiClient } from './client'
 
 // The one writer id the AI assistant has, in both builds.
@@ -36,6 +46,38 @@ export function toConversations(rows: unknown): ConversationSummary[] {
   return found
 }
 
+// A kind this client does not know is dropped, and so is a given option without every language.
+function toOption(row: unknown): QuestionOption | null {
+  const o = (row ?? {}) as Row
+  if (typeof o.id !== 'string' || o.id === '') return null
+  if (o.kind === 'somethingElse' || o.kind === 'notDecided') return { id: o.id, kind: o.kind, text: null }
+  if (o.kind !== 'given') return null
+  // cleanOptions checks a list; here the one option is checked beside a copy of itself.
+  const text = cleanOptions([o.text, o.text])?.[0]
+  return text ? { id: o.id, kind: 'given', text } : null
+}
+
+// A question with fewer than two given options is shown as a plain message.
+function toQuestion(raw: unknown): MessageQuestion | null {
+  const q = (raw ?? {}) as Row
+  if (!Array.isArray(q.options)) return null
+  const options = q.options.map(toOption).filter((option): option is QuestionOption => option !== null)
+  if (options.filter((option) => option.kind === 'given').length < MIN_OPTIONS) return null
+  const answers: QuestionAnswer[] = []
+  for (const row of (Array.isArray(q.answers) ? q.answers : []) as Row[]) {
+    if (!row || typeof row.authorId !== 'string' || typeof row.messageId !== 'string') continue
+    const option = options.find((entry) => entry.id === row.optionId)
+    if (!option) continue
+    answers.push({
+      authorId: row.authorId,
+      authorName: typeof row.authorName === 'string' ? row.authorName : '',
+      optionId: option.id,
+      messageId: row.messageId,
+    })
+  }
+  return { options, answers }
+}
+
 // A row without an id or text is left out, and so is a person's row without a writer. A role this
 // client does not know is no role, never "consultant"; a language it does not know is the default one.
 // The AI assistant's row has no writer: it gets the assistant's id and role, and no name (the
@@ -53,7 +95,10 @@ export function toMessage(row: unknown): RoomMessage | null {
     : m.authorRole === 'consultant' || m.authorRole === 'owner'
       ? m.authorRole
       : null
+  const question = assistant ? toQuestion(m.question) : null
   return {
+    ...(question ? { question } : {}),
+    ...(!assistant && typeof m.answersOption === 'string' && m.answersOption ? { answersOption: m.answersOption } : {}),
     id: m.id,
     authorId: assistant ? assistantId : (m.authorId as string),
     authorName: !assistant && typeof m.authorName === 'string' ? m.authorName : '',
@@ -102,10 +147,13 @@ export function createConversationApi(api: ApiClient) {
       return toMessagePage(await api.get<unknown>(`/projects/${id(projectId)}/conversations/${number}/messages${after}`))
     },
 
-    async post(projectId: string, number: number, text: string): Promise<RoomMessage> {
+    async post(projectId: string, number: number, text: string, answersOption?: string): Promise<RoomMessage> {
       let body: unknown
       try {
-        body = await api.post<unknown>(`/projects/${id(projectId)}/conversations/${number}/messages`, { text })
+        body = await api.post<unknown>(`/projects/${id(projectId)}/conversations/${number}/messages`, {
+          text,
+          ...(answersOption === undefined ? {} : { answersOption }),
+        })
       } catch (failure) {
         // On this call "invalid_request" means the text: an empty message or a bad character.
         if (failure instanceof ApiError && failure.code === 'invalid_request') {

@@ -28,6 +28,10 @@ What works against the real API:
   (the default) or Automatic (the Lead's chat replies go out without
   approval, and it may choose not to reply). Anyone in the discussion can call
   it by writing `@Lead`.
+- **Short multiple-choice questions:** the Lead may offer a few options with a
+  question (Burak can edit or remove them before approving). The app adds
+  "Something else" and "Not decided"; an owner's answer is their own message,
+  never a decision.
 - **Instructions for the AI:** Burak writes background and guidance for the
   assistant on each project, in English and Turkish. The Lead and the summary
   suggestions read it (their core rules still win); owners never see it.
