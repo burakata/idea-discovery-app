@@ -87,6 +87,22 @@ export const demoConsultant = {
       'In the demo the assistant’s replies are scripted, whichever AI mode you choose. Summary suggestions and job-flow changes are samples.',
     // Said under the summary suggestions, so a sample is never taken for the assistant's reading.
     proposalNote: 'These suggestions are scripted samples: nobody read the discussion.',
+    // Said on every specialist answer, so a sample is never taken for a reading.
+    specialistNote:
+      'Simulated: the demo does not read the discussion. This answer is a sample built from its messages.',
+    // What a simulated specialist run says. Generic on purpose: nobody read the discussion.
+    specialistSample: {
+      finding: 'Sample finding: the newest owner message is where a real review would look first.',
+      point: 'Sample line: a real review would say here what this message shows.',
+      why: 'Sample reason: a real review would say why this matters for the discussion.',
+      empty: 'Sample finding: no owner has written yet, so there is nothing to review.',
+      explanation:
+        'Sample background on “{topic}”: a real answer would give a few plain sentences of general background here.',
+      question: {
+        en: 'Could you say a little more about how that works today?',
+        tr: 'Bunun bugün nasıl işlediğini biraz daha anlatır mısınız?',
+      },
+    },
     jobFlowChange: 'Job-flow change',
     restsOn: 'Rests on',
     now: 'Now',

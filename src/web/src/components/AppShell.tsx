@@ -121,6 +121,9 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
               },
             ]
           : []),
+        ...(hasDiscussion(room)
+          ? [{ to: `${base}/activity`, icon: 'activity' as const, label: c.nav.activity, short: c.nav.activityShort }]
+          : []),
         ...(__DEMO__ && hasDiscussion(room)
           ? [{ to: `${base}/notes`, icon: 'notes' as const, label: c.nav.notes, short: c.nav.notesShort }]
           : []),

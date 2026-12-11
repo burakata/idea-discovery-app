@@ -23,7 +23,8 @@ export function toDraft(row: unknown): Draft | null {
     state,
     text: typeof d.text === 'string' ? d.text : '',
     language: isLang(d.language) ? d.language : DEFAULT_LANG,
-    trigger: d.trigger === 'consultant' || d.trigger === 'mention' ? d.trigger : 'owner_message',
+    trigger:
+      d.trigger === 'consultant' || d.trigger === 'mention' || d.trigger === 'specialist' ? d.trigger : 'owner_message',
     answersMessageId: typeof d.answersMessageId === 'string' ? d.answersMessageId : null,
     stale: d.stale === true,
     failureReason:

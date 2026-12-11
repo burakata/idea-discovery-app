@@ -3,13 +3,13 @@
 //
 // - It reads the list at once, then every few seconds while the page is visible; while the
 //   page is hidden it waits, and when it is back it catches up at once.
-// - The summary suggestions are read in the same round, so one loop serves both.
+// - The summary suggestions and the specialists' runs are read in the same round, so one loop serves both.
 // - While paused (Burak is editing) it does not read, so nothing under his hands changes.
 // - A failed round sets `retrying`; the next round tries again and a success clears it.
 // - A 401 already signs the person out (the api client), and a 404 means the project is gone
 //   (the room's layout sends the person away), so the feed only stops.
 import { ApiError } from '../api/client'
-import type { Draft, ProposalList } from './context'
+import type { AgentRun, Draft, ProposalList } from './context'
 import { POLL_INTERVAL_MS, browserTimers, browserVisibility, type FeedTimers, type FeedVisibility } from './conversationFeed'
 
 export const noProposals: ProposalList = { run: null, proposals: [] }
@@ -18,6 +18,8 @@ export interface DraftFeedState {
   drafts: Draft[]
   // The Lead's summary suggestions, read in the same round as the drafts.
   proposals: ProposalList
+  // The private specialists' runs, newest first, read in the same round.
+  agentRuns: AgentRun[]
   // The first read has arrived.
   loaded: boolean
   retrying: boolean
@@ -29,6 +31,7 @@ export interface DraftFeedOptions {
   source: {
     listDrafts: (projectId: string) => Promise<Draft[]>
     listProposals?: (projectId: string) => Promise<ProposalList>
+    listAgentRuns?: (projectId: string) => Promise<AgentRun[]>
   }
   intervalMs?: number
   timers?: FeedTimers
@@ -41,7 +44,7 @@ export function createDraftFeed(options: DraftFeedOptions) {
   const timers = options.timers ?? browserTimers
   const visibility = options.visibility ?? browserVisibility
 
-  let state: DraftFeedState = { drafts: [], proposals: noProposals, loaded: false, retrying: false }
+  let state: DraftFeedState = { drafts: [], proposals: noProposals, agentRuns: [], loaded: false, retrying: false }
   const listeners = new Set<() => void>()
   let timer: unknown
   let stopped = true
@@ -85,13 +88,14 @@ export function createDraftFeed(options: DraftFeedOptions) {
         // Paused: nothing is read, and the next round after the pause ends catches up.
         if (isPaused()) break
         try {
-          const [drafts, proposals] = await Promise.all([
+          const [drafts, proposals, agentRuns] = await Promise.all([
             source.listDrafts(projectId),
             source.listProposals?.(projectId),
+            source.listAgentRuns?.(projectId),
           ])
           if (stopped) return
           // A pause that began during the read keeps what is on screen as it was.
-          if (!isPaused()) publish({ drafts, ...(proposals ? { proposals } : {}), loaded: true, retrying: false })
+          if (!isPaused()) publish({ drafts, ...(proposals ? { proposals } : {}), ...(agentRuns ? { agentRuns } : {}), loaded: true, retrying: false })
         } catch (failure) {
           if (stopped) return
           if (failure instanceof ApiError && (failure.status === 401 || failure.status === 404)) {

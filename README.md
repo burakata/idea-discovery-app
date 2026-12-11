@@ -42,6 +42,10 @@ What works against the real API:
   approves it (with or without his own edit) or rejects it; owners see nothing
   until it is approved, and it is never Confirmed. Under each statement he can
   open "From the discussion".
+- **The specialists:** Burak asks the Clarity Reviewer or the Domain Specialist
+  from his queue page, reads the answer with the messages it cites, and can
+  send a suggested question to his queue as an ordinary draft. Every run is
+  listed on his "AI activity" screen; owners never see any of it.
 - **Translations:** a message, or a summary correction, not in the reader's
   language shows a translation beneath it, made in the background and stored;
   the original is never changed.

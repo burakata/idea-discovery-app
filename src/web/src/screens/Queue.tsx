@@ -18,6 +18,7 @@ import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError, refusedWith409 } from './draftErrors'
 import { DemoModeNote, DemoProposals, DemoScriptNote } from './QueueDemo'
+import { SpecialistsSection } from './SpecialistsSection'
 import { SummarySuggestions } from './SummarySuggestions'
 import styles from './Queue.module.css'
 
@@ -79,6 +80,7 @@ export default function Queue() {
           posted.map((draft) => <DraftCard key={draft.id} room={room} draft={draft} drafts={drafts} aiOff={off} />)}
 
         {drafts?.loaded && <SummarySuggestions room={room} drafts={drafts} />}
+        {drafts?.loaded && <SpecialistsSection room={room} drafts={drafts} />}
         {__DEMO__ && <DemoProposals roomId={room.id} />}
         {__DEMO__ && <DemoModeNote />}
         {__DEMO__ && <DemoScriptNote roomId={room.id} />}
@@ -197,6 +199,7 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
             </>
           ) : (
             (draft.trigger === 'consultant' && <p className={styles.meta}>{c.queue.askedByYou}</p>) ||
+            (draft.trigger === 'specialist' && <p className={styles.meta}>{c.queue.fromSpecialist}</p>) ||
             (draft.trigger === 'mention' && <p className={styles.meta}>{calledBy}</p>)
           )}
           {posted && <p className={styles.meta}>{c.queue.postedNote}</p>}

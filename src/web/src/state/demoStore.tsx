@@ -9,6 +9,7 @@ import { DEFAULT_LANG, isLang, otherLang, type Lang } from '../languages'
 import { ApiError } from '../api/client'
 import {
   StoreContext,
+  type AgentRole,
   type AiMode,
   type InviteInput,
   type JoinInput,
@@ -29,6 +30,7 @@ import * as joinRules from './demoJoin'
 import * as outputRules from './demoOutputs'
 import * as peopleRules from './demoPeople'
 import * as roomRules from './demoRoom'
+import * as agentRules from './demoAgentRuns'
 import * as proposalRules from './demoProposals'
 import * as summaryRules from './demoSummary'
 import { emptyOutputs, jobFlowFrom, similarFrom, validateOutput } from './outputRules'
@@ -36,7 +38,7 @@ import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Per
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 14
+const VERSION = 15
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -62,6 +64,10 @@ type Action =
   | { type: 'proposalRun'; roomId: string; now: string }
   | { type: 'proposalWrite'; roomId: string }
   | { type: 'approveProposal'; roomId: string; itemId: string; edit?: ProposalEdit }
+  // The simulated specialist runs: asked, written a moment later, and sent to the queue.
+  | { type: 'agentRun'; roomId: string; role: AgentRole; topic?: string; now: string }
+  | { type: 'agentRunWrite'; roomId: string; runId: string }
+  | { type: 'agentToQueue'; roomId: string; runId: string }
   | { type: 'confirm'; roomId: string; statementId: string; now: string }
   | { type: 'editStatement'; roomId: string; statementId: string; input: SummaryInput; now: string }
   | { type: 'removeStatement'; roomId: string; statementId: string }
@@ -144,6 +150,7 @@ export function createInitialState(): AppState {
       suggestions: seed?.suggestions ?? [],
       proposalRun: null,
       posted: [],
+      agentRuns: seed?.agentRuns ?? [],
       scriptIndex: seed?.scriptIndex ?? 0,
     }
   }
@@ -183,6 +190,7 @@ function loadState(): AppState {
   }
   // A simulated run left unfinished by a reload is finished now: its timer is gone.
   state = proposalRules.finishAllRuns(state)
+  state = agentRules.finishAllRuns(state)
   // Prototype-only: ?as=burak&lang=tr sets who is viewing (signed in) and in which language.
   const params = new URLSearchParams(window.location.search)
   const as = params.get('as')
@@ -435,6 +443,17 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'proposalWrite':
       return proposalRules.finishRun(state, action.roomId)
+
+    case 'agentRun':
+      return attempt(state, () =>
+        agentRules.startRun(state, action.roomId, action.role, action.topic, new Date(action.now)),
+      )
+
+    case 'agentRunWrite':
+      return agentRules.finishRun(state, action.roomId, action.runId)
+
+    case 'agentToQueue':
+      return attempt(state, () => agentRules.sendToQueue(state, action.roomId, action.runId))
 
     case 'approveProposal':
       return attempt(state, () => proposalRules.approve(state, action.roomId, action.itemId, action.edit).state)
@@ -826,6 +845,9 @@ export function createSummaryActions(
     | 'askForProposals'
     | 'approveProposal'
     | 'rejectProposal'
+    | 'listAgentRuns'
+    | 'askSpecialist'
+    | 'sendRunToQueue'
   > = {
     loadSummary: async (projectId) => summaryRules.readSummary(latest.current, projectId),
     reactToStatement: async (projectId, statementId, kind, correction) => {
@@ -877,6 +899,20 @@ export function createSummaryActions(
     rejectProposal: async (projectId, proposalId) => {
       proposalRules.checkToReject(latest.current, projectId, proposalId)
       apply({ type: 'reject', roomId: projectId, itemId: proposalId })
+    },
+
+    // The private specialists, simulated: the answer is "written" a moment after it is asked for.
+    listAgentRuns: async (projectId) => agentRules.readRuns(latest.current, projectId),
+    askSpecialist: async (projectId, role, topic) => {
+      const now = new Date()
+      agentRules.startRun(latest.current, projectId, role, topic, now)
+      const runId = `ar${latest.current.seq}`
+      apply({ type: 'agentRun', roomId: projectId, role, topic, now: now.toISOString() })
+      later(() => apply({ type: 'agentRunWrite', roomId: projectId, runId }), agentRules.DEMO_AGENT_RUN_MS)
+    },
+    sendRunToQueue: async (projectId, runId) => {
+      agentRules.checkToQueue(latest.current, projectId, runId)
+      apply({ type: 'agentToQueue', roomId: projectId, runId })
     },
   }
   return actions
