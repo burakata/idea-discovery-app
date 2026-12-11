@@ -72,8 +72,8 @@ export const homeMealsSeed: RoomSeed = {
       at: '2026-11-12T10:31:00',
       lang: 'tr',
       answersOption: 'seed-3-o1',
-      text: 'Bence en çok yakında oturan, akşam yemek yapmaya vakti olmayan insanlar.',
-      translation: 'I think mostly people who live nearby and have no time to cook in the evening.',
+      text: 'Yakında oturanlar\nBence en çok yakında oturan, akşam yemek yapmaya vakti olmayan insanlar.',
+      translation: 'People who live nearby\nI think mostly people who live nearby and have no time to cook in the evening.',
     },
     {
       id: 'seed-5',
@@ -236,8 +236,8 @@ export const homeMealsSeed: RoomSeed = {
   // "How would the business make money?"
   lineOptions: {
     3: [
-      { en: 'A small share of each order', tr: 'Her siparişten küçük bir pay' },
-      { en: 'A monthly fee from the cooks', tr: 'Yemek yapanlardan aylık bir ücret' },
+      { en: 'Customers pay extra', tr: 'Müşteriler fazladan öder' },
+      { en: 'Cooks pay', tr: 'Yemek yapanlar öder' },
     ],
   },
 }

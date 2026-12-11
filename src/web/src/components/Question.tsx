@@ -62,6 +62,7 @@ export function Question({ question, onAnswer }: Props) {
           </li>
         ))}
       </ul>
+      {onAnswer && <p className={styles.hint}>{t.discussion.answerHint}</p>}
 
       {onAnswer && selected && (
         <div className={styles.reply}>

@@ -513,7 +513,7 @@ function Thread({ room }: { room: Room }) {
                 mine={message.authorId === me?.id}
                 tag={message.tag === 'scripted' ? demo?.discussion.scripted : undefined}
                 translation={translationOf({ lang: message.language, text: message.text, translation: message.translation ?? undefined })}
-                note={message.answersOption ? t.discussion.answerToAbove : undefined}
+                note={message.answersOption ? t.discussion.answerToEarlier : undefined}
               >
                 {message.question && (
                   <Question

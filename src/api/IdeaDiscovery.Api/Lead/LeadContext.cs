@@ -159,8 +159,8 @@ public static class LeadContext
         }
     }
 
-    // A question's options, and which option an answer chose. An answer is the person's own message,
-    // never a decision; "Not decided" is said as it is. Option texts are escaped like message text.
+    // A question's options, and which option an answer chose, as labels only: the prompts say what
+    // they mean. Option texts are escaped like message text.
     private static void AppendQuestion(StringBuilder text, Window window, MessageRow r)
     {
         if (window.Options.TryGetValue(r.Id, out var options))
@@ -171,7 +171,7 @@ public static class LeadContext
         }
         if (r.AnswersOptionId is { } id && window.Chosen.TryGetValue(id, out var chosen))
             text.AppendLine(chosen.Kind == QuestionOptionKind.NotDecided
-                ? "<chose_option>Not decided: this person has not decided; this is not a decision.</chose_option>"
+                ? "<chose_option kind=\"notDecided\">Not decided</chose_option>"
                 : $"<chose_option>{EscapeText(OptionLabel(chosen, r.Language))}</chose_option>");
     }
 

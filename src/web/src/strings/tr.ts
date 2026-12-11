@@ -214,7 +214,8 @@ const tr: Strings = {
     notDecided: 'Henüz karar verilmedi',
     answerOptions: 'Cevabınız',
     answerNoteLabel: 'Not ekleyin (isteğe bağlı)',
-    answerToAbove: 'Yukarıdaki sorunun cevabı',
+    answerHint: 'Birini seçip Gönder’e basın ya da aşağıya kendiniz yazın.',
+    answerToEarlier: 'Önceki bir sorunun cevabı',
   },
   summary: {
     title: 'Ortak özet',

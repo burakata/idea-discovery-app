@@ -56,6 +56,7 @@
   width: 100%;
 }
 
+.hint,
 .answers {
   font-size: var(--text-sm);
   color: var(--color-muted-strong);

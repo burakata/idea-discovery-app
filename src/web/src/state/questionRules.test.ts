@@ -60,6 +60,7 @@ describe('answering in the demo', () => {
   const demoAs = (viewer: string) => {
     const latest = { current: reducer(createInitialState(), { type: 'viewAs', id: viewer }) }
     return {
+      latest,
       room: createRoomActions(latest, () => {}, (run) => run()),
       drafts: createDraftActions(latest, () => {}),
     }
@@ -74,15 +75,16 @@ describe('answering in the demo', () => {
     expect(asked.question!.answers.map((answer) => answer.authorId)).toEqual(['elif'])
 
     const undecidedId = asked.question!.options.find((option) => option.kind === 'notDecided')!.id
+    const summary = () => structuredClone(demo.latest.current.rooms[home.id].statements)
+    const statementsBefore = summary()
     await demo.room.postMessage(home.id, 1, 'Not decided', undecidedId)
 
     const after = await demo.room.readMessages(home.id, 1, before.cursor)
     expect(after.messages[0].answersOption).toBe(undecidedId)
     expect(after.updated?.map((message) => message.id)).toEqual([asked.id])
     expect(after.updated?.[0].question!.answers.map((answer) => answer.authorId)).toEqual(['elif', 'tom'])
-    // An answer is never a decision.
-    const statements = createInitialState().rooms[home.id].statements
-    expect(statements.some((statement) => statement.group === 'confirmed')).toBe(false)
+    // An answer is never a decision: no statement is added, confirmed or reacted to.
+    expect(summary()).toEqual(statementsBefore)
   })
 
   it('refuses an option that is not of a question in this conversation', async () => {

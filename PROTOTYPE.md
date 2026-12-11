@@ -42,10 +42,14 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 - Things to try:
   1. Press **Try the demo**, then open "Home-cooked meals" from the project
      list.
-  2. Switch View as to Hasan, switch to TR, open the Discussion ("Sohbet")
+  2. Switch View as to Tom, open the Discussion, tap an option under the
+     first customers question and press Send; his name appears beneath it. A
+     later scripted draft ("How would the business make money?") comes with
+     options that Burak can edit or remove in his queue before approving.
+  3. Switch View as to Hasan, switch to TR, open the Discussion ("Sohbet")
      and send a message. You see "Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize
      gerek yok." and no reply.
-  3. Switch back to Burak and open "Waiting for you". The queue starts with a
+  4. Switch back to Burak and open "Waiting for you". The queue starts with a
      sample draft reply to Tom; like the real assistant, it keeps one draft
      waiting per conversation, so Hasan's message gets its own draft only once
      that one is approved or rejected. Approve it and it appears in the
@@ -53,7 +57,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      (with the message it rests on; "Suggest summary changes" simulates a run and finds one more),
      and a job-flow change that records one owner's view while the step stays
      a question.
-  4. In the Discussion, set the AI mode to **Automatic** (Burak's
+  5. In the Discussion, set the AI mode to **Automatic** (Burak's
      participants panel on desktop, **More** › **AI mode** on phones), switch
      to an owner and send another message. The reply arrives by itself after
      a moment. Writing `@Lead` calls the assistant in any mode but Off. Set the
@@ -63,27 +67,27 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      and **Finish conversation** (it
      becomes read-only for everyone) and then **Start conversation 2**; the
      picker above the thread opens earlier conversations.
-  5. As Tom, open the Shared summary and tap "Not right" on a statement.
-  6. As Burak, confirm, edit, remove or add statements, then Export.
-  7. As Burak, the project list also shows the empty example project.
-  8. As Burak, press **Create project**, fill in the title and introduction
+  6. As Tom, open the Shared summary and tap "Not right" on a statement.
+  7. As Burak, confirm, edit, remove or add statements, then Export.
+  8. As Burak, the project list also shows the empty example project.
+  9. As Burak, press **Create project**, fill in the title and introduction
      in English and Turkish (and, if you like, the optional instructions for the AI assistant), then open **People** on the project you just
      created (or the example project): invite a new
      address (the invitation appears; nothing is sent) and an existing one
      such as `tom@example.test` (the demo people's addresses are
      `<name>@example.test`, so Tom is added at once), copy a link (a labelled
      sample), look at someone's sign-ins and end one, and remove a member.
-  9. As Burak, on **People**, press **Turn on and copy link** under "Asking
+  10. As Burak, on **People**, press **Turn on and copy link** under "Asking
      to join", open that link (or `/join/demo-home-meals`), and ask to join
      as a new person. Switch **View as** back to Burak, approve the request
      on People, then open the link again and press **Continue**: you are in
      as the new person.
-  10. As Burak, press **Edit project** (on People), then choose a PNG, JPEG
+  11. As Burak, press **Edit project** (on People), then choose a PNG, JPEG
       or WebP image under "Project image" (up to 1 MB in the demo; the real
       app takes 5 MB). Open the project's idea page, or View as an owner who
       is a member: the image replaces the illustration. Remove it from the
       Edit project screen. The image stays in this browser.
-  11. As Burak, open **Idea page** (on the project list, or in the room's links)
+  12. As Burak, open **Idea page** (on the project list, or in the room's links)
       and change the job flow or the similar businesses in English and Turkish:
       add, move or remove a step or a card, mark a step "Not known yet", then
       **Save**. Each save is a new version ("Version 2 · saved ..."); saving

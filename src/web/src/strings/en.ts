@@ -231,7 +231,8 @@ const en = {
     notDecided: 'Not decided',
     answerOptions: 'Your answer',
     answerNoteLabel: 'Add a note (optional)',
-    answerToAbove: 'Answer to the question above',
+    answerHint: 'Tap one and press Send, or write your own below.',
+    answerToEarlier: 'Answer to an earlier question',
   },
   summary: {
     title: 'Shared summary',
