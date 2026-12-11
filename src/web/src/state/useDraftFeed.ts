@@ -2,13 +2,14 @@
 // Burak (the badge and the queue share it) and hands it down through DraftsContext; owners
 // get none: with `enabled` false no feed is made and no draft is ever requested.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentRun, Draft, ProposalList } from './context'
+import type { AgentRun, Draft, OutputDraft, ProposalList } from './context'
 import { createDraftFeed, type DraftFeed } from './draftFeed'
 
 export interface DraftsView {
   drafts: Draft[]
   proposals: ProposalList
   agentRuns: AgentRun[]
+  outputDrafts: OutputDraft[]
   loaded: boolean
   retrying: boolean
   refresh: () => void
@@ -30,6 +31,7 @@ export function useDraftFeed(
     listDrafts: (projectId: string) => Promise<Draft[]>
     listProposals: (projectId: string) => Promise<ProposalList>
     listAgentRuns: (projectId: string) => Promise<AgentRun[]>
+    listOutputDrafts: (projectId: string) => Promise<OutputDraft[]>
   },
   intervalMs?: number,
 ): DraftsView | null {
@@ -52,6 +54,7 @@ export function useDraftFeed(
         listDrafts: (id) => latest.current.listDrafts(id),
         listProposals: (id) => latest.current.listProposals(id),
         listAgentRuns: (id) => latest.current.listAgentRuns(id),
+        listOutputDrafts: (id) => latest.current.listOutputDrafts(id),
       },
     })
     made.start()

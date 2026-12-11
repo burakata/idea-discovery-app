@@ -103,6 +103,21 @@ export const demoConsultant = {
         tr: 'Bunun bugün nasıl işlediğini biraz daha anlatır mısınız?',
       },
     },
+    // What a simulated Summary Editor drafts. Generic on purpose: nobody read the discussion.
+    editorSample: {
+      snapshot: {
+        en: 'Sample snapshot: a real draft would say in a few plain sentences what the owners have said so far.',
+        tr: 'Örnek özet: gerçek bir taslak, iş sahiplerinin şimdiye kadar söylediklerini birkaç sade cümleyle anlatır.',
+      },
+      topic: { en: 'Sample topic for next time', tr: 'Bir sonraki görüşme için örnek konu' },
+      question: {
+        en: 'Could you tell us about one ordinary example from start to end?',
+        tr: 'Baştan sona sıradan bir örnek anlatabilir misiniz?',
+      },
+      point: 'Sample line: a real draft would say here what this message says.',
+      inferred: 'Sample inference: a real draft would list its own reading here.',
+      open: 'Sample open point: a real draft would list what is still unknown here.',
+    },
     jobFlowChange: 'Job-flow change',
     restsOn: 'Rests on',
     now: 'Now',

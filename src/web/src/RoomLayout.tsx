@@ -96,7 +96,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   }
 
   return (
-    <AppShell room={room} queueCount={queueCount ?? waitingTotal(drafts?.drafts ?? [], drafts?.proposals ?? noProposals)}>
+    <AppShell room={room} queueCount={queueCount ?? waitingTotal(drafts?.drafts ?? [], drafts?.proposals ?? noProposals, drafts?.outputDrafts.length)}>
       <RoomSyncContext.Provider value={syncConversations}>
         <DraftsContext.Provider value={drafts}>
           <Outlet context={room} />

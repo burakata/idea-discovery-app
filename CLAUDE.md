@@ -143,6 +143,9 @@ owners never see them),
 and the idea page's job flow and similar businesses, typed by Burak as versions (his `/consultant/projects/{id}/outputs/{kind}`, `job-flow` or `similar-businesses`, to read and save; members' `GET /projects/{id}/idea` returns the latest version of each),
 and the private specialists' runs, all Burak's (`POST` and `GET /consultant/projects/{id}/agent-runs`: the Clarity Reviewer
 or the Domain Specialist reads the active conversation, the reviewer with an optional `focus` (`find-gaps`, `check-agreement` or `review-pacing`), allowed in every AI mode, never shown to owners; `.../agent-runs/{runId}/to-queue` turns a suggested text into an ordinary draft for his queue; his queue and the AI activity screen show them),
+and the Summary Editor's drafts of the snapshot and guide, all Burak's (`agent-runs` with role `summary_editor`, `output` and
+for a guide `conversation`; `GET /consultant/projects/{id}/output-drafts` and `.../{draftId}/approve` and `reject`; allowed in
+every AI mode, prompt `prompts/summary-editor.md`; owners read nothing of a draft until he approves it),
 and the idea snapshot and next-conversation guide (outputs `idea-snapshot` and `next-guide`; owners read the snapshot and
 each conversation's topic, never the questions), a conversation's stage (Burak's `.../conversations/{number}/stage`) and the
 members' print version of the idea and summary,

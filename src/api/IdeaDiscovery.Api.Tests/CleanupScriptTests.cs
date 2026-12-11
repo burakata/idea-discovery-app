@@ -792,6 +792,29 @@ public sealed class CleanupScriptTests
         Assert.Equal("ok", Text(w.Path, "PRAGMA integrity_check"));
     }
 
+    [CleanupFact]
+    public void Deleting_a_person_removes_the_output_drafts_of_their_projects_and_keeps_approved_versions()
+    {
+        using var f = new Databases();
+        var w = f.Seeded("db");
+        f.WithDb(w.Path, db =>
+        {
+            OutputVersion Version(int number, OutputState state) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = w.Project, Kind = OutputKind.IdeaSnapshot, Number = number,
+                ContentJson = "{}", State = state, CreatedById = w.Consultant, CreatedAt = Now,
+            };
+            db.OutputVersions.AddRange(Version(1, OutputState.Approved), Version(2, OutputState.Draft), Version(3, OutputState.Rejected));
+            return db.SaveChanges();
+        });
+
+        var run = Cleanup.Run("delete-person", w.Path, w.A.ToString());
+
+        Assert.True(run.Exit == 0, run.Text);
+        Assert.Equal(1, Count(w.Path, "SELECT COUNT(*) FROM OutputVersions"));
+        Assert.Equal("Approved", Text(w.Path, "SELECT State FROM OutputVersions"));
+    }
+
     // ---- reading a database and running the script ----
 
     private static SqliteConnection Connect(string path)

@@ -40,6 +40,7 @@ export function newDemoRoom(startedAt: string): DemoRoom {
     proposalRun: null,
     posted: [],
     agentRuns: [],
+    outputDrafts: [],
     scriptIndex: 0,
   }
 }

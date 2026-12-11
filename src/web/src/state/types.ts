@@ -4,6 +4,10 @@ import type {
   AgentResult,
   AgentRole,
   AgentRunState,
+  DraftableKind,
+  DraftBasis,
+  IdeaSnapshotContent,
+  NextGuideContent,
   AiMode,
   ConversationStage,
   DraftFailure,
@@ -157,6 +161,22 @@ export interface DemoAgentRun {
   result: AgentResult | null
   createdAt: string
   updatedAt: string
+  // The Summary Editor's: which output, and for a guide which conversation.
+  output?: DraftableKind
+  outputConversation?: number
+}
+
+// A Summary Editor draft in the demo, until it is approved or rejected.
+export interface DemoOutputDraft extends DraftBasis {
+  id: string
+  output: DraftableKind
+  conversationNumber: number | null
+  content: IdeaSnapshotContent | NextGuideContent
+  // The conversation its run read, how many messages that held, and the version it started from.
+  readConversation: number
+  readUpTo: number
+  basedOn: number
+  createdAt: string
 }
 
 // One saved version of an output Burak typed; the highest number is the current one.
@@ -180,6 +200,8 @@ export interface Room {
   posted: PostedReply[]
   // Simulated specialist runs, oldest first.
   agentRuns: DemoAgentRun[]
+  // The Summary Editor's drafts that wait for Burak.
+  outputDrafts: DemoOutputDraft[]
   // Index of the next scripted line.
   scriptIndex: number
 }

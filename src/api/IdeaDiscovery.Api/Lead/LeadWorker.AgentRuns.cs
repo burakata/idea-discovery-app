@@ -1,14 +1,17 @@
+using System.Text.Json;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Specialists;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
 
 namespace IdeaDiscovery.Api.Lead;
 
-// The private specialists' runs (the Clarity Reviewer and the Domain Specialist) of the Lead's
-// worker. A run reads Queued, is claimed Queued to Drafting, gets its context from the database at
+// The private specialists' runs (the Clarity Reviewer, the Domain Specialist and the Summary
+// Editor) of the Lead's worker. A run reads Queued, is claimed Queued to Drafting, gets its context from the database at
 // that moment, makes one model call within the timeout and stores the checked result. A result is
-// for Burak only: nothing here posts a message or touches the summary. Logs say what happened,
+// for Burak only: nothing here posts a message or touches the summary, and what the Summary Editor
+// drafts is a Draft output version that owners never read before Burak approves it. Logs say what happened,
 // never what was in it.
 public sealed partial class LeadWorker
 {
@@ -51,6 +54,10 @@ public sealed partial class LeadWorker
     private async Task RunAgentAsync(AppDbContext db, Guid id, CancellationToken stop)
     {
         var run = await db.AgentRuns.AsNoTracking().SingleAsync(r => r.Id == id, stop);
+        var task = run.Role == AgentRole.SummaryEditor ? SummaryEditorTask.Parse(run.Purpose) : null;
+        // Read before the context, so a version approved during the run makes the draft stale.
+        var basedOn = task is null ? 0
+            : await ApprovedOutputs.LatestNumberAsync(db, run.ProjectId, task.Kind, task.Conversation, stop);
         var built = await SpecialistContext.BuildAsync(
             db, run.Role, run.ProjectId, run.ConversationId, run.Purpose, stop,
             run.Role == AgentRole.ClarityReviewer && run.Purpose is { } focus ? facilitatorPrompts.Block(focus) : null);
@@ -71,7 +78,12 @@ public sealed partial class LeadWorker
         var call = await CallModelAsync(
             new LeadModelRequest(
                 specialistPrompts.Text(run.Role), built.Text, Languages.Default,
-                run.Role == AgentRole.ClarityReviewer ? LeadRequestKind.ClarityReview : LeadRequestKind.DomainSpecialist),
+                run.Role switch
+                {
+                    AgentRole.ClarityReviewer => LeadRequestKind.ClarityReview,
+                    AgentRole.SummaryEditor => LeadRequestKind.SummaryEditor,
+                    _ => LeadRequestKind.DomainSpecialist,
+                }),
             stop);
         var (output, failure) = (call.Output, call.Failure);
         void Logged(string outcome, string? error) =>
@@ -83,7 +95,7 @@ public sealed partial class LeadWorker
             return;
         }
 
-        var result = SpecialistOutput.Parse(run.Role, output, built.Messages);
+        var result = SpecialistOutput.Parse(run.Role, output, built.Messages, task);
         if (!result.Valid)
         {
             Logged(OpsLog.Failed, "invalid_output");
@@ -92,7 +104,7 @@ public sealed partial class LeadWorker
         else
         {
             Logged(OpsLog.Ok, null);
-            await FinishAgentRunAsync(db, id, AgentRunState.Done, null, built, result.Json, result.Cited);
+            await FinishAgentRunAsync(db, id, AgentRunState.Done, null, built, result.Json, result.Cited, basedOn);
         }
     }
 
@@ -100,7 +112,7 @@ public sealed partial class LeadWorker
     // stored in the same transaction, so a run is never Done without them.
     private async Task FinishAgentRunAsync(
         AppDbContext db, Guid id, AgentRunState state, string? failure, SpecialistContext.Built? built,
-        string? resultJson, List<int> cited)
+        string? resultJson, List<int> cited, int basedOn = 0)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var stored = await Retrying(async () =>
@@ -126,11 +138,34 @@ public sealed partial class LeadWorker
                 .Where(m => m.ConversationId == run.ConversationId && cited.Contains(m.Sequence))
                 .Select(m => m.Id).ToListAsync();
             db.AgentRunSources.AddRange(messageIds.Select(m => new AgentRunSource { RunId = id, MessageId = m }));
+            if (state == AgentRunState.Done && run.Role == AgentRole.SummaryEditor)
+                await StageOutputDraftAsync(db, run, resultJson!, basedOn, now);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return true;
         });
         log.LogInformation("Specialist run {RunId} finished as {State}{Stored}.",
             id, state, stored ? "" : " (discarded: no longer drafting)");
+    }
+
+    // The Summary Editor's draft, for Burak's review. It replaces a draft of the same output that
+    // still waits. Called inside the transaction that finishes the run.
+    private static async Task StageOutputDraftAsync(
+        AppDbContext db, AgentRun run, string resultJson, int basedOn, DateTime now)
+    {
+        var task = SummaryEditorTask.Parse(run.Purpose)!;
+        await db.OutputVersions
+            .Where(v => v.ProjectId == run.ProjectId && v.Kind == task.Kind && v.ConversationNumber == task.Conversation
+                && v.State == OutputState.Draft)
+            .ExecuteUpdateAsync(s => s.SetProperty(v => v.State, OutputState.Rejected).SetProperty(v => v.DecidedAt, now));
+        using var result = JsonDocument.Parse(resultJson);
+        db.OutputVersions.Add(new OutputVersion
+        {
+            Id = Guid.NewGuid(), ProjectId = run.ProjectId, Kind = task.Kind,
+            Number = await ApprovedOutputs.NextNumberAsync(db, run.ProjectId, task.Kind),
+            ContentJson = result.RootElement.GetProperty("content").GetRawText(), State = OutputState.Draft,
+            ConversationId = run.ConversationId, ConversationNumber = task.Conversation,
+            CreatedById = run.RequestedById, CreatedAt = now, AgentRunId = run.Id, BasedOnNumber = basedOn,
+        });
     }
 }
