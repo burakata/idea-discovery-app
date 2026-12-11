@@ -23,8 +23,11 @@ public sealed record DueNotification(
 public static class NotificationRules
 {
     public static readonly TimeSpan OwnerMinimumGap = TimeSpan.FromDays(1);
-    // The write of "opened" is throttled like a session's LastSeenAt.
+    // How long after the last recorded open a member still counts as being in the room.
     public static readonly TimeSpan OpenedInterval = TimeSpan.FromMinutes(5);
+    // The write of "opened" is throttled to this. Well under OpenedInterval, so someone who keeps
+    // polling never looks gone.
+    public static readonly TimeSpan OpenedWriteInterval = TimeSpan.FromMinutes(1);
 
     // Everyone due now, or just one member's project when both ids are given.
     public static async Task<List<DueNotification>> DueAsync(
@@ -92,7 +95,7 @@ public static class NotificationRules
     // since the last recorded open: that one is written at once, so it re-arms the member.
     public static Task RecordOpenAsync(AppDbContext db, Guid userId, Guid projectId, DateTime now)
     {
-        var stale = now - OpenedInterval;
+        var stale = now - OpenedWriteInterval;
         return db.ProjectMembers
             .Where(m => m.ProjectId == projectId && m.UserId == userId
                 && (m.LastOpenedAt == null || m.LastOpenedAt < stale

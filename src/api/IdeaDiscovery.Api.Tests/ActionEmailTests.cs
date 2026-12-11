@@ -457,6 +457,20 @@ public sealed class ActionEmailTests : IDisposable
     }
 
     [Fact]
+    public async Task Someone_who_keeps_the_room_open_is_still_in_it_after_several_minutes()
+    {
+        var burak = await SignIn(_burak);
+        await burak.Post($"/projects/{_project}/opened");
+        for (var minute = 0; minute < 6; minute++)
+        {
+            Later(TimeSpan.FromMinutes(1));
+            await burak.Post($"/projects/{_project}/opened");
+        }
+        SeedDraft(LeadDraftState.Ready);
+        Assert.Empty(await Pass());
+    }
+
+    [Fact]
     public async Task Burak_writing_a_message_does_not_email_Burak()
     {
         PostMessage(_burak, MessageAuthorKind.Person);
