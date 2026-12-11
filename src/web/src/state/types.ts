@@ -1,3 +1,4 @@
+import type { LeadCommand } from './facilitator'
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
 import type {
   AgentResult,
@@ -74,6 +75,8 @@ export interface MessageDraft extends Written {
   mention?: boolean
   // Made from a specialist's suggested text (Send to my queue).
   fromSpecialist?: boolean
+  // The facilitator command Burak asked with.
+  command?: LeadCommand
 }
 
 export interface StatementProposal {
@@ -114,6 +117,8 @@ export interface DemoConversation {
   startedAt: string
   finishedAt: string | null
   aiMode: AiMode
+  // Burak's "stay high-level" instruction (simulated in the demo).
+  stayHighLevel?: boolean
   messages: Message[]
 }
 
@@ -130,6 +135,7 @@ export interface PostedReply {
 export interface DemoAgentRun {
   id: string
   role: AgentRole
+  // The topic, or for the Clarity Reviewer its facilitator focus (as the API stores it).
   purpose: string | null
   conversationNumber: number
   state: AgentRunState

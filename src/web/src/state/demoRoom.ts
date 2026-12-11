@@ -49,12 +49,12 @@ export function addToActive(room: DemoRoom, message: Message): DemoRoom {
 // What the API sends: Burak gets the mode, an owner only whether the assistant is paused.
 const summaryOf =
   (consultant: boolean) =>
-  ({ number, state, startedAt, finishedAt, aiMode }: DemoConversation): ConversationSummary => ({
+  ({ number, state, startedAt, finishedAt, aiMode, stayHighLevel }: DemoConversation): ConversationSummary => ({
     number,
     state,
     startedAt,
     finishedAt,
-    ...(consultant ? { aiMode } : {}),
+    ...(consultant ? { aiMode, stayHighLevel: stayHighLevel === true } : {}),
     ...(aiMode === 'off' ? { aiPaused: true as const } : {}),
   })
 
@@ -269,6 +269,7 @@ function toDraft(state: AppState, item: MessageDraft, active: DemoConversation):
     text: item.text,
     language: item.lang,
     trigger: item.fromSpecialist ? 'specialist' : item.mention ? 'mention' : writer.role === 'consultant' ? 'consultant' : 'owner_message',
+    command: item.command ?? null,
     answersMessageId: answered?.id ?? null,
     stale: false,
     failureReason: null,
@@ -315,6 +316,13 @@ export function checkToSetMode(state: AppState, projectId: string, number: numbe
   const room = consultantRoom(state, projectId)
   if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   if (!isAiMode(mode)) throw new ApiError(400, 'invalid_mode')
+  if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+}
+
+// Burak sets "stay high-level" only in the active conversation, as the API does (409 otherwise).
+export function checkToStayHighLevel(state: AppState, projectId: string, number: number): void {
+  const room = consultantRoom(state, projectId)
+  if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
 }
 

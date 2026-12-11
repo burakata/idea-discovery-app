@@ -2,6 +2,7 @@
 // it comes in (docs/engineering.md section 7). Owners never reach these routes.
 import { DEFAULT_LANG, isLang } from '../languages'
 import type { Draft, DraftFailure, DraftState } from '../state/context'
+import { isLeadCommand, type LeadCommand } from '../state/facilitator'
 import type { ApiClient } from './client'
 
 type Row = Record<string, unknown>
@@ -25,6 +26,8 @@ export function toDraft(row: unknown): Draft | null {
     language: isLang(d.language) ? d.language : DEFAULT_LANG,
     trigger:
       d.trigger === 'consultant' || d.trigger === 'mention' || d.trigger === 'specialist' ? d.trigger : 'owner_message',
+    // Only on a draft Burak asked for with a command; the others have none.
+    ...(isLeadCommand(d.command) ? { command: d.command } : {}),
     answersMessageId: typeof d.answersMessageId === 'string' ? d.answersMessageId : null,
     stale: d.stale === true,
     failureReason:
@@ -52,8 +55,8 @@ export function createDraftApi(api: ApiClient) {
     },
 
     // The 202 answer is not read: the list shows the new draft.
-    async ask(projectId: string, number: number): Promise<void> {
-      await api.post(`${base(projectId)}/conversations/${number}/lead`)
+    async ask(projectId: string, number: number, command?: LeadCommand): Promise<void> {
+      await api.post(`${base(projectId)}/conversations/${number}/lead`, command ? { command } : undefined)
     },
 
     // Burak's edit goes as `text`; without it the draft is posted as it was written.

@@ -142,9 +142,10 @@ ask and to read, and `.../{proposalId}/approve` and `reject`; allowed in every A
 owners never see them),
 and the idea page's job flow and similar businesses, typed by Burak as versions (his `/consultant/projects/{id}/outputs/{kind}`, `job-flow` or `similar-businesses`, to read and save; members' `GET /projects/{id}/idea` returns the latest version of each),
 and the private specialists' runs, all Burak's (`POST` and `GET /consultant/projects/{id}/agent-runs`: the Clarity Reviewer
-or the Domain Specialist reads the active conversation, allowed in every AI mode, never shown to owners; `.../agent-runs/{runId}/to-queue` turns a suggested text into an ordinary draft for his queue; his queue and the AI activity screen show them),
+or the Domain Specialist reads the active conversation, the reviewer with an optional `focus` (`find-gaps`, `check-agreement` or `review-pacing`), allowed in every AI mode, never shown to owners; `.../agent-runs/{runId}/to-queue` turns a suggested text into an ordinary draft for his queue; his queue and the AI activity screen show them),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,
-`.../conversations/{number}/lead` to ask for one, and
+`.../conversations/{number}/lead` to ask for one (with an optional `command`: `clarify`, `real-example`, `pause-questions` or `correct`, whose instruction comes from `prompts/facilitator.md`), Burak's
+`.../conversations/{number}/stay-high-level` (`{ "on": true|false }`, audited: while on, every Lead request in that conversation carries the instruction), and
 `.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode
 (Burak's `.../conversations/{number}/ai-mode`: `off`, `review` (the default) or `automatic`,
 audited; owners' reads carry only `aiPaused`). A background worker writes the drafts

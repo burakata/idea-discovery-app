@@ -25,7 +25,8 @@ public static class SpecialistContext
         int? InstructionsVersion);
 
     public static async Task<Built?> BuildAsync(
-        AppDbContext db, AgentRole role, Guid projectId, Guid conversationId, string? topic, CancellationToken ct)
+        AppDbContext db, AgentRole role, Guid projectId, Guid conversationId, string? topic, CancellationToken ct,
+        string? facilitatorBlock = null)
     {
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
@@ -39,6 +40,7 @@ public static class SpecialistContext
         if (summary) await SummaryContext.AppendSummaryAsync(db, projectId, text, ct);
         AppendMessages(text, window);
         if (!summary) text.AppendLine($"<topic>{EscapeText(topic ?? "")}</topic>");
+        if (facilitatorBlock is not null) text.AppendLine(facilitatorBlock);
         text.AppendLine("Answer with the JSON object only, as your instructions describe.");
         if (summary) text.AppendLine("Cite only the message numbers above.");
 

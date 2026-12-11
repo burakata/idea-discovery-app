@@ -46,6 +46,15 @@ What works against the real API:
   from his queue page, reads the answer with the messages it cites, and can
   send a suggested question to his queue as an ordinary draft. Every run is
   listed on his "AI activity" screen; owners never see any of it.
+- **The facilitator controls:** Burak's "Ask the AI assistant" menu in the
+  discussion holds the Playbook's ten controls. Clarify, Real example, Pause
+  questions and Correct ask the Lead for a draft that follows that
+  instruction; Find gaps, Check agreement and Review pacing run the Clarity
+  Reviewer with that focus; Summarise asks for summary suggestions; Call
+  specialist opens the Domain Specialist; and Stay high-level is a switch that
+  keeps every Lead request in the conversation to the basic idea. Nothing
+  reaches owners until he approves it. The instructions are in
+  `prompts/facilitator.md`.
 - **Translations:** a message, or a summary correction, not in the reader's
   language shows a translation beneath it, made in the background and stored;
   the original is never changed.

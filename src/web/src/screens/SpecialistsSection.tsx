@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
 import { TextArea } from '../components/Field'
@@ -43,6 +44,16 @@ function Specialist({ role, room, drafts }: { role: AgentRole; room: Room; draft
   const [topic, setTopic] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+
+  // "Call specialist" in the discussion's menu lands here with the topic field ready to type in.
+  const called = (useLocation().state as { callSpecialist?: boolean } | null)?.callSpecialist === true
+  useEffect(() => {
+    if (called && !reviewer) {
+      const field = document.getElementById(`topic-${role}`)
+      field?.scrollIntoView({ block: 'center' })
+      field?.focus()
+    }
+  }, [called, reviewer, role])
 
   const clean = topic.trim()
   const canAsk = !busy && !working && (reviewer || (clean !== '' && clean.length <= MAX_TOPIC_LENGTH))

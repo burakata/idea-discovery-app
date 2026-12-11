@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
-import { ActionMenu } from '../components/ActionMenu'
+import { ActionMenu, type ActionItem } from '../components/ActionMenu'
 import { ParticipantRow, type AvatarTone } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { Empty, NoticeBox } from '../components/Card'
@@ -15,6 +15,7 @@ import { Pill } from '../components/Pill'
 import { isOff, needsOffConfirm, showsPausedLine, switchMode } from '../state/aiMode'
 import type { AiMode, ConversationSummary, Room } from '../state/context'
 import { hasOpenDraft, showsAsk } from '../state/draftRules'
+import { leadCommands, reviewerFocuses } from '../state/facilitator'
 import {
   conversationControls,
   hasDiscussion,
@@ -91,12 +92,13 @@ function Thread({ room }: { room: Room }) {
   const [choosingMode, setChoosingMode] = useState(false)
   const [confirmingOff, setConfirmingOff] = useState(false)
   const wide = useIsDesktop()
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<ErrorKey | null>(null)
   // Burak asked the Lead for a draft in this conversation: what he is told, or the refusal.
   const drafts = useDrafts()
   // `queued` is a refusal because a draft already waits, so the line links to it.
-  const [ask, setAsk] = useState<{ number: number; line: string | null; queued: boolean } | null>(null)
+  const [ask, setAsk] = useState<{ number: number; line: string | null; queued: boolean; text: string } | null>(null)
   const endRef = useRef<HTMLLIElement>(null)
 
   const messages = state?.messages ?? []
@@ -217,18 +219,19 @@ function Thread({ room }: { room: Room }) {
     }
   }
 
-  // Asking is Burak's alone; the draft then waits in his queue, not here.
-  const askLead = async () => {
+  // Asking is Burak's alone; the draft or answer then waits in his queue, not here.
+  const askWith = async (work: () => Promise<void>, line: string = c.discussion.asked) => {
     if (busy) return
     setBusy(true)
     try {
-      await store.askLead(room.id, number)
-      setAsk({ number, line: null, queued: false })
+      await work()
+      setAsk({ number, line: null, queued: false, text: line })
     } catch (failure) {
       setAsk({
         number,
         line: draftError(failure),
         queued: failure instanceof ApiError && failure.consultantKey === 'draftOpen',
+        text: line,
       })
     } finally {
       setBusy(false)
@@ -300,6 +303,49 @@ function Thread({ room }: { room: Room }) {
     />
   )
 
+  // Burak's "Ask the AI assistant" menu: the Playbook's controls (PRD R17). The Lead's need the assistant on;
+  // the reviewer and the summary work in every mode. Nothing here reaches owners: it all waits for him.
+  const f = c.facilitator
+  const stay = shown?.stayHighLevel === true
+  const askItems: ActionItem[] = [
+    {
+      label: f.reply.label,
+      hint: off ? t.discussion.askOff : f.reply.hint,
+      disabled: busy || off,
+      onSelect: () => void askWith(() => store.askLead(room.id, number)),
+    },
+    ...leadCommands.map((key) => ({
+      label: f.commands[key].label,
+      hint: off ? t.discussion.askOff : f.commands[key].hint,
+      disabled: busy || off,
+      onSelect: () => void askWith(() => store.askLead(room.id, number, key)),
+    })),
+    ...reviewerFocuses.map((key) => ({
+      label: f.focuses[key].label,
+      hint: f.focuses[key].hint,
+      disabled: busy,
+      onSelect: () =>
+        void askWith(() => store.askSpecialist(room.id, 'clarity_reviewer', undefined, key), c.discussion.askedElsewhere),
+    })),
+    {
+      label: f.summarise.label,
+      hint: f.summarise.hint,
+      disabled: busy,
+      onSelect: () => void askWith(() => store.askForProposals(room.id), c.discussion.askedElsewhere),
+    },
+    {
+      label: f.callSpecialist.label,
+      hint: f.callSpecialist.hint,
+      onSelect: () => navigate(roomPath(room.id, 'queue'), { state: { callSpecialist: true } }),
+    },
+    {
+      label: stay ? f.stayHighLevel.on.label : f.stayHighLevel.off.label,
+      hint: stay ? f.stayHighLevel.on.hint : f.stayHighLevel.off.hint,
+      disabled: busy,
+      onSelect: () => void run(() => store.setStayHighLevel(room.id, number, !stay), () => undefined),
+    },
+  ]
+
   const participants = (
     <>
       <ul>
@@ -329,6 +375,9 @@ function Thread({ room }: { room: Room }) {
                 <Pill tone={shown.state === 'active' ? 'green' : 'neutral'}>
                   {shown.state === 'active' ? t.room.active : t.room.finished}
                 </Pill>
+              )}
+              {isConsultant && shown?.state === 'active' && shown.stayHighLevel === true && (
+                <Pill tone="info">{c.facilitator.stayHighLevel.pill}</Pill>
               )}
             </h1>
             {shown?.state === 'active' && <p>{t.discussion.sub}</p>}
@@ -366,19 +415,11 @@ function Thread({ room }: { room: Room }) {
               </div>
             )}
             {controls.canFinish && (
+              <div className={styles.actions}>
+              {showsAsk(me, controls) && <ActionMenu label={t.discussion.ask} items={askItems} />}
               <ActionMenu
                 label={t.discussion.more}
                 items={[
-                  ...(showsAsk(me, controls)
-                    ? [
-                        {
-                          label: t.discussion.ask,
-                          disabled: busy || off,
-                          hint: off ? t.discussion.askOff : undefined,
-                          onSelect: () => void askLead(),
-                        },
-                      ]
-                    : []),
                   // On a wide screen the switch sits in the participants panel.
                   ...(mode !== null && !wide
                     ? [
@@ -400,6 +441,7 @@ function Thread({ room }: { room: Room }) {
                   },
                 ]}
               />
+              </div>
             )}
             {controls.canStart && (
               <Button variant="primary" size="sm" icon="add" disabled={busy} onClick={() => void start()}>
@@ -420,9 +462,9 @@ function Thread({ room }: { room: Room }) {
                   </p>
                 ) : (
                   <p>
-                    {c.discussion.asked.split('{queue}')[0]}
+                    {askShown.text.split('{queue}')[0]}
                     <Link to={roomPath(room.id, 'queue')}>{c.nav.queue}</Link>
-                    {c.discussion.asked.split('{queue}')[1]}
+                    {askShown.text.split('{queue}')[1]}
                   </p>
                 )}
               </div>
