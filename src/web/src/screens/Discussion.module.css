@@ -343,3 +343,27 @@
     background: var(--color-paper);
   }
 }
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stage select {
+  width: auto;
+  max-width: 100%;
+}
+
+/* Shown on phones too, where the header's other lines are hidden. */
+.head .stageName {
+  display: block;
+  font-weight: 600;
+}
+
+/* A quiet line at the top of the conversation it belongs to. */
+.topic {
+  text-align: center;
+  color: var(--color-muted);
+}

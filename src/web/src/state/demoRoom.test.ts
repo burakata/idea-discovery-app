@@ -60,6 +60,12 @@ describe('the demo room: who may open it', () => {
   })
 })
 
+// The sample's points of understanding, seeded as the snapshot's one paragraph.
+const snapshot = {
+  en: home.understanding.map((point) => point.en).join(' '),
+  tr: home.understanding.map((point) => point.tr).join(' '),
+}
+
 describe('the demo room: what it holds', () => {
   it('gives the sample project its own texts and content', () => {
     const state = viewingAs('burak')
@@ -68,7 +74,7 @@ describe('the demo room: what it holds', () => {
     expect(room.intro).toEqual(home.intro)
     expect(room.content.jobFlow).toEqual(state.rooms[home.id].jobFlow)
     expect(room.content.statements).toEqual(state.rooms[home.id].statements)
-    expect(room.content.understanding).toEqual(home.understanding)
+    expect(room.content.understanding).toEqual([snapshot])
     // Still unclear is the room's open statements, which the config seeds.
     expect(room.content.openQuestions).toEqual(
       home.statements.filter((statement) => statement.group === 'open').map((statement) => statement.text),
@@ -84,7 +90,7 @@ describe('the demo room: what it holds', () => {
     expect(room.title).toEqual(draft.title)
     expect(room.intro).toEqual(draft.intro)
     // The sample's content stays.
-    expect(room.content.understanding).toEqual(home.understanding)
+    expect(room.content.understanding).toEqual([snapshot])
   })
 
   it('has one active Conversation 1 in every room', () => {

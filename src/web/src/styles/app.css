@@ -4,3 +4,12 @@
   flex-direction: column;
   height: 100dvh;
 }
+
+/* A printed page flows over as many sheets as it needs. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+}

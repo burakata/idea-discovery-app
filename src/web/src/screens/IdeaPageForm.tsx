@@ -4,10 +4,11 @@ import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
-import { Select, TextInput } from '../components/Field'
+import { Select, TextArea, TextInput } from '../components/Field'
 import type { Lang } from '../languages'
 import { emptyBilingual, type Bilingual } from '../projects/types'
 import type {
+  ConversationSummary,
   JobFlowContent,
   OutputContents,
   OutputKind,
@@ -16,6 +17,7 @@ import type {
 } from '../state/context'
 import {
   cleanOutput,
+  guideChoices,
   moved,
   OUTPUT_LIMITS,
   STEP_ICONS,
@@ -41,6 +43,10 @@ const limitOf: Partial<Record<OutputError, number>> = {
   whatTooLong: OUTPUT_LIMITS.what,
   labelTooLong: OUTPUT_LIMITS.label,
   howTooLong: OUTPUT_LIMITS.how,
+  textTooLong: OUTPUT_LIMITS.snapshot,
+  topicTooLong: OUTPUT_LIMITS.topic,
+  questionTooLong: OUTPUT_LIMITS.question,
+  tooManyQuestions: OUTPUT_LIMITS.questions,
 }
 
 const errorText = (error: OutputError | undefined) =>
@@ -56,6 +62,9 @@ const iconLabels: Record<(typeof STEP_ICONS)[number], string> = {
 const emptyContent: { [K in OutputKind]: () => OutputContents[K] } = {
   jobFlow: () => ({ steps: [] }),
   similarBusinesses: () => ({ cards: [] }),
+  ideaSnapshot: () => ({ text: emptyBilingual() }),
+  // No conversation yet: the editor picks the first one it offers.
+  nextGuide: () => ({ conversationNumber: 0, topic: emptyBilingual(), questions: [] }),
 }
 
 interface EditorProps<K extends OutputKind> {
@@ -65,8 +74,9 @@ interface EditorProps<K extends OutputKind> {
   change: (draft: OutputContents[K]) => void
 }
 
-// Burak types what the idea page shows: the job flow and the similar businesses. Each is saved on
-// its own, and each save is a new version that owners see at once.
+// Burak types what the idea page shows (the job flow, the similar businesses, the idea snapshot)
+// and what the next conversation is about. Each is saved on its own, and each save is a new version
+// that owners see at once.
 export default function IdeaPageForm() {
   const { projectId = '' } = useParams()
   const { getProject } = useStore()
@@ -114,6 +124,16 @@ export default function IdeaPageForm() {
         >
           {(props) => <SimilarEditor {...props} />}
         </OutputSection>
+        <OutputSection
+          projectId={projectId}
+          kind="ideaSnapshot"
+          title={t.snapshotTitle}
+          hint={t.snapshotHint}
+          limits={fill(t.snapshotLimits, { max: String(OUTPUT_LIMITS.snapshot) })}
+        >
+          {(props) => <SnapshotEditor {...props} />}
+        </OutputSection>
+        <GuideSection key={projectId} projectId={projectId} />
       </div>
     </Page>
   )
@@ -130,16 +150,34 @@ const similarLimits = fill(t.similarLimits, {
   label: String(OUTPUT_LIMITS.label),
 })
 
+const guideLimits = fill(t.nextLimits, {
+  topic: String(OUTPUT_LIMITS.topic),
+  questions: String(OUTPUT_LIMITS.questions),
+  question: String(OUTPUT_LIMITS.question),
+})
+
 interface SectionProps<K extends OutputKind> {
   projectId: string
   kind: K
   title: string
   hint: string
   limits: string
+  // The next guide only: whose guide is read and saved, and the choice of it.
+  conversation?: number
+  choice?: (busy: boolean) => ReactNode
   children: (props: EditorProps<K>) => ReactNode
 }
 
-function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, limits, children }: SectionProps<K>) {
+function OutputSection<K extends OutputKind>({
+  projectId,
+  kind,
+  title,
+  hint,
+  limits,
+  conversation,
+  choice,
+  children,
+}: SectionProps<K>) {
   const { getOutput, saveOutput } = useStore()
   const [saved, setSaved] = useState<SavedOutput<K> | null>(null)
   const [draft, setDraft] = useState<OutputContents[K] | null>(null)
@@ -151,11 +189,20 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
 
   useEffect(() => {
     let current = true
-    getOutput(projectId, kind).then(
+    // Another conversation's guide starts from what is saved for it: typed text is not carried over.
+    setSaved(null)
+    setDraft(null)
+    setShown(false)
+    setResult(null)
+    setFailure(null)
+    getOutput(projectId, kind, conversation).then(
       (output) => {
         if (!current) return
         setSaved(output)
-        setDraft(output?.content ?? emptyContent[kind]())
+        const empty = emptyContent[kind]()
+        setDraft(
+          output?.content ?? (conversation === undefined ? empty : { ...empty, conversationNumber: conversation }),
+        )
       },
       (error: unknown) => {
         if (!current) return
@@ -167,7 +214,7 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
       current = false
     }
     // Loaded once per project: the store's functions change identity as the demo state changes.
-  }, [projectId, kind])
+  }, [projectId, kind, conversation])
 
   if (gone) return <Navigate to="/" replace />
 
@@ -210,6 +257,7 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
       </h2>
       <p className={styles.hint}>{hint}</p>
       <p className={styles.hint}>{limits}</p>
+      {choice?.(busy)}
       {!draft && !failure && <p role="status">{t.loading}</p>}
       {failure && !draft && <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>}
       {draft && (
@@ -226,7 +274,7 @@ function OutputSection<K extends OutputKind>({ projectId, kind, title, hint, lim
             </div>
           )}
           <p role="status" className={result === 'fixFirst' ? styles.error : styles.hint}>
-            {result ? t[result] : ''}
+            {result ? t[result === 'saved' && kind === 'nextGuide' ? 'savedGuide' : result] : ''}
           </p>
           <div className={styles.actions}>
             <Button variant="primary" disabled={busy} onClick={submit}>
@@ -246,6 +294,7 @@ function LineField({
   value,
   error,
   hint,
+  long,
   onChange,
 }: {
   id: string
@@ -253,16 +302,21 @@ function LineField({
   value: string
   error: string | null
   hint?: string
+  // A taller box for a paragraph or a question; it is still one line of text.
+  long?: boolean
   onChange: (value: string) => void
 }) {
   const note = error ?? hint
+  const Field = (long ? TextArea : TextInput) as typeof TextArea
   return (
     <div className={styles.language}>
       <label htmlFor={id}>{label}</label>
-      <TextInput
+      <Field
         id={id}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        rows={long ? 4 : undefined}
+        // The API takes no line breaks, so a typed or pasted one becomes a space.
+        onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ' '))}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? `${id}-note` : undefined}
       />
@@ -462,6 +516,157 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
           }
         >
           {t.addCard}
+        </Button>
+      </div>
+    </>
+  )
+}
+
+function SnapshotEditor({ draft, errors, shown, change }: EditorProps<'ideaSnapshot'>) {
+  return (
+    <div className={styles.languages}>
+      {formGroups().map(({ lang, label }) => (
+        <div key={lang} className={styles.language}>
+          <h3>{label}</h3>
+          <LineField
+            id={`snapshot-${lang}`}
+            label={t.snapshotText}
+            long
+            value={draft.text[lang]}
+            error={shown ? errorText(errors[`text.${lang}`]) : null}
+            onChange={(value) => change({ text: withLang(draft.text, lang, value) })}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// The next guide is kept per conversation, so choosing one loads what is saved for it.
+function GuideSection({ projectId }: { projectId: string }) {
+  const { listConversations } = useStore()
+  const [conversations, setConversations] = useState<ConversationSummary[] | null>(null)
+  const [failure, setFailure] = useState<ConsultantErrorKey | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
+  useEffect(() => {
+    let current = true
+    listConversations(projectId).then(
+      (list) => current && setConversations(list),
+      (error: unknown) => current && setFailure(error instanceof ApiError ? error.consultantKey : 'generic'),
+    )
+    return () => {
+      current = false
+    }
+    // Loaded once per project: the store's functions change identity as the demo state changes.
+  }, [projectId])
+
+  const choices = conversations ? guideChoices(conversations) : []
+  const number = picked ?? choices[0]?.number
+  // Until the conversations are in, nothing is read: which guide is not yet known.
+  if (number === undefined) {
+    return failure ? (
+      <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>
+    ) : (
+      <p role="status">{t.loading}</p>
+    )
+  }
+
+  return (
+    <OutputSection
+      projectId={projectId}
+      kind="nextGuide"
+      title={t.nextTitle}
+      hint={t.nextHint}
+      limits={guideLimits}
+      conversation={number}
+      choice={(busy) => (
+        <div className={styles.language}>
+          <label htmlFor="guide-conversation">{t.nextFor}</label>
+          <Select
+            id="guide-conversation"
+            value={number}
+            disabled={busy}
+            onChange={(event) => setPicked(Number(event.target.value))}
+          >
+            {choices.map((choice) => (
+              <option key={choice.number} value={choice.number}>
+                {fill(choice.active ? t.nextActive : t.nextUpcoming, { number: String(choice.number) })}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+    >
+      {(props) => <GuideEditor {...props} />}
+    </OutputSection>
+  )
+}
+
+function GuideEditor({ draft, errors, shown, change }: EditorProps<'nextGuide'>) {
+  return (
+    <>
+      <div className={styles.languages}>
+        {formGroups().map(({ lang, label }) => (
+          <div key={lang} className={styles.language}>
+            <h3>{label}</h3>
+            <LineField
+              id={`topic-${lang}`}
+              label={t.topic}
+              value={draft.topic[lang]}
+              error={shown ? errorText(errors[`topic.${lang}`]) : null}
+              onChange={(value) => change({ ...draft, topic: withLang(draft.topic, lang, value) })}
+            />
+          </div>
+        ))}
+      </div>
+      {draft.questions.map((question, index) => {
+        const number = String(index + 1)
+        return (
+          <fieldset key={index} className={styles.item}>
+            <legend>{fill(t.question, { number })}</legend>
+            <div className={styles.languages}>
+              {formGroups().map(({ lang, label }) => (
+                <div key={lang} className={styles.language}>
+                  <LineField
+                    id={`question-${index}-${lang}`}
+                    label={label}
+                    long
+                    value={question[lang]}
+                    error={shown ? errorText(errors[`question.${index}.${lang}`]) : null}
+                    onChange={(value) =>
+                      change({
+                        ...draft,
+                        questions: draft.questions.map((entry, i) =>
+                          i === index ? withLang(entry, lang, value) : entry,
+                        ),
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+            <div className={styles.actions}>
+              <Button
+                variant="quiet"
+                icon="remove"
+                aria-label={fill(t.removeQuestion, { number })}
+                onClick={() => change({ ...draft, questions: draft.questions.filter((_, i) => i !== index) })}
+              >
+                {t.remove}
+              </Button>
+            </div>
+          </fieldset>
+        )
+      })}
+      {errors.questions && <p className={styles.error}>{errorText(errors.questions)}</p>}
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          icon="add"
+          disabled={draft.questions.length >= OUTPUT_LIMITS.questions}
+          onClick={() => change({ ...draft, questions: [...draft.questions, emptyBilingual()] })}
+        >
+          {t.addQuestion}
         </Button>
       </div>
     </>

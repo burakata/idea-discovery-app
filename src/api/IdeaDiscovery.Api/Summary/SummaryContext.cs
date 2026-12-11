@@ -1,5 +1,6 @@
 using System.Text;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Lead;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Lead.LeadContext;
@@ -33,6 +34,7 @@ public static class SummaryContext
         var text = new StringBuilder();
         var instructions = await LoadInstructionsAsync(db, projectId, ct);
         AppendProject(text, project, instructions);
+        text.Append(await ApprovedOutputs.BlockAsync(db, projectId, window.Number, ct));
         var refs = await AppendSummaryAsync(db, projectId, text, ct);
         AppendMessages(text, window);
         text.AppendLine("Answer with the JSON object only, as your instructions describe. Use the statement refs and message numbers above.");

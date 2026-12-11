@@ -62,6 +62,9 @@ export interface RoomMember {
 // only whether the assistant is paused (Off).
 export type AiMode = 'off' | 'review' | 'automatic'
 
+// Where Burak says a conversation stands.
+export type ConversationStage = 'understanding' | 'checkingUnderstanding' | 'readyForNext'
+
 export interface ConversationSummary {
   number: number
   state: 'active' | 'finished'
@@ -71,6 +74,11 @@ export interface ConversationSummary {
   aiMode?: AiMode
   // True when the assistant is paused here (Off); left out otherwise. Owners see this alone.
   aiPaused?: true
+  // Absent means understanding (the client drops it).
+  stage?: Exclude<ConversationStage, 'understanding'>
+  // The topic Burak chose for this conversation; left out when it has none. The questions
+  // that go with it are his alone and are never in this list.
+  topic?: Bilingual
   // Burak's list only: his "stay high-level" instruction is on in this conversation.
   stayHighLevel?: boolean
 }
@@ -133,6 +141,7 @@ export interface MessagePage {
 // A type, not an interface, so the A16 test can read it as a plain record of lists.
 export type IdeaContent = {
   jobFlow: JobFlowStep[]
+  // "What we understand so far": the idea snapshot's one paragraph, or nothing before there is one.
   understanding: Text[]
   openQuestions: Text[]
   similarBusinesses: SimilarBusiness[]
@@ -147,9 +156,22 @@ export interface JobFlowContent {
 export interface SimilarBusinessesContent {
   cards: Array<{ label: Bilingual; how: Bilingual; url?: string }>
 }
+// A short paragraph about the idea. Empty in every language = removed.
+export interface IdeaSnapshotContent {
+  text: Bilingual
+}
+// What the next (or active) conversation is about. An empty topic with no questions = removed.
+// Owners see the topic only.
+export interface NextGuideContent {
+  conversationNumber: number
+  topic: Bilingual
+  questions: Bilingual[]
+}
 export interface OutputContents {
   jobFlow: JobFlowContent
   similarBusinesses: SimilarBusinessesContent
+  ideaSnapshot: IdeaSnapshotContent
+  nextGuide: NextGuideContent
 }
 export type OutputKind = keyof OutputContents
 // The latest saved version of one output.
@@ -160,7 +182,10 @@ export interface SavedOutput<K extends OutputKind = OutputKind> {
 }
 
 // What the idea page shows, read by that page alone: the room itself carries none of it.
-export type IdeaPageContent = Omit<IdeaContent, 'statements'>
+export type IdeaPageContent = Omit<IdeaContent, 'statements'> & {
+  // Whether the shared summary holds any statement, for the print version's link.
+  hasStatements: boolean
+}
 
 export interface Room {
   id: string
@@ -491,6 +516,8 @@ export interface Store {
   startConversation: (projectId: string) => Promise<ConversationSummary>
   // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
   setAiMode: (projectId: string, number: number, mode: AiMode) => Promise<void>
+  // Burak sets the stage of the active conversation. 409 when it is no longer active.
+  setStage: (projectId: string, number: number, stage: ConversationStage) => Promise<void>
   // Burak turns "stay high-level" on or off for the active conversation. 409 when it is no longer active.
   setStayHighLevel: (projectId: string, number: number, on: boolean) => Promise<void>
 
@@ -582,10 +609,15 @@ export interface Store {
   // Turns a finished run's suggested text into a draft in the queue; it waits for Burak's approval.
   sendRunToQueue: (projectId: string, runId: string) => Promise<void>
 
-  // The idea page's job flow and similar businesses, Burak's alone. `getOutput` is the latest version
+  // What Burak types for the idea page and the next conversation, his alone. `getOutput` is the latest version
   // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
   // returns the latest. A refusal throws an ApiError; the screens show text for its `consultantKey`.
-  getOutput: <K extends OutputKind>(projectId: string, kind: K) => Promise<SavedOutput<K> | null>
+  // `conversation` asks for the next guide of that conversation.
+  getOutput: <K extends OutputKind>(
+    projectId: string,
+    kind: K,
+    conversation?: number,
+  ) => Promise<SavedOutput<K> | null>
   saveOutput: <K extends OutputKind>(
     projectId: string,
     kind: K,

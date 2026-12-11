@@ -4,6 +4,7 @@
 import { DEFAULT_LANG, isLang } from '../languages'
 import type {
   AiMode,
+  ConversationStage,
   ConversationSummary,
   IdeaContent,
   MessagePage,
@@ -16,6 +17,7 @@ import { assistant as assistantPerson } from '../projects/types'
 import { isAiMode } from '../state/aiMode'
 import { cleanOptions, MIN_OPTIONS } from '../state/questionRules'
 import { ApiError, type ApiClient } from './client'
+import { toBilingual } from './summary'
 
 // The one writer id the AI assistant has, in both builds.
 const assistantId = assistantPerson.id
@@ -33,6 +35,7 @@ export function toConversations(rows: unknown): ConversationSummary[] {
   const found: ConversationSummary[] = []
   for (const row of rows as Row[]) {
     if (!row || typeof row.number !== 'number' || !Number.isInteger(row.number)) continue
+    const topic = toBilingual(row.topic)
     found.push({
       number: row.number,
       state: row.state === 'active' ? 'active' : 'finished',
@@ -41,6 +44,9 @@ export function toConversations(rows: unknown): ConversationSummary[] {
       // Only what the server sent: an owner's row has no mode, and nothing is guessed.
       ...(isAiMode(row.aiMode) ? { aiMode: row.aiMode } : {}),
       ...(row.aiPaused === true ? { aiPaused: true as const } : {}),
+      // A stage this client does not know is shown as the first one.
+      ...(row.stage === 'checkingUnderstanding' || row.stage === 'readyForNext' ? { stage: row.stage } : {}),
+      ...(topic ? { topic } : {}),
       ...(typeof row.stayHighLevel === 'boolean' ? { stayHighLevel: row.stayHighLevel } : {}),
     })
   }
@@ -170,6 +176,10 @@ export function createConversationApi(api: ApiClient) {
     // Burak's switch. The answer is not read: the list shows the mode.
     async setAiMode(projectId: string, number: number, mode: AiMode): Promise<void> {
       await api.post(`/consultant/projects/${id(projectId)}/conversations/${number}/ai-mode`, { mode })
+    },
+
+    async setStage(projectId: string, number: number, stage: ConversationStage): Promise<void> {
+      await api.post(`/consultant/projects/${id(projectId)}/conversations/${number}/stage`, { stage })
     },
 
     // Burak's "stay high-level" switch. The answer is not read: the list shows it.

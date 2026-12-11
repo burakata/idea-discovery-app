@@ -14,7 +14,7 @@ import { ModeSwitch } from '../components/ModeSwitch'
 import { Pill } from '../components/Pill'
 import { Question } from '../components/Question'
 import { isOff, needsOffConfirm, showsPausedLine, switchMode } from '../state/aiMode'
-import type { AiMode, ConversationSummary, Room } from '../state/context'
+import type { AiMode, ConversationStage, ConversationSummary, Room } from '../state/context'
 import { hasOpenDraft, showsAsk } from '../state/draftRules'
 import { leadCommands, reviewerFocuses } from '../state/facilitator'
 import {
@@ -60,7 +60,7 @@ function actionKey(failure: unknown): ErrorKey {
 function Thread({ room }: { room: Room }) {
   const store = useStore()
   const { me } = store
-  const { t, lang, time, translationOf } = useT()
+  const { t, lang, time, translationOf, pick } = useT()
   // The demo's own text (scripted tag, simulated notice) only exists in the demo build.
   const demo = __DEMO__ ? useDemoT() : null
   const [params, setParams] = useSearchParams()
@@ -110,6 +110,7 @@ function Thread({ room }: { room: Room }) {
   const nextNumber = Math.max(...conversations.map((conversation) => conversation.number)) + 1
   const mode = switchMode({ isConsultant }, shown)
   const off = isOff(shown)
+  const stage = shown?.stage ?? 'understanding'
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
 
   useEffect(() => {
@@ -281,6 +282,12 @@ function Thread({ room }: { room: Room }) {
       },
     )
 
+  const changeStage = (next: ConversationStage) =>
+    run(
+      () => store.setStage(room.id, number, next),
+      () => {},
+    )
+
   const finish = () =>
     run(
       () => store.finishConversation(room.id),
@@ -399,6 +406,24 @@ function Thread({ room }: { room: Room }) {
                 <Pill tone="info">{c.facilitator.stayHighLevel.pill}</Pill>
               )}
             </h1>
+            {shown && isConsultant && shown.state === 'active' ? (
+              <label className={styles.stage}>
+                <span>{t.discussion.stageLabel}</span>
+                <Select
+                  value={stage}
+                  disabled={busy}
+                  onChange={(event) => void changeStage(event.target.value as ConversationStage)}
+                >
+                  {(Object.keys(t.discussion.stages) as ConversationStage[]).map((value) => (
+                    <option key={value} value={value}>
+                      {t.discussion.stages[value]}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ) : (
+              shown && <p className={styles.stageName}>{t.discussion.stages[stage]}</p>
+            )}
             {shown?.state === 'active' && <p>{t.discussion.sub}</p>}
           </div>
           <button
@@ -524,6 +549,9 @@ function Thread({ room }: { room: Room }) {
         </p>
 
         <ul className={styles.thread}>
+          {shown?.topic && (
+            <li className={styles.topic}>{fill(t.discussion.nextTopic, { topic: pick(shown.topic).text })}</li>
+          )}
           {!state?.loaded && (
             <li>
               <Empty>{t.discussion.loading}</Empty>
@@ -696,6 +724,9 @@ function Thread({ room }: { room: Room }) {
         >
           <div className={styles.dialogBody}>
             <p>{t.discussion.finishBody}</p>
+            <Button variant="quiet" icon="edit" to={roomPath(room.id, 'idea-page')}>
+              {t.discussion.writeNext}
+            </Button>
             {actionError && (
               <div role="alert">
                 <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>

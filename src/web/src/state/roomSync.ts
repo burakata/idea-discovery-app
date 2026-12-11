@@ -21,7 +21,9 @@ export function sameConversations(a: ConversationSummary[], b: ConversationSumma
         x.state === b[i].state &&
         x.finishedAt === b[i].finishedAt &&
         x.aiMode === b[i].aiMode &&
-        x.aiPaused === b[i].aiPaused,
+        x.aiPaused === b[i].aiPaused &&
+        x.stage === b[i].stage &&
+        JSON.stringify(x.topic) === JSON.stringify(b[i].topic),
     )
   )
 }

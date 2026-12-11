@@ -78,7 +78,7 @@ public class IdeaOutputsTests
         Assert.True(steps[1].GetProperty("unknown").GetBoolean());
         var card = idea.GetProperty("similarBusinesses").GetProperty("cards")[0];
         Assert.Equal("https://example.com/a", card.GetProperty("url").GetString());
-        Assert.Equal(["jobFlow", "similarBusinesses"], idea.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        Assert.Equal(["jobFlow", "similarBusinesses", "snapshot"], idea.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.DoesNotContain("number", idea.GetRawText());
         Assert.DoesNotContain("createdBy", idea.GetRawText());
     }

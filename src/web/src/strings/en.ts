@@ -152,7 +152,7 @@ const en = {
     unknownStep: 'Not known yet',
     understandingTitle: 'What we understand so far',
     understandingSub: 'What we think so far. None of it is settled.',
-    interpretationsTitle: 'Early interpretations',
+    print: 'Print version',
     loadFailed: 'The idea page could not be loaded. Reload the page to try again.',
     unclearTitle: 'What is still unclear',
     unclearSub: 'Questions we would like to ask you in the discussion.',
@@ -230,6 +230,15 @@ const en = {
     newMessage: 'New message from {name}',
     newerTitle: 'A newer conversation has started.',
     newerGo: 'Go to conversation {number}',
+    nextTopic: 'Topic of this conversation: {topic}',
+    stageLabel: 'Stage',
+    stages: {
+      understanding: 'Understanding the idea',
+      checkingUnderstanding: 'Checking we understood you',
+      readyForNext: 'Nearly done here; you can still write',
+    },
+    // In Burak's finish dialog.
+    writeNext: 'Write the snapshot and next topic',
     // Short multiple-choice questions: the app's own two options, and the answer's lines.
     somethingElse: 'Something else',
     notDecided: 'Not decided',
@@ -237,6 +246,14 @@ const en = {
     answerNoteLabel: 'Add a note (optional)',
     answerHint: 'Tap one and press Send, or write your own below.',
     answerToEarlier: 'Answer to an earlier question',
+  },
+  // The page made for printing: the idea and the shared summary together.
+  print: {
+    button: 'Print or save',
+    back: 'Back to the idea',
+    date: 'Printed {date}',
+    tellUs: 'Tell us in the app whether each one is right.',
+    loadFailed: 'This page could not be loaded. Reload the page to try again.',
   },
   summary: {
     title: 'Shared summary',

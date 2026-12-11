@@ -5,6 +5,7 @@ import type {
   AgentRole,
   AgentRunState,
   AiMode,
+  ConversationStage,
   DraftFailure,
   Invitation,
   OutputKind,
@@ -126,6 +127,8 @@ export interface DemoConversation {
   startedAt: string
   finishedAt: string | null
   aiMode: AiMode
+  // Absent = "understanding".
+  stage?: ConversationStage
   // Burak's "stay high-level" instruction (simulated in the demo).
   stayHighLevel?: boolean
   messages: Message[]

@@ -1,5 +1,6 @@
 using System.Text;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Summary;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Lead.LeadContext;
@@ -36,6 +37,7 @@ public static class SpecialistContext
         var text = new StringBuilder();
         var instructions = await LoadInstructionsAsync(db, projectId, ct);
         AppendProject(text, project, instructions);
+        text.Append(await ApprovedOutputs.BlockAsync(db, projectId, window.Number, ct));
         var summary = role == AgentRole.ClarityReviewer;
         if (summary) await SummaryContext.AppendSummaryAsync(db, projectId, text, ct);
         AppendMessages(text, window);

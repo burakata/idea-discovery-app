@@ -1,0 +1,60 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.sheet {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-5);
+  overflow-wrap: anywhere;
+  background: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.sheet section {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+/* The flow and the lists take the sheet's width. */
+.sheet section > ol,
+.items {
+  justify-self: stretch;
+}
+
+.items {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.items li {
+  break-inside: avoid;
+}
+
+.small {
+  color: var(--color-muted-strong);
+  font-size: var(--text-sm);
+}
+
+@media print {
+  .controls {
+    display: none;
+  }
+
+  .sheet {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .sheet section {
+    display: block;
+    margin-top: var(--space-5);
+  }
+}

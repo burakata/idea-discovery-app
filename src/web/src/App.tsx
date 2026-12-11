@@ -13,6 +13,7 @@ import Privacy from './screens/Privacy'
 import Idea from './screens/Idea'
 import IdeaPageForm from './screens/IdeaPageForm'
 import People from './screens/People'
+import Print from './screens/Print'
 import ProjectForm from './screens/ProjectForm'
 import Projects from './screens/Projects'
 import Queue from './screens/Queue'
@@ -89,6 +90,7 @@ function AppRoutes() {
           <Route index element={<Idea />} />
           <Route path="discussion" element={<Discussion />} />
           <Route path="summary" element={<Summary />} />
+          <Route path="print" element={<Print />} />
           <Route path="queue" element={<QueueScreen />} />
           <Route path="activity" element={<QueueScreen activity />} />
           {/* The demo's private notes. */}

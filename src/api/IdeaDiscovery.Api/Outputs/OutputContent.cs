@@ -17,6 +17,10 @@ public static class OutputContent
     public const int MaxLabelLength = 60;
     public const int MaxHowLength = 300;
     public const int MaxUrlLength = 300;
+    public const int MaxSnapshotLength = 600;
+    public const int MaxTopicLength = 120;
+    public const int MaxQuestions = 3;
+    public const int MaxQuestionLength = 200;
 
     public static readonly IReadOnlyList<string> Icons = ["people", "discussion", "send", "check"];
 
@@ -30,6 +34,8 @@ public static class OutputContent
     {
         "job-flow" => OutputKind.JobFlow,
         "similar-businesses" => OutputKind.SimilarBusinesses,
+        "idea-snapshot" => OutputKind.IdeaSnapshot,
+        "next-guide" => OutputKind.NextGuide,
         _ => null,
     };
 
@@ -37,6 +43,8 @@ public static class OutputContent
     {
         OutputKind.JobFlow => "job-flow",
         OutputKind.SimilarBusinesses => "similar-businesses",
+        OutputKind.IdeaSnapshot => "idea-snapshot",
+        OutputKind.NextGuide => "next-guide",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -45,10 +53,29 @@ public static class OutputContent
     private sealed record CardIn(Dictionary<string, string?>? Label, Dictionary<string, string?>? How, string? Url);
     private sealed record CardsIn(List<CardIn?>? Cards);
 
-    private sealed record StepOut(Dictionary<string, string> Who, Dictionary<string, string> What, bool Unknown, string Icon);
-    private sealed record JobFlowOut(List<StepOut> Steps);
+    public sealed record StepOut(Dictionary<string, string> Who, Dictionary<string, string> What, bool Unknown, string Icon);
+    public sealed record JobFlowOut(List<StepOut> Steps);
     private sealed record CardOut(Dictionary<string, string> Label, Dictionary<string, string> How, string? Url);
     private sealed record CardsOut(List<CardOut> Cards);
+
+    private sealed record SnapshotIn(Dictionary<string, string?>? Text);
+    private sealed record GuideIn(int? ConversationNumber, Dictionary<string, string?>? Topic, List<Dictionary<string, string?>?>? Questions);
+
+    // As stored. An empty text, or an empty topic (which has no questions), means it was removed.
+    public sealed record Snapshot(Dictionary<string, string> Text)
+    {
+        [JsonIgnore]
+        public bool IsEmpty => Text.Values.All(string.IsNullOrEmpty);
+    }
+
+    public sealed record Guide(int ConversationNumber, Dictionary<string, string> Topic, List<Dictionary<string, string>> Questions)
+    {
+        [JsonIgnore]
+        public bool IsEmpty => Topic.Values.All(string.IsNullOrEmpty);
+    }
+
+    // Reads stored content, which Normalise wrote.
+    public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Json)!;
 
     // The normalised JSON of the content, or null when anything in it is refused.
     public static string? Normalise(OutputKind kind, JsonElement body)
@@ -59,6 +86,8 @@ public static class OutputContent
             {
                 OutputKind.JobFlow => JobFlow(body.Deserialize<JobFlowIn>(Json)),
                 OutputKind.SimilarBusinesses => Cards(body.Deserialize<CardsIn>(Json)),
+                OutputKind.IdeaSnapshot => IdeaSnapshot(body.Deserialize<SnapshotIn>(Json)),
+                OutputKind.NextGuide => NextGuide(body.Deserialize<GuideIn>(Json)),
                 _ => null,
             };
         }
@@ -97,6 +126,36 @@ public static class OutputContent
         }
         return JsonSerializer.Serialize(new CardsOut(clean), Json);
     }
+
+    private static string? IdeaSnapshot(SnapshotIn? body)
+    {
+        if (body?.Text is null) return null;
+        var text = Empty(body.Text) ?? Bilingual(body.Text, MaxSnapshotLength);
+        return text is null ? null : JsonSerializer.Serialize(new Snapshot(text), Json);
+    }
+
+    // Whether a guide may be for this conversation number is the endpoint's to check.
+    private static string? NextGuide(GuideIn? body)
+    {
+        if (body?.ConversationNumber is not { } number || number < 1) return null;
+        if (body.Topic is null || body.Questions is not { Count: <= MaxQuestions } raw) return null;
+        // Only a guide with no questions may have an empty topic: that removes it.
+        var topic = (raw.Count == 0 ? Empty(body.Topic) : null) ?? Bilingual(body.Topic, MaxTopicLength);
+        if (topic is null) return null;
+        var questions = new List<Dictionary<string, string>>();
+        foreach (var question in raw)
+        {
+            if (Bilingual(question, MaxQuestionLength) is not { } clean) return null;
+            questions.Add(clean);
+        }
+        return JsonSerializer.Serialize(new Guide(number, topic, questions), Json);
+    }
+
+    // An empty text in every language, when nothing is written in any; otherwise null.
+    private static Dictionary<string, string>? Empty(Dictionary<string, string?> raw) =>
+        Languages.All.All(language => raw.TryGetValue(language, out var value) && value?.Trim() == "")
+            ? Languages.All.ToDictionary(language => language, _ => "")
+            : null;
 
     // One trimmed, non-empty line per language in the registry, in its order; null otherwise.
     private static Dictionary<string, string>? Bilingual(Dictionary<string, string?>? raw, int max)
