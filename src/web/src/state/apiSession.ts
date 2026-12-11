@@ -4,7 +4,9 @@
 import { ApiError, createApiClient, type ErrorKey } from '../api/client'
 import { bilingualFrom, createConsultantApi } from '../api/consultant'
 import { createDraftApi } from '../api/drafts'
+import { createIdeaApi } from '../api/idea'
 import { createJoinApi } from '../api/join'
+import { createOutputApi } from '../api/outputs'
 import { createPrivacyApi } from '../api/privacy'
 import { createSummaryApi } from '../api/summary'
 import { createAgentRunApi } from '../api/agentRuns'
@@ -13,6 +15,7 @@ import { createConversationApi, emptyContent, toConversations } from '../api/roo
 import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
 import { browserClipboard, copyLink, type Clipboard } from './copyLink'
 import { languageToSave } from './sessionRules'
+import { openQuestionsOf } from './roomRules'
 import type {
   InviteInput,
   JoinInput,
@@ -21,6 +24,7 @@ import type {
   NoticeKey,
   ProjectCard,
   ProjectDraft,
+  IdeaPageContent,
   Room,
   SessionStatus,
 } from './context'
@@ -133,6 +137,8 @@ export function createApiSession(options: SessionOptions = {}) {
   const conversationApi = createConversationApi(api)
   const draftApi = createDraftApi(api)
   const summaryApi = createSummaryApi(api)
+  const ideaApi = createIdeaApi(api)
+  const outputApi = createOutputApi(api)
   const proposalApi = createSummaryProposalApi(api)
   const agentRunApi = createAgentRunApi(api)
   const clipboard = () => options.clipboard ?? browserClipboard()
@@ -263,6 +269,12 @@ export function createApiSession(options: SessionOptions = {}) {
         content: emptyContent(),
       }
     },
+    // What the idea page shows, read by that page alone. The open questions are the shared summary's
+    // own, read as its screen does. There is no understanding in the api build yet.
+    async loadIdea(projectId: string): Promise<IdeaPageContent> {
+      const [idea, statements] = await Promise.all([ideaApi.read(projectId), summaryApi.list(projectId)])
+      return { ...idea, understanding: [], openQuestions: openQuestionsOf(statements) }
+    },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
     listConversations: conversationApi.list,
     readMessages: conversationApi.read,
@@ -286,6 +298,10 @@ export function createApiSession(options: SessionOptions = {}) {
     listSessions: consultantApi.listSessions,
     endSession: consultantApi.endSession,
     removeMember: consultantApi.removeMember,
+
+    // The idea page's job flow and similar businesses, Burak's alone: the server refuses anyone else.
+    getOutput: outputApi.get,
+    saveOutput: outputApi.save,
 
     // The shared summary: checked and mapped in api/summary.ts. The server decides who may do what.
     loadSummary: summaryApi.list,

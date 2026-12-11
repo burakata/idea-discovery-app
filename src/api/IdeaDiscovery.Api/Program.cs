@@ -5,6 +5,7 @@ using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
 using IdeaDiscovery.Api.Specialists;
@@ -18,6 +19,19 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// On the server the log is one JSON line per entry with UTC times, easy to grep in `docker compose logs`.
+// Development keeps the plain console.
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o =>
+    {
+        o.UseUtcTimestamp = true;
+        o.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+        o.JsonWriterOptions = new System.Text.Json.JsonWriterOptions { Indented = false };
+    });
+}
 
 // Every setting is read first; the app then refuses to start once, naming each
 // problem. Outside Development that includes a strong token key, an https public
@@ -286,6 +300,7 @@ app.MapConsultant();
 app.MapProjects();
 app.MapProjectImages();
 app.MapConversations();
+app.MapOutputs();
 app.MapSummary();
 app.MapSummaryProposals();
 app.MapSpecialists();

@@ -11,6 +11,7 @@ import Discussion from './screens/Discussion'
 import Home from './screens/Home'
 import Privacy from './screens/Privacy'
 import Idea from './screens/Idea'
+import IdeaPageForm from './screens/IdeaPageForm'
 import People from './screens/People'
 import ProjectForm from './screens/ProjectForm'
 import Projects from './screens/Projects'
@@ -80,6 +81,7 @@ function AppRoutes() {
       />
       <Route path="/projects/new" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
       <Route path="/projects/:projectId/edit" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
+      <Route path="/projects/:projectId/idea-page" element={<ConsultantScreen><IdeaPageForm /></ConsultantScreen>} />
       <Route path="/projects/:projectId/people" element={<ConsultantScreen><People /></ConsultantScreen>} />
       {/* A project's room, for both builds. Rooms are for signed-in people only. */}
       <Route element={<SignedInOnly />}>

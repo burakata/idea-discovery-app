@@ -1,9 +1,16 @@
 // Small rules of the room, as plain code so they can be tested.
+import type { Text } from '../projects/types'
 import type { ConversationSummary, Room, RoomMember } from './context'
 
 // Where a project's room lives. The one place that builds these addresses.
 export function roomPath(projectId: string, section = ''): string {
   return `/projects/${encodeURIComponent(projectId)}${section ? `/${section}` : ''}`
+}
+
+// The idea page's "still unclear": the shared summary's open statements, as they stand now. The
+// summary a screen reads holds no removed statement, so none is ever listed.
+export function openQuestionsOf(statements: Array<{ group: string; text: Text }>): Text[] {
+  return statements.filter((statement) => statement.group === 'open').map((statement) => statement.text)
 }
 
 // Whether the idea page's hero shows the project's image instead of the illustration: the

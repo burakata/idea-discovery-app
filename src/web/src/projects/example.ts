@@ -10,7 +10,6 @@ export const example: Project = {
   },
   jobFlow: [],
   understanding: [],
-  unclear: [],
   similarBusinesses: [],
   participants: [burak, assistant],
   statements: [],

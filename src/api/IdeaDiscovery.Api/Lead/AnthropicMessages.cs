@@ -6,9 +6,12 @@ namespace IdeaDiscovery.Api.Lead;
 
 // A failure the workers store as the failure reason. The message is the reason
 // itself: no provider text, and nothing that could hold what people wrote.
-public sealed class LeadModelException(string reason) : Exception(reason)
+public sealed class LeadModelException(string reason, int? status = null) : Exception(reason)
 {
     public string Reason { get; } = reason;
+
+    // The provider's HTTP status, when it answered with one (for the operational log only).
+    public int? Status { get; } = status;
 }
 
 // The one place that calls Anthropic's Messages API, through the official C# SDK, for
@@ -55,10 +58,10 @@ public sealed class AnthropicMessages
             // The SDK's own timeout, not the worker's.
             throw new LeadModelException("timeout");
         }
-        catch (AnthropicRateLimitException) { throw new LeadModelException("rate_limited"); }
-        catch (Anthropic5xxException) { throw new LeadModelException("provider_unavailable"); }
+        catch (AnthropicRateLimitException ex) { throw new LeadModelException("rate_limited", (int)ex.StatusCode); }
+        catch (Anthropic5xxException ex) { throw new LeadModelException("provider_unavailable", (int)ex.StatusCode); }
         catch (AnthropicIOException) { throw new LeadModelException("connection"); }
-        catch (AnthropicApiException) { throw new LeadModelException("error"); }
+        catch (AnthropicApiException ex) { throw new LeadModelException("error", (int)ex.StatusCode); }
 
         if (response.StopReason == "refusal") throw new LeadModelException("refusal");
         // Cut off at the limit: never hand a half-finished text to any caller.

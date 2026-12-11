@@ -76,7 +76,7 @@ Read before planning: the Phase 1 PRD,
   Never inline or duplicate them in code.
 - Email texts live in `src/api/IdeaDiscovery.Api/Mail/Templates/`, one file
   per email and language, checked at startup. No language checks in code:
-  one place knows the languages (docs/engineering.md §15).
+  one place knows the languages (docs/engineering.md Â§15).
 - `docs/reference/` holds the earlier prototype, screenshots and the printed
   feedback document. Reference only; do not copy its code structure.
 
@@ -140,6 +140,7 @@ and the shared summary (`GET /projects/{id}/summary`, an owner's
 and the Lead's suggestions for the shared summary, all Burak's (`/consultant/projects/{id}/summary-proposals` to
 ask and to read, and `.../{proposalId}/approve` and `reject`; allowed in every AI mode, never confirmed, and
 owners never see them),
+and the idea page's job flow and similar businesses, typed by Burak as versions (his `/consultant/projects/{id}/outputs/{kind}`, `job-flow` or `similar-businesses`, to read and save; members' `GET /projects/{id}/idea` returns the latest version of each),
 and the private specialists' runs, all Burak's (`POST` and `GET /consultant/projects/{id}/agent-runs`: the Clarity Reviewer
 or the Domain Specialist reads the active conversation, allowed in every AI mode, never shown to owners; `.../agent-runs/{runId}/to-queue` turns a suggested text into an ordinary draft for his queue; his queue and the AI activity screen show them),
 and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/drafts`,

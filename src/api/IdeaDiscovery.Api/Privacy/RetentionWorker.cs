@@ -12,7 +12,10 @@ public sealed class RetentionWorker(
     public static readonly TimeSpan CopyEvery = TimeSpan.FromHours(1);
     public const int CopiesPerCleanUp = 24;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        OpsLog.RunWorkerAsync(log, nameof(RetentionWorker), () => RunAsync(stoppingToken));
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         try
         {

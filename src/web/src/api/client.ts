@@ -55,6 +55,7 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   invitation_not_open: 'invitationNotOpen',
   cannot_remove_consultant: 'cannotRemoveConsultant',
   try_later: 'tryLater',
+  output_changed: 'outputChanged',
   request_not_waiting: 'requestNotWaiting',
   image_not_valid: 'imageNotValid',
   // The assistant's drafts.

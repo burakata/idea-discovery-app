@@ -62,19 +62,29 @@ public sealed partial class LeadWorker
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.InstructionsVersion, instructionsVersion), stop));
 
         // The prompt asks for both languages together, so no single reply language is passed.
-        var (output, failure) = await CallModelAsync(
-            new LeadModelRequest(summaryPrompt.Text, built.Text, Languages.Default, LeadRequestKind.SummaryProposals), id, stop);
+        var call = await CallModelAsync(
+            new LeadModelRequest(summaryPrompt.Text, built.Text, Languages.Default, LeadRequestKind.SummaryProposals), stop);
+        var (output, failure) = (call.Output, call.Failure);
+        void Logged(string outcome, string? error) =>
+            LogCall(OpsLog.SummaryProposals, outcome, run.ProjectId, run.ConversationId, id, call, error);
         if (failure is not null)
         {
+            Logged(OpsLog.Failed, failure);
             await FinishRunAsync(db, id, SummaryProposalRunState.Failed, failure, built.LastSequence, []);
             return;
         }
 
         var result = SummaryProposalOutput.Parse(output, built.Statements, built.Messages);
         if (!result.Valid)
+        {
+            Logged(OpsLog.Failed, "invalid_output");
             await FinishRunAsync(db, id, SummaryProposalRunState.Failed, "invalid_output", built.LastSequence, []);
+        }
         else
+        {
+            Logged(OpsLog.Ok, null);
             await FinishRunAsync(db, id, SummaryProposalRunState.Done, null, built.LastSequence, result.Proposals);
+        }
     }
 
     // Only a run that is still Drafting changes. The proposals are stored in the same

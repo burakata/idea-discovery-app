@@ -6,7 +6,9 @@ import type {
   AiMode,
   DraftFailure,
   Invitation,
+  OutputKind,
   ProposalRun,
+  SavedOutput,
   SignInSession,
   SummarySource,
 } from './context'
@@ -139,11 +141,18 @@ export interface DemoAgentRun {
   updatedAt: string
 }
 
+// One saved version of an output Burak typed; the highest number is the current one.
+export type DemoOutputs = { [K in OutputKind]: Array<SavedOutput<K>> }
+
 export interface Room {
   // Oldest first. At most one is active.
   conversations: DemoConversation[]
   statements: Statement[]
+  // The steps the idea page shows: the job flow's latest version, kept in step with `outputs`. The
+  // queue's job-flow changes are made on these.
   jobFlow: JobFlowStep[]
+  // Every version Burak saved of the idea page's job flow and similar businesses.
+  outputs: DemoOutputs
   queue: QueueItem[]
   // The suggestions the demo's simulated run finds next, in order. The Lead's real run reads the
   // discussion; the demo has no reading, so what it finds is scripted here.

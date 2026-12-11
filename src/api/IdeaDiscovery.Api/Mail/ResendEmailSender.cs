@@ -6,7 +6,12 @@ namespace IdeaDiscovery.Api.Mail;
 
 // The email could not be delivered. The message holds a status code at most,
 // never the address, subject, body or key.
-public sealed class EmailDeliveryException(string message) : Exception(message);
+// Attempts and Status (when Resend answered) are for the operational log.
+public sealed class EmailDeliveryException(string message, int attempts = 1, int? status = null) : Exception(message)
+{
+    public int Attempts { get; } = attempts;
+    public int? Status { get; } = status;
+}
 
 // Sends through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email).
 // One call to SendAsync is one email: the same Idempotency-Key goes with every
@@ -51,6 +56,7 @@ public sealed class ResendEmailSender : IEmailSender
         {
             TimeSpan? retryAfter = null;
             string failure;
+            int? lastStatus = null;
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent.Create(payload) };
@@ -63,10 +69,11 @@ public sealed class ResendEmailSender : IEmailSender
                 if (status != StatusCodes.Status429TooManyRequests && status < 500)
                 {
                     _log.LogError("Resend refused an email (status {Status}), so it was not retried. Check Email:Resend:ApiKey and Email:From.", status);
-                    throw new EmailDeliveryException($"Resend refused the email (status {status}).");
+                    throw new EmailDeliveryException($"Resend refused the email (status {status}).", attempt, status);
                 }
                 retryAfter = RetryAfter(response.Headers.RetryAfter);
                 failure = $"status {status}";
+                lastStatus = status;
             }
             catch (HttpRequestException)
             {
@@ -80,7 +87,7 @@ public sealed class ResendEmailSender : IEmailSender
             if (attempt >= MaxAttempts)
             {
                 _log.LogError("An email could not be sent through Resend after {Attempts} attempts ({Failure}).", attempt, failure);
-                throw new EmailDeliveryException($"Resend did not accept the email after {attempt} attempts ({failure}).");
+                throw new EmailDeliveryException($"Resend did not accept the email after {attempt} attempts ({failure}).", attempt, lastStatus);
             }
             _log.LogWarning("An email attempt to Resend failed ({Failure}, attempt {Attempt} of {Max}); trying again.", failure, attempt, MaxAttempts);
             await _delay(retryAfter ?? FirstBackoff * Math.Pow(2, attempt - 1), cancellationToken);
