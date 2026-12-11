@@ -267,7 +267,8 @@ The script:
   particular commit, add `-Commit <id>`: it refuses one that is not on `main` or whose
   images were not published.
 - takes the deploy files from that commit, not from your working folder: `update.sh`,
-  `rollback.sh`, `cleanup.sh`, `lib.sh`, `docker-compose.yml` and `.env.example`. The
+  `rollback.sh`, `cleanup.sh` with its two `delete-*.sql` files, `lib.sh`, `docker-compose.yml`
+  and `.env.example`. The
   Caddyfile is built into the web image, so it never needs copying.
 - checks the server, reading nothing secret: that `.env` exists (it never reads or copies
   it), that `sqlite3` and Docker are there, and which build runs. It refuses the build that
@@ -284,14 +285,14 @@ The script:
 
 Use a commit whose **Publish images** job in GitHub Actions is green. **If anything in
 `deploy/` changed** since your last update (`update.sh`, `rollback.sh`,
-`cleanup.sh`, `lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
+`cleanup.sh`, the `delete-*.sql` files, `lib.sh` or `docker-compose.yml`), copy those files to the server first, from a
 checkout of the same commit: the server keeps the copies from step 6 and never refreshes
 them itself. Copy the files, not the folder (`scp -r deploy` would put a second `deploy`
 inside the existing one). The command names each file, so it works the same from
 PowerShell, and the server's `.env` is never touched:
 
 ```
-scp deploy/update.sh deploy/rollback.sh deploy/cleanup.sh deploy/lib.sh deploy/docker-compose.yml deploy/.env.example burak@<server IPv4>:~/idea-discovery/
+scp deploy/update.sh deploy/rollback.sh deploy/cleanup.sh deploy/delete-person.sql deploy/delete-project.sql deploy/lib.sh deploy/docker-compose.yml deploy/.env.example burak@<server IPv4>:~/idea-discovery/
 ssh burak@<server IPv4> 'chmod +x ~/idea-discovery/*.sh'
 ```
 
@@ -341,18 +342,20 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
   request back in. So, with the API still stopped, the script runs
   `sudo bash ./cleanup.sh replay` on the restored database and the one it replaced. That repeats
   member removals (unless the person was added again afterwards), invitation revocations,
-  join-request rejections, and people and join requests you deleted by hand. It also
-  removes invitations and join requests that the replaced database no longer has (the app
-  never deletes them, only you do, so someone who joined after the copy and was then
+  join-request rejections, people and projects you deleted (in the app or by hand) and join
+  requests you deleted by hand. It also
+  removes invitations and join requests that the replaced database no longer has (only a
+  deletion removes them, so someone who joined after the copy and was then
   deleted would otherwise be left as a pending invitation or request), closes a pending
   invitation that was accepted after the copy by someone who is no longer a member, and
   puts each project's join link back as it was left (on or off, and the current code), so an
   old or leaked code does not work again. It works on a copy from before the summary was
   added too. It asks for your `sudo` password. It needs the `sqlite3` tool, installed once with
-  `sudo apt install -y sqlite3`; the script checks for it, and for `cleanup.sh` beside it,
+  `sudo apt install -y sqlite3`; the script checks for it, and for `cleanup.sh` and its
+  `delete-*.sql` files beside it,
   before it changes anything. Only when this worked does it start the app.
-- **When something is left for you, or it fails, the app stays closed.** A project or
-  records you deleted by hand after the copy cannot be repeated by the script. If there are
+- **When something is left for you, or it fails, the app stays closed.** Records you deleted
+  by hand, or a project deleted by hand with the older instructions, after the copy cannot be repeated by the script. If there are
   any, or if the replay fails, or the script stops for any other reason after the API was
   stopped, the app is not started and the web server is stopped too, so the site is fully
   closed; the script says so. The old build is already set, so `docker compose up -d`
@@ -638,7 +641,8 @@ request a new link as soon as the API starts. So redo it first. `cleanup.sh repl
 same script `rollback.sh` runs; copy it as for an update) reads the log of actions and the
 tables of the database you just moved aside (`rolled-back-*`) and repeats, on the restored
 one: every member removal, every invitation revocation, every join-request rejection, and
-the deletions of a person's details and of join requests made by hand (running it twice
+the deletions of people and projects (in the app or by hand) and of join requests made by
+hand (running it twice
 changes nothing). It also removes the invitations and join requests that the replaced
 database no longer has (only a deletion by hand removes them), closes a pending invitation
 accepted since by someone who is no longer a member, and restores each project's join link
@@ -646,8 +650,8 @@ accepted since by someone who is no longer a member, and restores each project's
 project again afterwards (the replaced database has no membership that began after the
 removal). The other actions are matched by the id of the invitation, request or person, and
 a re-invite or a new request always gets a new id, so a later one is never undone. The
-deletion of a person is the same set of statements as "Delete one person's account", driven
-by the log instead of by a pasted id. It needs the `sqlite3` tool
+deletion of a person or a project is the same set of statements the app runs
+(`delete-person.sql`, `delete-project.sql`), driven by the log. It needs the `sqlite3` tool
 (`sudo apt install -y sqlite3`).
 
 **Before you run it, read what it would not repeat, and what it would repeat.** If one of the
@@ -656,7 +660,7 @@ project deleted by hand by mistake), do **not** run the script: it would repeat 
 deletion. List the entries first:
 ```
 sudo sqlite3 -readonly "$data/backups/rolled-back-$stamp.db" "SELECT CreatedAt, Action, Details FROM AuditEvents
-  WHERE Action IN ('project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand','records_deleted_by_hand') ORDER BY CreatedAt;"
+  WHERE Action IN ('project_deleted','project_deleted_by_hand','person_deleted_by_hand','join_request_deleted_by_hand','records_deleted_by_hand') ORDER BY CreatedAt;"
 ```
 If the mistake is among them, repeat the other actions one by one instead (for a person,
 `sudo ./cleanup.sh delete-person "$data/idea-discovery.db" <person-id>`, and the same with
@@ -676,7 +680,8 @@ again.
 
 **Exit code 3.** The script repeated everything it can, but it then lists, with their
 dates, the entries in the replaced database that it cannot repeat and that happened after
-the copy: `project_deleted_by_hand` (repeat each with "Delete a project with everything
+the copy: `project_deleted_by_hand` (written by earlier versions of these instructions;
+repeat each with "Delete a project with everything
 in it", finding the project again in the replaced database; your own notes of requests you
 carried out are the second source) and `records_deleted_by_hand` (see "Limit or object"
 below). This list replaces a separate query for those two. Do those by hand before step 5.
@@ -695,7 +700,17 @@ on your own computer).
 
 ## Handling a privacy request
 
-Until the app can delete data itself (M4), Burak does it by hand on the server. The SQL
+**Deleting is done in the app now.** For one person: People screen, "Delete account" (tick
+"Also delete their messages" if they ask for that). For a project: its edit form, "Delete
+project". Both ask you to type the name, are recorded in the log of actions and are repeated
+after a restore. What "Delete one person's account" says below about what goes and what stays
+is true of the app too, including what to look at in the summary first and the join requests
+linked to no account, which the app does not delete. The app takes no `before-deletion-*`
+copy, and a person who has already been removed from every project is not on a People screen:
+use the script for them.
+
+The scripts below stay for the server: for restores, and for when the app cannot be used.
+Everything else here (copies of data, limits, join requests) is still done by hand. The SQL
 below was written against this schema: every foreign key is `RESTRICT` except the
 project image, which cascades, so the database refuses a delete that would leave
 something pointing at nothing, and then nothing is changed.
@@ -884,58 +899,34 @@ to remove, and nothing else.
 ### Delete a project with everything in it
 
 1. Find the project's id: `sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT Id, TitleEn, CreatedAt FROM Projects;"`
-2. Define the script as a function (it takes the database to run on). All of it runs in
-   one transaction; with `.bail on` any error stops it and the transaction is rolled back
-   when `sqlite3` exits. The first check stops it unless exactly one project matches the
-   id. After the commit, `VACUUM` and the checkpoint make SQLite rewrite the file and
-   empty its log, so the deleted rows are not left readable in free pages or in the log.
+2. Define the function (it takes the database to run on). The statements are in
+   `delete-project.sql`, the same file the app runs, so run this from `~/idea-discovery`. All
+   of it runs in one transaction; with `.bail on` any error stops it and the transaction is
+   rolled back when `sqlite3` exits. The first check stops it unless exactly one project
+   matches the id. After the commit, `VACUUM` and the checkpoint make SQLite rewrite the file
+   and empty its log, so the deleted rows are not left readable in free pages or in the log.
 ```
 PROJECT_ID='paste-the-id-here'
-delete_project() { sudo sqlite3 "$1" <<SQL
+delete_project() {
+  { cat <<SQL
 .bail on
 PRAGMA foreign_keys = ON;
 BEGIN IMMEDIATE;
-CREATE TEMP TABLE target (Id TEXT);
-INSERT INTO target SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCASE;
+CREATE TEMP TABLE doomed_project (Id TEXT);
+INSERT INTO doomed_project SELECT Id FROM Projects WHERE Id = '$PROJECT_ID' COLLATE NOCASE;
 CREATE TEMP TABLE one_project (n INTEGER CHECK (n = 1));
-INSERT INTO one_project SELECT COUNT(*) FROM target;
-DELETE FROM LeadDrafts WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM SummaryProposalSources WHERE ProposalId IN (SELECT Id FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryStatementSources WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryProposals WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM SummaryProposalRuns WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM AgentRunSources WHERE RunId IN (SELECT Id FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM AgentRuns WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN
-  (SELECT r.Id FROM SummaryReactions r JOIN SummaryStatements st ON st.Id = r.StatementId WHERE st.ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryReactions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryStatementSpeakers WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryStatementVersions WHERE StatementId IN (SELECT Id FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM OutputVersions WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM MessageTranslations WHERE MessageId IN
-  (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
--- Questions point at their messages and answers point at their options: unlink, then options, then questions.
-UPDATE Messages SET AnswersOptionId = NULL WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM QuestionOptions WHERE QuestionId IN (SELECT Id FROM Questions WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM Questions WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM Messages WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM Conversations WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM Invitations WHERE ProjectId IN (SELECT Id FROM target));
-DELETE FROM Invitations WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM JoinRequests WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM ProjectMembers WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM ProjectImages WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM ProjectInstructionVersions WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM AuditEvents WHERE ProjectId IN (SELECT Id FROM target);
-DELETE FROM Projects WHERE Id IN (SELECT Id FROM target);
+INSERT INTO one_project SELECT COUNT(*) FROM doomed_project;
+SQL
+    cat delete-project.sql
+    cat <<SQL
 INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, IpAddress, CreatedAt)
-  SELECT lower(hex(randomblob(16))), 'project_deleted_by_hand', NULL, NULL, 'project:' || Id, NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM target;
+  SELECT lower(hex(randomblob(16))), 'project_deleted', NULL, NULL, 'project:' || lower(Id), NULL, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM doomed_project;
 PRAGMA foreign_key_check;
 COMMIT;
 VACUUM;
 PRAGMA wal_checkpoint(TRUNCATE);
 SQL
+  } | sudo sqlite3 "$1"
 }
 ```
 3. **Trial first.** Run it on the trial copy and compare:
@@ -1034,7 +1025,7 @@ sudo sqlite3 -readonly "$data/idea-discovery.db" "SELECT st.Id, p.TitleEn, st.\"
 ```
 
 Then run, from `~/idea-discovery` and in the same shell, **first on the trial copy**
-(the script is `cleanup.sh`, copied as for an update; it needs the `sqlite3` tool,
+(the script is `cleanup.sh` with its `delete-*.sql` files, copied as for an update; it needs the `sqlite3` tool,
 `sudo apt install -y sqlite3`). It refuses, and changes nothing, if the id is not one
 person (a typo, an unknown id, or the consultant). Add `--with-messages` for the case above:
 ```

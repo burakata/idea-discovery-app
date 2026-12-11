@@ -133,6 +133,8 @@ and conversations and messages (`/projects/{id}/conversations`, its
 and the project image (`GET /projects/{id}/image` for members, Burak's
 `POST /consultant/projects/{id}/image` and `.../image/remove`),
 and the privacy notice's contact (`GET /privacy/contact`, open to anyone),
+and Burak's deletions of a person's account or a whole project (`POST /consultant/people/{userId}/delete` and
+`/consultant/projects/{projectId}/delete`, with the typed name; their statements are `deploy/delete-*.sql`, shared with `cleanup.sh`),
 and the shared summary (`GET /projects/{id}/summary`, an owner's
 `.../summary/{statementId}/reaction` and `.../reaction/remove`, and Burak's
 `/consultant/projects/{id}/summary` add and its `{statementId}/confirm`, `edit` and

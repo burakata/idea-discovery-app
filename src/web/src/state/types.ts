@@ -21,6 +21,8 @@ export interface Person extends Participant {
   roomId: string | null
   // The demo's simulated switch for "something is waiting for you" emails; on when absent.
   emailNotifications?: boolean
+  // Burak deleted this account. The name is then empty: their kept messages read "Former participant".
+  deleted?: boolean
 }
 
 // Stored as written. The translation is shown beneath for other readers.
@@ -227,6 +229,8 @@ export interface AppState {
   rooms: Record<string, Room>
   // Burak's project and people screens. A project he creates gets an empty room.
   created: string[]
+  // Projects he deleted, so that a sample project stays gone.
+  deletedProjects: string[]
   texts: Record<string, DemoTexts>
   members: Record<string, DemoMember[]>
   invitations: Record<string, Invitation[]>

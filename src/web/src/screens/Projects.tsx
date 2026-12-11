@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { Card, Empty, NoticeBox } from '../components/Card'
@@ -16,6 +16,8 @@ export default function Projects() {
   const { t, pick } = useT()
   // Burak's list is in English, with his own wording.
   const consultant = me?.isConsultant === true
+  // Left by the project form after a deletion the server could not finish tidying.
+  const state = useLocation().state as { fileNotRewritten?: boolean } | null
 
   return (
     <Page>
@@ -33,6 +35,11 @@ export default function Projects() {
       {notice && (
         <div className={styles.notice}>
           <NoticeBox tone="amber">{t.notices[notice]}</NoticeBox>
+        </div>
+      )}
+      {consultant && state?.fileNotRewritten && (
+        <div className={styles.notice}>
+          <NoticeBox tone="amber">{c.fileNotRewritten}</NoticeBox>
         </div>
       )}
       {projectsError && <NoticeBox tone="amber">{t.errors[projectsError]}</NoticeBox>}

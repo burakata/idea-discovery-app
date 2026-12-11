@@ -3,6 +3,7 @@ using IdeaDiscovery.Api;
 using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Deletion;
 using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
 using IdeaDiscovery.Api.Notifications;
@@ -228,6 +229,9 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddDatabase(connection!);
 
+// Burak's deletions run the same SQL files as deploy/cleanup.sh; refuses to start without them.
+builder.Services.AddSingleton(DeletionScripts.LoadFromBuildOutput());
+
 // The privacy notice's contact, and the hourly consistent copy and daily clean-up.
 builder.Services.AddSingleton(privacySettings);
 builder.Services.AddHostedService<RetentionWorker>();
@@ -312,6 +316,7 @@ app.MapSummaryProposals();
 app.MapSpecialists();
 app.MapLead();
 app.MapPrivacy();
+app.MapDeletion();
 
 app.Run();
 
