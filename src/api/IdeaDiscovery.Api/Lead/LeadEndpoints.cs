@@ -250,7 +250,10 @@ public static class LeadEndpoints
                         .SetProperty(d => d.UpdatedAt, now));
                 if (closed == 0) return new CreateResult(CreateKind.NotConfigured);
                 var created = await creator.CreateAsync(
-                    db, project.Id, draft.ConversationId, draft.Trigger, draft.AnswersMessageId, actor);
+                    db, project.Id, draft.ConversationId,
+                    // A specialist's draft is redrafted by the Lead as if Burak had asked for it, with no run behind it.
+                    draft.Trigger == LeadDraftTrigger.Specialist ? LeadDraftTrigger.Consultant : draft.Trigger,
+                    draft.AnswersMessageId, actor);
                 if (created.Kind != CreateKind.Created) return created; // the transaction is not committed
                 AuditLog.Add(db, clock, "lead_draft_redrafted", actor, Ip(http), project.Id,
                     $"draft:{draft.Id} new:{created.Draft!.Id}");
