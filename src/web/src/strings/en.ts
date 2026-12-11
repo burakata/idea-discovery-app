@@ -148,7 +148,7 @@ const en = {
     unknownStep: 'Not known yet',
     understandingTitle: 'What we understand so far',
     understandingSub: 'What we think so far. None of it is settled.',
-    interpretationsTitle: 'Early interpretations',
+    print: 'Print version',
     loadFailed: 'The idea page could not be loaded. Reload the page to try again.',
     unclearTitle: 'What is still unclear',
     unclearSub: 'Questions we would like to ask you in the discussion.',
@@ -226,6 +226,22 @@ const en = {
     newMessage: 'New message from {name}',
     newerTitle: 'A newer conversation has started.',
     newerGo: 'Go to conversation {number}',
+    nextTopic: 'Next topic: {topic}',
+    stageLabel: 'Stage',
+    stages: {
+      understanding: 'Understanding the idea',
+      checkingUnderstanding: 'Checking understanding',
+      readyForNext: 'Ready for next conversation',
+    },
+    // In Burak's finish dialog.
+    writeNext: 'Write the snapshot and next topic',
+  },
+  // The page made for printing: the idea and the shared summary together.
+  print: {
+    button: 'Print or save',
+    back: 'Back to the idea',
+    date: 'Printed {date}',
+    loadFailed: 'This page could not be loaded. Reload the page to try again.',
   },
   summary: {
     title: 'Shared summary',

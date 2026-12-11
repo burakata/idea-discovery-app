@@ -59,6 +59,9 @@ export interface RoomMember {
 // only whether the assistant is paused (Off).
 export type AiMode = 'off' | 'review' | 'automatic'
 
+// Where Burak says a conversation stands.
+export type ConversationStage = 'understanding' | 'checkingUnderstanding' | 'readyForNext'
+
 export interface ConversationSummary {
   number: number
   state: 'active' | 'finished'
@@ -68,6 +71,11 @@ export interface ConversationSummary {
   aiMode?: AiMode
   // True when the assistant is paused here (Off); left out otherwise. Owners see this alone.
   aiPaused?: true
+  // Left out while the conversation is at the first stage, "understanding".
+  stage?: Exclude<ConversationStage, 'understanding'>
+  // The topic Burak chose for this conversation; left out when it has none. The questions
+  // that go with it are his alone and are never in this list.
+  topic?: Bilingual
 }
 
 // One message of a conversation, the same in both builds. The AI assistant's messages have
@@ -100,6 +108,7 @@ export interface MessagePage {
 // A type, not an interface, so the A16 test can read it as a plain record of lists.
 export type IdeaContent = {
   jobFlow: JobFlowStep[]
+  // "What we understand so far": the idea snapshot's one paragraph, or nothing before there is one.
   understanding: Text[]
   openQuestions: Text[]
   similarBusinesses: SimilarBusiness[]
@@ -114,9 +123,22 @@ export interface JobFlowContent {
 export interface SimilarBusinessesContent {
   cards: Array<{ label: Bilingual; how: Bilingual; url?: string }>
 }
+// A short paragraph about the idea. Empty in every language = removed.
+export interface IdeaSnapshotContent {
+  text: Bilingual
+}
+// What the next (or active) conversation is about. An empty topic with no questions = removed.
+// Owners see the topic only.
+export interface NextGuideContent {
+  conversationNumber: number
+  topic: Bilingual
+  questions: Bilingual[]
+}
 export interface OutputContents {
   jobFlow: JobFlowContent
   similarBusinesses: SimilarBusinessesContent
+  ideaSnapshot: IdeaSnapshotContent
+  nextGuide: NextGuideContent
 }
 export type OutputKind = keyof OutputContents
 // The latest saved version of one output.
@@ -386,6 +408,8 @@ export interface Store {
   startConversation: (projectId: string) => Promise<ConversationSummary>
   // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
   setAiMode: (projectId: string, number: number, mode: AiMode) => Promise<void>
+  // Burak sets the stage of the active conversation. 409 when it is no longer active.
+  setStage: (projectId: string, number: number, stage: ConversationStage) => Promise<void>
 
   // Burak's project and people actions (M1 PR 7b). They throw an ApiError when the
   // call is refused; the screens show text for its `consultantKey`. Both
@@ -465,7 +489,7 @@ export interface Store {
   approveProposal: (projectId: string, proposalId: string, edit?: ProposalEdit) => Promise<SummaryStatement>
   rejectProposal: (projectId: string, proposalId: string) => Promise<void>
 
-  // The idea page's job flow and similar businesses, Burak's alone. `getOutput` is the latest version
+  // What Burak types for the idea page and the next conversation, his alone. `getOutput` is the latest version
   // (null when nothing was saved); `saveOutput` makes a new version, or none when nothing changed, and
   // returns the latest. A refusal throws an ApiError; the screens show text for its `consultantKey`.
   getOutput: <K extends OutputKind>(projectId: string, kind: K) => Promise<SavedOutput<K> | null>

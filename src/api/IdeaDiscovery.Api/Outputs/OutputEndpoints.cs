@@ -22,7 +22,13 @@ public static class OutputEndpoints
             if (project is null) return Results.NotFound();
             var jobFlow = await Latest(db, project.Id, OutputKind.JobFlow);
             var similar = await Latest(db, project.Id, OutputKind.SimilarBusinesses);
-            return Results.Ok(new { jobFlow = Content(jobFlow), similarBusinesses = Content(similar) });
+            var snapshot = await ApprovedOutputs.SnapshotAsync(db, project.Id);
+            return Results.Ok(new
+            {
+                jobFlow = Content(jobFlow),
+                similarBusinesses = Content(similar),
+                snapshot = snapshot is null ? null : new { text = snapshot.Text },
+            });
         });
 
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
@@ -45,6 +51,9 @@ public static class OutputEndpoints
             var body = await ReadBody(http);
             var content = body is { } element ? OutputContent.Normalise(outputKind, element) : null;
             if (content is null) return Results.BadRequest(new { error = "invalid_request" });
+            int? guideFor = outputKind == OutputKind.NextGuide
+                ? OutputContent.Read<OutputContent.Guide>(content).ConversationNumber
+                : null;
 
             var actor = SessionValidation.UserId(http.User)!.Value;
             try
@@ -52,6 +61,9 @@ public static class OutputEndpoints
                 return await Retrying(async () =>
                 {
                     db.ChangeTracker.Clear(); // a retry must not add the rows twice
+                    // A guide is for the conversation that is open now, or the one after the latest.
+                    if (guideFor is { } wanted && !await MayGuide(db, project.Id, wanted))
+                        return Results.Conflict(new { error = "conversation_not_active" });
                     var current = await Latest(db, project.Id, outputKind);
                     if (current?.ContentJson == content) return Results.Ok(View(current));
                     var now = clock.GetUtcNow().UtcDateTime;
@@ -59,6 +71,7 @@ public static class OutputEndpoints
                     {
                         Id = Guid.NewGuid(), ProjectId = project.Id, Kind = outputKind,
                         Number = (current?.Number ?? 0) + 1, ContentJson = content, State = OutputState.Approved,
+                        ConversationNumber = guideFor,
                         CreatedById = actor, CreatedAt = now, DecidedById = actor, DecidedAt = now,
                     };
                     db.OutputVersions.Add(version);
@@ -78,11 +91,16 @@ public static class OutputEndpoints
 
     private const long OutputBodyBytes = 64 * 1024;
 
-    // The project's latest Approved version of one kind, or null.
+    private static async Task<bool> MayGuide(AppDbContext db, Guid projectId, int number)
+    {
+        var conversations = await db.Conversations.AsNoTracking().Where(c => c.ProjectId == projectId)
+            .Select(c => new { c.Number, c.State }).ToListAsync();
+        var next = conversations.Select(c => c.Number).DefaultIfEmpty(0).Max() + 1;
+        return number == next || conversations.Any(c => c.Number == number && c.State == ConversationState.Active);
+    }
+
     private static Task<OutputVersion?> Latest(AppDbContext db, Guid projectId, OutputKind kind) =>
-        db.OutputVersions.AsNoTracking()
-            .Where(v => v.ProjectId == projectId && v.Kind == kind && v.State == OutputState.Approved)
-            .OrderByDescending(v => v.Number).FirstOrDefaultAsync();
+        ApprovedOutputs.LatestAsync(db, projectId, kind);
 
     private static JsonElement? Content(OutputVersion? version) =>
         version is null ? null : JsonSerializer.Deserialize<JsonElement>(version.ContentJson);

@@ -3,10 +3,31 @@
 // copy that is sent and compared, and the mapping to what the idea page shows.
 import { LANGS } from '../languages'
 import type { Bilingual, JobFlowStep, SimilarBusiness, Text } from '../projects/types'
-import type { JobFlowContent, OutputContents, OutputKind, SavedOutput, SimilarBusinessesContent } from './context'
+import type {
+  ConversationSummary,
+  IdeaSnapshotContent,
+  JobFlowContent,
+  NextGuideContent,
+  OutputContents,
+  OutputKind,
+  SavedOutput,
+  SimilarBusinessesContent,
+} from './context'
 import type { DemoOutputs } from './types'
 
-export const OUTPUT_LIMITS = { steps: 8, who: 80, what: 200, cards: 6, label: 60, how: 300, url: 300 }
+export const OUTPUT_LIMITS = {
+  steps: 8,
+  who: 80,
+  what: 200,
+  cards: 6,
+  label: 60,
+  how: 300,
+  url: 300,
+  snapshot: 600,
+  topic: 120,
+  questions: 3,
+  question: 200,
+}
 
 export const STEP_ICONS: ReadonlyArray<JobFlowStep['icon']> = ['people', 'discussion', 'send', 'check']
 
@@ -24,6 +45,13 @@ export type OutputError =
   | 'howTooLong'
   | 'badCharacter'
   | 'urlNotValid'
+  | 'textMissing'
+  | 'textTooLong'
+  | 'topicMissing'
+  | 'topicTooLong'
+  | 'questionMissing'
+  | 'questionTooLong'
+  | 'tooManyQuestions'
 
 // Errors by field: "steps", "step.<i>.who.<lang>", "card.<i>.url" and so on. Empty when the content can be sent.
 export type OutputErrors = Record<string, OutputError>
@@ -88,6 +116,58 @@ export function validateSimilar(content: SimilarBusinessesContent): OutputErrors
   return errors
 }
 
+const blank = (text: Bilingual) => LANGS.every((lang) => (text[lang] ?? '').trim() === '')
+
+export function validateSnapshot({ text }: IdeaSnapshotContent): OutputErrors {
+  const errors: OutputErrors = {}
+  if (blank(text)) return errors
+  for (const lang of LANGS) {
+    const error = checkLine(text[lang] ?? '', OUTPUT_LIMITS.snapshot, 'textMissing', 'textTooLong')
+    if (error) errors[`text.${lang}`] = error
+  }
+  return errors
+}
+
+export function validateGuide({ topic, questions }: NextGuideContent): OutputErrors {
+  const errors: OutputErrors = {}
+  if (blank(topic) && questions.length === 0) return errors
+  if (questions.length > OUTPUT_LIMITS.questions) errors.questions = 'tooManyQuestions'
+  for (const lang of LANGS) {
+    const error = checkLine(topic[lang] ?? '', OUTPUT_LIMITS.topic, 'topicMissing', 'topicTooLong')
+    if (error) errors[`topic.${lang}`] = error
+    questions.forEach((question, index) => {
+      const error = checkLine(question[lang] ?? '', OUTPUT_LIMITS.question, 'questionMissing', 'questionTooLong')
+      if (error) errors[`question.${index}.${lang}`] = error
+    })
+  }
+  return errors
+}
+
+export const cleanSnapshot = ({ text }: IdeaSnapshotContent): IdeaSnapshotContent => ({ text: trimmed(text) })
+
+export const cleanGuide = (content: NextGuideContent): NextGuideContent => ({
+  conversationNumber: content.conversationNumber,
+  topic: trimmed(content.topic),
+  questions: content.questions.map(trimmed),
+})
+
+// The conversations a guide can be written for: the active one, and the one after the latest.
+export function guideChoices(conversations: Pick<ConversationSummary, 'number' | 'state'>[]): { number: number; active: boolean }[] {
+  const active = conversations.find((conversation) => conversation.state === 'active')
+  const next = Math.max(0, ...conversations.map((conversation) => conversation.number)) + 1
+  return [...(active ? [{ number: active.number, active: true }] : []), { number: next, active: false }]
+}
+
+// The paragraph the idea page shows, or nothing.
+export const snapshotOf = (content: IdeaSnapshotContent | undefined): Bilingual | null =>
+  content && !blank(content.text) ? content.text : null
+
+// The topic of one conversation: of the latest guide saved for it, unless that one removed it.
+export function topicOf(versions: Array<SavedOutput<'nextGuide'>>, number: number): Bilingual | null {
+  const latest = versions.filter((version) => version.content.conversationNumber === number).at(-1)
+  return latest && !blank(latest.content.topic) ? latest.content.topic : null
+}
+
 // The copy that is sent and compared: trimmed, an empty link left out, keys in a fixed order.
 export function cleanJobFlow(content: JobFlowContent): JobFlowContent {
   return {
@@ -109,16 +189,26 @@ export function cleanSimilar(content: SimilarBusinessesContent): SimilarBusiness
   }
 }
 
+const validators: { [K in OutputKind]: (content: OutputContents[K]) => OutputErrors } = {
+  jobFlow: validateJobFlow,
+  similarBusinesses: validateSimilar,
+  ideaSnapshot: validateSnapshot,
+  nextGuide: validateGuide,
+}
+
+const cleaners: { [K in OutputKind]: (content: OutputContents[K]) => OutputContents[K] } = {
+  jobFlow: cleanJobFlow,
+  similarBusinesses: cleanSimilar,
+  ideaSnapshot: cleanSnapshot,
+  nextGuide: cleanGuide,
+}
+
 export function validateOutput<K extends OutputKind>(kind: K, content: OutputContents[K]): OutputErrors {
-  return kind === 'jobFlow'
-    ? validateJobFlow(content as JobFlowContent)
-    : validateSimilar(content as SimilarBusinessesContent)
+  return validators[kind](content)
 }
 
 export function cleanOutput<K extends OutputKind>(kind: K, content: OutputContents[K]): OutputContents[K] {
-  return (kind === 'jobFlow'
-    ? cleanJobFlow(content as JobFlowContent)
-    : cleanSimilar(content as SimilarBusinessesContent)) as OutputContents[K]
+  return cleaners[kind](content)
 }
 
 // Whether two cleaned contents are the same, so a save that changes nothing writes nothing.
@@ -155,7 +245,12 @@ export function similarFrom(businesses: SimilarBusiness[]): SimilarBusinessesCon
 }
 
 // The demo's saved versions, oldest first (the API keeps the same in its table).
-export const emptyOutputs = (): DemoOutputs => ({ jobFlow: [], similarBusinesses: [] })
+export const emptyOutputs = (): DemoOutputs => ({
+  jobFlow: [],
+  similarBusinesses: [],
+  ideaSnapshot: [],
+  nextGuide: [],
+})
 
 // The latest version of a kind, or null.
 export function latestOf<K extends OutputKind>(outputs: DemoOutputs, kind: K): SavedOutput<K> | null {

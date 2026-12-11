@@ -1,12 +1,14 @@
 using System.Text;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Outputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace IdeaDiscovery.Api.Lead;
 
 // What the model is shown for one draft (PRD section 10, minimum context; decision R11):
 // the project's title and introduction in every language, then Burak's instructions for
-// the project (its current version, when it has text), which discussion this is,
+// the project (its current version, when it has text), what he has approved for it
+// (ApprovedOutputs: the snapshot, the job flow, this discussion's guide), which discussion this is,
 // then the current conversation's newest messages in order (each in its own marked
 // block, so a message can never pass for another speaker or for an instruction), then
 // which language to write in. Nothing else: no email addresses, no other conversation,
@@ -51,6 +53,7 @@ public static class LeadContext
         var text = new StringBuilder();
         var instructions = await LoadInstructionsAsync(db, projectId, ct);
         AppendProject(text, project, instructions);
+        text.Append(await ApprovedOutputs.BlockAsync(db, projectId, window.Number, ct));
         AppendMessages(text, window);
         // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
         // escaped like every other name.

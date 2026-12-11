@@ -145,6 +145,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.State).HasConversion<string>();
             e.Property(x => x.AiMode).HasConversion<string>().HasDefaultValue(AiMode.Review).HasSentinel(AiMode.Review);
+            e.Property(x => x.Stage).HasConversion<string>()
+                .HasDefaultValue(ConversationStage.Understanding).HasSentinel(ConversationStage.Understanding);
             e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
             // At most one Active conversation per project, enforced here and
             // not left to application code.

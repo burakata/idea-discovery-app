@@ -4,6 +4,7 @@ using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Projects;
 using IdeaDiscovery.Api.Lead;
+using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Translations;
 using Microsoft.EntityFrameworkCore;
 using static IdeaDiscovery.Api.Data.SqliteRetry;
@@ -33,7 +34,11 @@ public static partial class ConversationEndpoints
             var rows = await db.Conversations.AsNoTracking()
                 .Where(c => c.ProjectId == project.Id).OrderBy(c => c.Number).ToListAsync();
             var isConsultant = ProjectAccess.IsConsultant(http.User);
-            return Results.Ok(rows.Select(c => isConsultant ? DescribeForConsultant(c) : Describe(c)));
+            // Only each guide's topic: the questions are Burak's and never leave his own route.
+            var guides = await ApprovedOutputs.GuidesAsync(db, project.Id);
+            return Results.Ok(rows.Select(c => isConsultant
+                ? DescribeForConsultant(c, guides.GetValueOrDefault(c.Number)?.Topic)
+                : Describe(c, guides.GetValueOrDefault(c.Number)?.Topic)));
         });
 
         // The number is parsed after the access check, so an unknown project is
@@ -188,22 +193,58 @@ public static partial class ConversationEndpoints
                 // A parallel start won: the unique indexes allow one Active conversation and one number.
                 return Conflict("conversation_active");
             }
-            return Results.Created($"/projects/{project.Id}/conversations", DescribeForConsultant(conversation));
+            var guide = (await ApprovedOutputs.GuidesAsync(db, project.Id)).GetValueOrDefault(conversation.Number);
+            return Results.Created($"/projects/{project.Id}/conversations", DescribeForConsultant(conversation, guide?.Topic));
+        });
+
+        consultant.MapPost("/projects/{projectId:guid}/conversations/{number}/stage", async (
+            Guid projectId, string number, HttpContext http, AppDbContext db, TimeProvider clock) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            if (!int.TryParse(number, out var n)) return Results.NotFound();
+            var id = await db.Conversations.AsNoTracking()
+                .Where(c => c.ProjectId == project.Id && c.Number == n).Select(c => c.Id).SingleOrDefaultAsync();
+            if (id == Guid.Empty) return Results.NotFound();
+            if (await ReadStage(http) is not { } stage) return Invalid();
+
+            var actor = SessionValidation.UserId(http.User)!.Value;
+            return await Retrying(async () =>
+            {
+                db.ChangeTracker.Clear(); // a retry must not add the audit row twice
+                await using var tx = await db.Database.BeginTransactionAsync();
+                var current = await db.Conversations.AsNoTracking()
+                    .Where(c => c.Id == id && c.ProjectId == project.Id)
+                    .Select(c => new { c.State, c.Stage }).SingleAsync();
+                if (current.State != ConversationState.Active) return Conflict("conversation_not_active");
+                if (current.Stage == stage) return Results.NoContent();
+                var changed = await db.Conversations
+                    .Where(c => c.Id == id && c.ProjectId == project.Id && c.State == ConversationState.Active)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Stage, stage));
+                if (changed == 0) return Conflict("conversation_not_active");
+                AuditLog.Add(db, clock, "conversation_stage_changed", actor, Ip(http), project.Id,
+                    $"conversation:{id} {Wire(current.Stage)} -> {Wire(stage)}");
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                return Results.NoContent();
+            });
         });
     }
 
     // What every member reads: owners learn only whether the assistant is paused.
-    private static object Describe(Conversation c) => new
+    private static object Describe(Conversation c, Dictionary<string, string>? topic) => new
     {
         number = c.Number,
         state = c.State.ToString().ToLowerInvariant(),
         startedAt = c.StartedAt,
         finishedAt = c.FinishedAt,
         aiPaused = c.AiMode == AiMode.Off,
+        stage = Wire(c.Stage),
+        topic,
     };
 
     // Burak also reads the mode itself; owners' objects never have the property.
-    private static object DescribeForConsultant(Conversation c) => new
+    private static object DescribeForConsultant(Conversation c, Dictionary<string, string>? topic) => new
     {
         number = c.Number,
         state = c.State.ToString().ToLowerInvariant(),
@@ -211,7 +252,27 @@ public static partial class ConversationEndpoints
         finishedAt = c.FinishedAt,
         aiPaused = c.AiMode == AiMode.Off,
         aiMode = c.AiMode.ToString().ToLowerInvariant(),
+        stage = Wire(c.Stage),
+        topic,
     };
+
+    private sealed record StageRequest(string? Stage);
+
+    private static string Wire(ConversationStage stage) =>
+        System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(stage.ToString());
+
+    private static async Task<ConversationStage?> ReadStage(HttpContext http)
+    {
+        try
+        {
+            if (!http.Request.HasJsonContentType()) return null;
+            var wanted = (await http.Request.ReadFromJsonAsync<StageRequest>())?.Stage;
+            return Enum.GetValues<ConversationStage>().Cast<ConversationStage?>()
+                .FirstOrDefault(stage => Wire(stage!.Value) == wanted);
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+        catch (BadHttpRequestException) { return null; }
+    }
 
     internal sealed record Row(int Sequence, object Body);
 

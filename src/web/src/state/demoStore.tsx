@@ -4,15 +4,17 @@ import { createContext, useContext, useEffect, useReducer, useRef, useState, typ
 import { seeds, startingViewer } from '../demo/seed'
 import { scriptLine } from '../demo/script'
 import { projects } from '../projects'
-import { burak, type Project } from '../projects/types'
-import { DEFAULT_LANG, isLang, otherLang, type Lang } from '../languages'
+import { burak, type Bilingual, type Project } from '../projects/types'
+import { DEFAULT_LANG, isLang, LANGS, otherLang, type Lang } from '../languages'
 import { ApiError } from '../api/client'
 import {
   StoreContext,
   type AiMode,
+  type ConversationStage,
   type InviteInput,
   type JoinInput,
   type Me,
+  type NextGuideContent,
   type NoticeKey,
   type OutputContents,
   type OutputKind,
@@ -36,7 +38,7 @@ import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Per
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 14
+const VERSION = 15
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -83,17 +85,28 @@ type Action =
   | { type: 'joinApprove'; requestId: string; displayName?: string; now: string }
   | { type: 'joinReject'; requestId: string; now: string }
   | { type: 'joinClaim'; now: string }
+  | { type: 'stage'; roomId: string; number: number; stage: ConversationStage }
   | { type: 'reset' }
 
 // A sample project's config is version 1 of each output it has anything for. Content that broke a
 // rule of the API would not be saved there, so it is not seeded here either.
-function seededOutputs(project: Project): DemoOutputs {
+function seededOutputs(project: Project, guide?: NextGuideContent): DemoOutputs {
   const outputs = emptyOutputs()
   const createdAt = roomRules.SAMPLE_STARTED_AT
   const flow = jobFlowFrom(project.jobFlow)
   if (flow.steps.length > 0 && Object.keys(validateOutput('jobFlow', flow)).length === 0) {
     outputs.jobFlow.push({ number: 1, content: flow, createdAt })
   }
+  // The sample's points of understanding, as one paragraph.
+  const snapshot = {
+    text: Object.fromEntries(
+      LANGS.map((lang) => [lang, project.understanding.map((point) => point[lang]).join(' ')]),
+    ) as Bilingual,
+  }
+  if (project.understanding.length > 0 && Object.keys(validateOutput('ideaSnapshot', snapshot)).length === 0) {
+    outputs.ideaSnapshot.push({ number: 1, content: snapshot, createdAt })
+  }
+  if (guide) outputs.nextGuide.push({ number: 1, content: guide, createdAt })
   const cards = similarFrom(project.similarBusinesses)
   if (cards.cards.length > 0 && Object.keys(validateOutput('similarBusinesses', cards)).length === 0) {
     outputs.similarBusinesses.push({ number: 1, content: cards, createdAt })
@@ -138,7 +151,7 @@ export function createInitialState(): AppState {
         ...seed?.statements[statement.id],
       })),
       jobFlow: project.jobFlow,
-      outputs: seededOutputs(project),
+      outputs: seededOutputs(project, seed?.guide),
       queue: seed?.queue ?? [],
       suggestions: seed?.suggestions ?? [],
       proposalRun: null,
@@ -450,6 +463,9 @@ export function reducer(state: AppState, action: Action): AppState {
         }
       })
 
+    case 'stage':
+      return attempt(state, () => roomRules.setStage(state, action.roomId, action.number, action.stage))
+
     case 'confirm':
       return attempt(state, () =>
         summaryRules.confirm(state, action.roomId, action.statementId, new Date(action.now)),
@@ -760,7 +776,13 @@ export function createRoomActions(
   }
   const actions: Pick<
     Store,
-    'listConversations' | 'readMessages' | 'postMessage' | 'finishConversation' | 'startConversation' | 'setAiMode'
+    | 'listConversations'
+    | 'readMessages'
+    | 'postMessage'
+    | 'finishConversation'
+    | 'startConversation'
+    | 'setAiMode'
+    | 'setStage'
   > = {
     listConversations: async (projectId) => roomRules.conversationsOf(latest.current, projectId),
     readMessages: async (projectId, number, cursor) =>
@@ -782,6 +804,10 @@ export function createRoomActions(
     setAiMode: async (projectId, number, mode) => {
       roomRules.checkToSetMode(latest.current, projectId, number, mode)
       apply({ type: 'aiMode', roomId: projectId, number, mode })
+    },
+    setStage: async (projectId, number, stage) => {
+      roomRules.setStage(latest.current, projectId, number, stage)
+      apply({ type: 'stage', roomId: projectId, number, stage })
     },
     finishConversation: async (projectId) => {
       const now = new Date()

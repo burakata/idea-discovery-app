@@ -10,6 +10,7 @@ import { Pill } from '../components/Pill'
 import type { IdeaPageContent, Room } from '../state/context'
 import { hasDiscussion, roomPath, showsHeroImage } from '../state/roomRules'
 import { useStore } from '../state/store'
+import { hasPrintContent } from './printRules'
 import { useT } from '../strings'
 import styles from './Idea.module.css'
 
@@ -18,7 +19,7 @@ import styles from './Idea.module.css'
 export default function Idea() {
   const room = useOutletContext<Room>()
   const { t, pick } = useT()
-  const { projectImageUrl, loadIdea } = useStore()
+  const { projectImageUrl, loadIdea, loadSummary } = useStore()
   // The version that failed to load: that image is replaced by the illustration.
   const [failedVersion, setFailedVersion] = useState<string | null>(null)
 
@@ -37,6 +38,21 @@ export default function Idea() {
     // The demo's loadIdea changes identity with its state, and the page then reads again.
   }, [room.id, loadIdea])
   const content = read?.id === room.id ? read.content : undefined
+  // The summary counts towards the print version too, confirmed statements included.
+  const [summaryOfRoom, setSummaryOfRoom] = useState<{ id: string; has: boolean } | null>(null)
+  useEffect(() => {
+    let current = true
+    loadSummary(room.id).then(
+      (statements) => current && setSummaryOfRoom({ id: room.id, has: statements.length > 0 }),
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+    // Read once per project: the demo's loadSummary changes identity with its state.
+  }, [room.id])
+  const printable =
+    !!content && hasPrintContent(content, summaryOfRoom?.id === room.id && summaryOfRoom.has)
   const heroVersion = showsHeroImage(room.imageVersion, failedVersion) ? room.imageVersion : null
   const needsConfirmation = <Pill tone="amber">{t.status.needsConfirmation}</Pill>
 
@@ -56,11 +72,18 @@ export default function Idea() {
         <div>
           <h1>{pick(room.title).text}</h1>
           <p className={styles.lead}>{pick(room.intro).text}</p>
-          {hasDiscussion(room) && (
+          {(hasDiscussion(room) || printable) && (
             <div className={styles.actions}>
-              <Button variant="primary" iconRight="arrowRight" to={roomPath(room.id, 'discussion')}>
-                {t.idea.join}
-              </Button>
+              {hasDiscussion(room) && (
+                <Button variant="primary" iconRight="arrowRight" to={roomPath(room.id, 'discussion')}>
+                  {t.idea.join}
+                </Button>
+              )}
+              {printable && (
+                <Button variant="quiet" to={roomPath(room.id, 'print')}>
+                  {t.idea.print}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -124,15 +147,9 @@ export default function Idea() {
       {content.understanding.length > 0 ? (
         <>
           <Card>
-            <h3 className={styles.cardTitle}>{t.idea.interpretationsTitle}</h3>
-            <ul className={styles.list}>
-              {content.understanding.map((item, index) => (
-                <li key={index} className={styles.point}>
-                  <Icon name="early" size={18} />
-                  {pick(item).text}
-                </li>
-              ))}
-            </ul>
+            {content.understanding.map((paragraph, index) => (
+              <p key={index}>{pick(paragraph).text}</p>
+            ))}
           </Card>
           <div className={styles.note}>
             <NoticeBox title={t.idea.noteTitle}>{t.idea.note}</NoticeBox>

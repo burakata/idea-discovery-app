@@ -1,5 +1,5 @@
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
-import type { AiMode, Invitation, OutputKind, ProposalRun, SavedOutput, SignInSession, SummarySource } from './context'
+import type { AiMode, ConversationStage, Invitation, OutputKind, ProposalRun, SavedOutput, SignInSession, SummarySource } from './context'
 
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
@@ -100,6 +100,8 @@ export interface DemoConversation {
   startedAt: string
   finishedAt: string | null
   aiMode: AiMode
+  // Absent = "understanding".
+  stage?: ConversationStage
   messages: Message[]
 }
 

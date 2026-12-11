@@ -174,6 +174,12 @@ namespace IdeaDiscovery.Api.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Understanding");
+
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("TEXT");
 
@@ -516,6 +522,9 @@ namespace IdeaDiscovery.Api.Migrations
 
                     b.Property<Guid?>("ConversationId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ConversationNumber")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");

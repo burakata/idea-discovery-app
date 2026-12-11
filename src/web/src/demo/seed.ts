@@ -1,5 +1,6 @@
 // Invented demo data for the home-cooked meals room. None of it was said by
 // real people. Project content lives in projects/homeMeals.ts, not here.
+import type { NextGuideContent } from '../state/context'
 import type { Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
 import { opening, seededLine } from './script'
 
@@ -18,6 +19,8 @@ export interface RoomSeed {
   // What the demo's simulated "Suggest summary changes" finds next (see Room.suggestions).
   suggestions: StatementProposal[]
   scriptIndex: number
+  // What Burak chose for a conversation: owners see the topic, he sees the questions too.
+  guide?: NextGuideContent
 }
 
 export interface SampleNote {
@@ -224,6 +227,14 @@ export const homeMealsSeed: RoomSeed = {
     },
   ],
   scriptIndex: 3,
+  guide: {
+    conversationNumber: 1,
+    topic: { en: 'One order, from start to finish', tr: 'Bir siparişin baştan sona yolu' },
+    questions: [
+      { en: 'How does a neighbour ask for a meal?', tr: 'Bir komşu yemeği nasıl istiyor?' },
+      { en: 'What happens when the meal is ready?', tr: 'Yemek hazır olunca ne oluyor?' },
+    ],
+  },
 }
 
 // A sample of what prompts/consultant-notes.md asks the assistant to write.

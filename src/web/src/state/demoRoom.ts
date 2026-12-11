@@ -3,14 +3,13 @@
 import { ApiError } from '../api/client'
 import { emptyContent } from '../api/room'
 import { DEFAULT_LANG } from '../languages'
-import { findProject } from '../projects'
 import { scriptLine } from '../demo/script'
-import type { AiMode, ConversationSummary, Draft, IdeaPageContent, MessagePage, Room, RoomMessage, SourceMessage } from './context'
+import type { AiMode, ConversationStage, ConversationSummary, Draft, IdeaPageContent, MessagePage, Room, RoomMessage, SourceMessage } from './context'
 import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
-import { businessesOf, emptyOutputs, latestOf } from './outputRules'
+import { businessesOf, emptyOutputs, latestOf, snapshotOf, topicOf } from './outputRules'
 import { MAX_MESSAGE_LENGTH, openQuestionsOf } from './roomRules'
-import type { AppState, DemoConversation, Message, MessageDraft, PostedReply, Room as DemoRoom } from './types'
+import type { AppState, DemoConversation, DemoOutputs, Message, MessageDraft, PostedReply, Room as DemoRoom } from './types'
 
 // A sample room's Conversation 1 starts on a fixed day, so the seed stays the same.
 export const SAMPLE_STARTED_AT = '2026-11-12T09:00:00.000Z'
@@ -47,15 +46,20 @@ export function addToActive(room: DemoRoom, message: Message): DemoRoom {
 
 // What the API sends: Burak gets the mode, an owner only whether the assistant is paused.
 const summaryOf =
-  (consultant: boolean) =>
-  ({ number, state, startedAt, finishedAt, aiMode }: DemoConversation): ConversationSummary => ({
-    number,
-    state,
-    startedAt,
-    finishedAt,
-    ...(consultant ? { aiMode } : {}),
-    ...(aiMode === 'off' ? { aiPaused: true as const } : {}),
-  })
+  (consultant: boolean, outputs: DemoOutputs) =>
+  ({ number, state, startedAt, finishedAt, aiMode, stage }: DemoConversation): ConversationSummary => {
+    const topic = topicOf(outputs.nextGuide, number)
+    return {
+      number,
+      state,
+      startedAt,
+      finishedAt,
+      ...(consultant ? { aiMode } : {}),
+      ...(aiMode === 'off' ? { aiPaused: true as const } : {}),
+      ...(stage && stage !== 'understanding' ? { stage } : {}),
+      ...(topic ? { topic } : {}),
+    }
+  }
 
 const isConsultant = (state: AppState) => state.people[state.viewAs].role === 'consultant'
 
@@ -81,10 +85,9 @@ export function roomOf(state: AppState, projectId: string): Room {
     content.openQuestions = openQuestionsOf(own.statements)
     const cards = latestOf(own.outputs, 'similarBusinesses')
     content.similarBusinesses = cards ? businessesOf(cards.content) : []
+    const snapshot = snapshotOf(latestOf(own.outputs, 'ideaSnapshot')?.content)
+    content.understanding = snapshot ? [snapshot] : []
   }
-  // The sample's own understanding, until the idea snapshot replaces it.
-  const sample = findProject(projectId)
-  if (sample) content.understanding = sample.understanding
 
   return {
     id: projectId,
@@ -92,7 +95,7 @@ export function roomOf(state: AppState, projectId: string): Room {
     intro: details.intro,
     imageVersion: details.imageVersion,
     members: details.members.map(({ userId, displayName, role }) => ({ userId, displayName, role })),
-    conversations: own ? own.conversations.map(summaryOf(isConsultant(state))) : [],
+    conversations: own ? own.conversations.map(summaryOf(isConsultant(state), own.outputs)) : [],
     content,
   }
 }
@@ -111,7 +114,8 @@ function roomOrRefuse(state: AppState, projectId: string): DemoRoom {
 }
 
 export function conversationsOf(state: AppState, projectId: string): ConversationSummary[] {
-  return roomOrRefuse(state, projectId).conversations.map(summaryOf(isConsultant(state)))
+  const room = roomOrRefuse(state, projectId)
+  return room.conversations.map(summaryOf(isConsultant(state), room.outputs))
 }
 
 // A message as the API would give it. Someone who is no longer in the project is marked as
@@ -246,7 +250,7 @@ export function startNext(
       ...state,
       rooms: { ...state.rooms, [projectId]: { ...room, conversations: [...room.conversations, started] } },
     },
-    conversation: summaryOf(true)(started),
+    conversation: summaryOf(true, room.outputs)(started),
   }
 }
 
@@ -307,6 +311,15 @@ export function draftsOf(state: AppState, projectId: string): Draft[] {
       .map((item) => toDraft(state, item, active))
       .reverse(),
   ]
+}
+
+// Only Burak sets the stage, and only of the active conversation.
+export function setStage(state: AppState, projectId: string, number: number, stage: ConversationStage): AppState {
+  const room = consultantRoom(state, projectId)
+  if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
+  if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+  const conversations = room.conversations.map((entry) => (entry.number === number ? { ...entry, stage } : entry))
+  return { ...state, rooms: { ...state.rooms, [projectId]: { ...room, conversations } } }
 }
 
 // Only Burak sets the mode, only in the active conversation, only to a mode that exists.

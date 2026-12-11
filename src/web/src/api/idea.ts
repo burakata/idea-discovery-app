@@ -2,8 +2,14 @@
 // (docs/engineering.md section 7). A step or card missing a language, or a step with an icon
 // this client does not know, is left out: it is never shown as something it is not. A link that
 // is not https is dropped from its card. The routes are in OutputEndpoints.cs.
-import type { JobFlowStep, SimilarBusiness } from '../projects/types'
-import type { JobFlowContent, SimilarBusinessesContent } from '../state/context'
+import { LANGS } from '../languages'
+import { emptyBilingual, type Bilingual, type JobFlowStep, type SimilarBusiness } from '../projects/types'
+import type {
+  IdeaSnapshotContent,
+  JobFlowContent,
+  NextGuideContent,
+  SimilarBusinessesContent,
+} from '../state/context'
 import { businessesOf, isHttpsUrl, STEP_ICONS, stepsOf } from '../state/outputRules'
 import type { ApiClient } from './client'
 import { toBilingual } from './summary'
@@ -38,18 +44,43 @@ export function toSimilarContent(value: unknown): SimilarBusinessesContent | nul
   return { cards }
 }
 
+// A text of a saved output that may have been removed: in every language, or empty in every one.
+function toRemovable(value: unknown): Bilingual | null {
+  const text = toBilingual(value)
+  if (text) return text
+  const row = (value && typeof value === 'object' ? value : null) as Row | null
+  return row && LANGS.every((lang) => row[lang] === '') ? emptyBilingual() : null
+}
+
+export function toSnapshotContent(value: unknown): IdeaSnapshotContent | null {
+  const text = toRemovable((value as Row | null | undefined)?.text)
+  return text ? { text } : null
+}
+
+export function toGuideContent(value: unknown): NextGuideContent | null {
+  const row = (value && typeof value === 'object' ? value : {}) as Row
+  const topic = toRemovable(row.topic)
+  if (!topic || typeof row.conversationNumber !== 'number' || !Array.isArray(row.questions)) return null
+  const questions = row.questions.map(toBilingual).filter((question): question is Bilingual => question !== null)
+  return { conversationNumber: row.conversationNumber, topic, questions }
+}
+
 export interface Idea {
   jobFlow: JobFlowStep[]
   similarBusinesses: SimilarBusiness[]
+  // Left out when there is no snapshot.
+  snapshot?: Bilingual
 }
 
 export function toIdea(body: unknown): Idea {
   const row = (body && typeof body === 'object' ? body : {}) as Row
   const flow = toJobFlowContent(row.jobFlow)
   const similar = toSimilarContent(row.similarBusinesses)
+  const snapshot = toBilingual((row.snapshot as Row | null | undefined)?.text)
   return {
     jobFlow: flow ? stepsOf(flow) : [],
     similarBusinesses: similar ? businessesOf(similar) : [],
+    ...(snapshot ? { snapshot } : {}),
   }
 }
 

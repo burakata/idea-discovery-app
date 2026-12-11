@@ -428,3 +428,25 @@
     display: none;
   }
 }
+
+/* Printing (the print version): the page alone, flowing over as many sheets as it needs. */
+@media print {
+  .sidebar,
+  .topbar,
+  .strip,
+  .bottomNav,
+  .whoPhone,
+  .alert {
+    display: none;
+  }
+
+  .shell,
+  .main,
+  .content,
+  .page {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}

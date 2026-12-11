@@ -6,7 +6,7 @@ import type { JobFlowStep } from '../projects/types'
 import type { OutputContents, OutputKind, SavedOutput } from './context'
 import { consultantRoom } from './demoRoom'
 import { fullText } from './demoSummary'
-import { cleanOutput, jobFlowFrom, latestOf, sameContent, stepsOf, validateOutput } from './outputRules'
+import { cleanOutput, guideChoices, jobFlowFrom, latestOf, sameContent, stepsOf, validateOutput } from './outputRules'
 import type { AppState, Room } from './types'
 
 // Burak's read. An owner is refused (403) and a project that is not theirs is a 404.
@@ -34,6 +34,12 @@ export function saveOutput<K extends OutputKind>(
   const room = consultantRoom(state, projectId)
   if (Object.keys(validateOutput(kind, content)).length > 0) throw new ApiError(400, 'invalid_request')
   const clean = cleanOutput(kind, content)
+  if (kind === 'nextGuide') {
+    const wanted = (clean as OutputContents['nextGuide']).conversationNumber
+    if (!guideChoices(room.conversations).some((choice) => choice.number === wanted)) {
+      throw new ApiError(409, 'conversation_not_active')
+    }
+  }
   let next = withVersion(room, kind, clean, now)
   if (kind === 'jobFlow' && next !== room) {
     next = { ...next, jobFlow: stepsOf(clean as OutputContents['jobFlow']) }

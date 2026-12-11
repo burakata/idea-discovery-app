@@ -268,10 +268,11 @@ export function createApiSession(options: SessionOptions = {}) {
       }
     },
     // What the idea page shows, read by that page alone. The open questions are the shared summary's
-    // own, read as its screen does. There is no understanding in the api build yet.
+    // own, read as its screen does.
     async loadIdea(projectId: string): Promise<IdeaPageContent> {
       const [idea, statements] = await Promise.all([ideaApi.read(projectId), summaryApi.list(projectId)])
-      return { ...idea, understanding: [], openQuestions: openQuestionsOf(statements) }
+      const { snapshot, ...rest } = idea
+      return { ...rest, understanding: snapshot ? [snapshot] : [], openQuestions: openQuestionsOf(statements) }
     },
     // The discussion: checked and mapped in api/room.ts. A 401 or 404 is handled by the api client.
     listConversations: conversationApi.list,
@@ -280,6 +281,7 @@ export function createApiSession(options: SessionOptions = {}) {
     finishConversation: conversationApi.finish,
     startConversation: conversationApi.start,
     setAiMode: conversationApi.setAiMode,
+    setStage: conversationApi.setStage,
     // The assistant's drafts, Burak's alone: the server refuses anyone else, and the screens
     // never ask for an owner.
     listDrafts: draftApi.list,
@@ -297,7 +299,7 @@ export function createApiSession(options: SessionOptions = {}) {
     endSession: consultantApi.endSession,
     removeMember: consultantApi.removeMember,
 
-    // The idea page's job flow and similar businesses, Burak's alone: the server refuses anyone else.
+    // What Burak types for the idea page and the next conversation: the server refuses anyone else.
     getOutput: outputApi.get,
     saveOutput: outputApi.save,
 

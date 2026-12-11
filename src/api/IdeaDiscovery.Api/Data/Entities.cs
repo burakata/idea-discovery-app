@@ -75,7 +75,10 @@ public class ProjectInstructionVersion
     public Guid? CreatedById { get; set; }
 }
 
-public enum OutputKind { JobFlow, SimilarBusinesses }
+public enum OutputKind { JobFlow, SimilarBusinesses, IdeaSnapshot, NextGuide }
+
+// Where Burak says a conversation stands (PRD R25). No percentage.
+public enum ConversationStage { Understanding, CheckingUnderstanding, ReadyForNext }
 
 public enum OutputState { Draft, Approved, Rejected }
 
@@ -94,6 +97,8 @@ public class OutputVersion
     public OutputState State { get; set; }
     // The conversation a version came from; null for what Burak typed.
     public Guid? ConversationId { get; set; }
+    // Which conversation a next guide is for (it may not have started yet); null for other kinds.
+    public int? ConversationNumber { get; set; }
     // Null once that person's account is deleted by hand.
     public Guid? CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -206,6 +211,7 @@ public class Conversation
     public DateTime? FinishedAt { get; set; }
     public Guid? FinishedById { get; set; }
     public AiMode AiMode { get; set; } = AiMode.Review;
+    public ConversationStage Stage { get; set; } = ConversationStage.Understanding;
 }
 
 public class Message
