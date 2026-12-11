@@ -1,0 +1,13 @@
+Subject: Your answer is needed in "{project}"
+
+Hello {name},
+
+You are getting this because you take part in "{project}" on Idea Discovery Rooms.
+
+Something new in it is waiting for your answer. Open the project to read it and reply:
+
+{link}
+
+We send at most one email a day for a project, and no more until you have opened it. If the link asks you to sign in, enter your email address on that page and we will send you a new link.
+
+You can turn these emails off at any time with the "Email me when something is waiting for me" switch in the app: on a phone it is at the top of every page, on a computer in the left-hand menu.

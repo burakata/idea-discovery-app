@@ -22,7 +22,7 @@ public static partial class ConversationEndpoints
     // Far above 4000 characters in any script, far below anything worth buffering.
     public const long MaxBodyBytes = 64 * 1024;
 
-    private sealed record MessageRequest(string? Text);
+    private sealed record MessageRequest(string? Text, Guid? AnswersOption);
 
     public static void MapConversations(this IEndpointRouteBuilder app)
     {
@@ -90,10 +90,18 @@ public static partial class ConversationEndpoints
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
             if (!int.TryParse(number, out var n)) return Results.NotFound();
-            if (!await db.Conversations.AnyAsync(c => c.ProjectId == project.Id && c.Number == n))
-                return Results.NotFound();
-            var text = Clean((await ReadBody(http))?.Text);
+            var conversationId = await db.Conversations.Where(c => c.ProjectId == project.Id && c.Number == n)
+                .Select(c => (Guid?)c.Id).SingleOrDefaultAsync();
+            if (conversationId is null) return Results.NotFound();
+            var body = await ReadBody(http);
+            var text = Clean(body?.Text);
             if (text is null) return Invalid();
+            // An answer links to an option of a question in this conversation of this project; any other
+            // option (another conversation or project, or none at all) is refused alike.
+            var answersOption = body!.AnswersOption;
+            if (answersOption is not null && !await db.QuestionOptions.AnyAsync(o => o.Id == answersOption
+                    && db.Questions.Any(q => q.Id == o.QuestionId && q.ProjectId == project.Id && q.ConversationId == conversationId)))
+                return Invalid();
 
             var author = SessionValidation.UserId(http.User)!.Value;
             var language = Languages.Resolve(
@@ -107,8 +115,8 @@ public static partial class ConversationEndpoints
             // and inserts it, so a finish at the same moment either comes first
             // (no row, 409) or after (the message was already stored).
             var inserted = await Retrying(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("Id", "ConversationId", "AuthorKind", "AuthorId", "Text", "Language", "CreatedAt", "Sequence")
-                SELECT {id}, c."Id", {personKind}, {author}, {text}, {language}, {now},
+                INSERT INTO "Messages" ("Id", "ConversationId", "AuthorKind", "AuthorId", "Text", "Language", "CreatedAt", "AnswersOptionId", "Sequence")
+                SELECT {id}, c."Id", {personKind}, {author}, {text}, {language}, {now}, {answersOption},
                        COALESCE((SELECT MAX(m."Sequence") FROM "Messages" m WHERE m."ConversationId" = c."Id"), 0) + 1
                 FROM "Conversations" c
                 WHERE c."ProjectId" = {project.Id} AND c."Number" = {n} AND c."State" = 'Active'
@@ -254,6 +262,7 @@ public static partial class ConversationEndpoints
         aiMode = c.AiMode.ToString().ToLowerInvariant(),
         stage = Wire(c.Stage),
         topic,
+        stayHighLevel = c.StayHighLevel,
     };
 
     private sealed record StageRequest(string? Stage);
@@ -295,21 +304,71 @@ public static partial class ConversationEndpoints
         int? upToSequence = null, DateTime? changedSince = null)
     {
         var rows = await QueryMessages(db, projectId, conversationId, after, messageId, null, readerLanguage, upToSequence, changedSince);
+        var questions = await ReadQuestions(db, projectId, rows.Where(r => r.AuthorKind == MessageAuthorKind.Assistant)
+            .Select(r => r.Id).ToList());
         // The assistant has no author: no id, name or role, and it never "left".
-        return rows.Select(r => new Row(r.Sequence, new
+        return rows.Select(r =>
         {
-            id = r.Id,
-            authorKind = r.AuthorKind.ToString().ToLowerInvariant(),
-            authorId = r.AuthorId,
-            authorName = r.DisplayName,
-            authorRole = r.Role?.ToString().ToLowerInvariant(),
-            authorLeft = r.AuthorKind == MessageAuthorKind.Person && r.Role is null,
-            text = r.Text,
-            language = r.Language,
-            // Null until the translation arrives, and when the message is already in the reader's language.
-            translation = r.Language == readerLanguage ? null : r.Translation,
-            createdAt = r.CreatedAt,
-        })).ToList();
+            var body = new Dictionary<string, object?>
+            {
+                ["id"] = r.Id,
+                ["authorKind"] = r.AuthorKind.ToString().ToLowerInvariant(),
+                ["authorId"] = r.AuthorId,
+                ["authorName"] = r.DisplayName,
+                ["authorRole"] = r.Role?.ToString().ToLowerInvariant(),
+                ["authorLeft"] = r.AuthorKind == MessageAuthorKind.Person && r.Role is null,
+                ["text"] = r.Text,
+                ["language"] = r.Language,
+                // Null until the translation arrives, and when the message is already in the reader's language.
+                ["translation"] = r.Language == readerLanguage ? null : r.Translation,
+                ["createdAt"] = r.CreatedAt,
+            };
+            // Only a question carries `question`, and only an answer `answersOption`.
+            if (questions.TryGetValue(r.Id, out var question)) body["question"] = question;
+            if (r.AnswersOptionId is { } answers) body["answersOption"] = answers;
+            return new Row(r.Sequence, body);
+        }).ToList();
+    }
+
+    // The multiple-choice questions among these assistant messages (scoped to the project): the
+    // options in order, and each person's newest answer, oldest first. No counts.
+    private static async Task<Dictionary<Guid, object>> ReadQuestions(
+        AppDbContext db, Guid projectId, IReadOnlyCollection<Guid> messageIds)
+    {
+        var result = new Dictionary<Guid, object>();
+        if (messageIds.Count == 0) return result;
+        var questions = await db.Questions.AsNoTracking()
+            .Where(q => q.ProjectId == projectId && messageIds.Contains(q.MessageId))
+            .Select(q => new { q.Id, q.MessageId }).ToListAsync();
+        if (questions.Count == 0) return result;
+        var questionIds = questions.Select(q => q.Id).ToList();
+        var options = await db.QuestionOptions.AsNoTracking().Where(o => questionIds.Contains(o.QuestionId))
+            .OrderBy(o => o.Position).ToListAsync();
+        var answered = await (
+            from m in db.Messages.AsNoTracking()
+            join o in db.QuestionOptions on m.AnswersOptionId equals (Guid?)o.Id
+            join u in db.Users on m.AuthorId equals (Guid?)u.Id
+            where questionIds.Contains(o.QuestionId) && m.AuthorKind == MessageAuthorKind.Person
+            orderby m.Sequence
+            select new { o.QuestionId, OptionId = o.Id, MessageId = m.Id, AuthorId = u.Id, AuthorName = u.DisplayName, m.Sequence }).ToListAsync();
+        foreach (var q in questions)
+            result[q.MessageId] = new
+            {
+                options = options.Where(o => o.QuestionId == q.Id).Select(o => new Dictionary<string, object?>
+                {
+                    ["id"] = o.Id,
+                    ["kind"] = char.ToLowerInvariant(o.Kind.ToString()[0]) + o.Kind.ToString()[1..],
+                    // The two options the app adds have no text: the client words them.
+                    ["text"] = o.Kind == QuestionOptionKind.Given ? Languages.All.ToDictionary(code => code, code => o.Text(code)) : null,
+                }.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value)),
+                // Each person's newest answer; ordered by that answer's place in the conversation.
+                answers = answered.Where(a => a.QuestionId == q.Id).GroupBy(a => a.AuthorId)
+                    .Select(g => g.Last()).OrderBy(a => a.Sequence).Select(a => new
+                    {
+                        authorId = a.AuthorId, authorName = a.AuthorName, optionId = a.OptionId, messageId = a.MessageId,
+                    }).ToList(),
+            };
+        return result;
     }
 
     // One message as stored, with its author's name and role in this project now and the stored
@@ -317,7 +376,7 @@ public static partial class ConversationEndpoints
     internal sealed record MessageData(
         Guid Id, Guid ConversationId, int ConversationNumber, MessageAuthorKind AuthorKind, Guid? AuthorId,
         string? DisplayName, MemberRole? Role, string Text, string Language, DateTime CreatedAt, int Sequence,
-        string? Translation);
+        string? Translation, Guid? AnswersOptionId);
 
     // The query behind every message read, scoped to the project. `messageIds` limits it to those messages.
     internal static async Task<List<MessageData>> QueryMessages(
@@ -340,13 +399,16 @@ public static partial class ConversationEndpoints
                 && (messageIds == null || messageIds.Contains(m.Id))
                 && m.Sequence > after
                 && (upToSequence == null || m.Sequence <= upToSequence)
-                && (changedSince == null || db.MessageTranslations.Any(x => x.MessageId == m.Id && x.UpdatedAt >= changedSince))
+                && (changedSince == null || db.MessageTranslations.Any(x => x.MessageId == m.Id && x.UpdatedAt >= changedSince)
+                    // A question whose answers changed: a message answering one of its options was posted since.
+                    || db.Questions.Any(q => q.MessageId == m.Id && db.Messages.Any(a => a.CreatedAt >= changedSince
+                        && db.QuestionOptions.Any(o => o.Id == a.AnswersOptionId && o.QuestionId == q.Id))))
             orderby m.Sequence
             select new MessageData(
                 m.Id, m.ConversationId, c.Number, m.AuthorKind, m.AuthorId, author == null ? null : author.DisplayName,
                 member == null ? (MemberRole?)null : member.Role,
                 m.Text, m.Language, m.CreatedAt, m.Sequence,
-                translation == null ? null : translation.Text)).ToListAsync();
+                translation == null ? null : translation.Text, m.AnswersOptionId)).ToListAsync();
     }
 
     // The cursor is opaque to clients: the conversation's number, the last

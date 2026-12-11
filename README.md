@@ -28,6 +28,10 @@ What works against the real API:
   (the default) or Automatic (the Lead's chat replies go out without
   approval, and it may choose not to reply). Anyone in the discussion can call
   it by writing `@Lead`.
+- **Short multiple-choice questions:** the Lead may offer a few options with a
+  question (Burak can edit or remove them before approving). The app adds
+  "Something else" and "Not decided"; an owner's answer is their own message,
+  never a decision.
 - **Instructions for the AI:** Burak writes background and guidance for the
   assistant on each project, in English and Turkish. The Lead and the summary
   suggestions read it (their core rules still win); owners never see it.
@@ -46,6 +50,15 @@ What works against the real API:
   from his queue page, reads the answer with the messages it cites, and can
   send a suggested question to his queue as an ordinary draft. Every run is
   listed on his "AI activity" screen; owners never see any of it.
+- **The facilitator controls:** Burak's "Ask the AI assistant" menu in the
+  discussion holds the Playbook's ten controls. Clarify, Real example, Pause
+  questions and Correct ask the Lead for a draft that follows that
+  instruction; Find gaps, Check agreement and Review pacing run the Clarity
+  Reviewer with that focus; Summarise asks for summary suggestions; Call
+  specialist opens the Domain Specialist; and Stay high-level is a switch that
+  keeps every Lead request in the conversation to the basic idea. Nothing
+  reaches owners until he approves it. The instructions are in
+  `prompts/facilitator.md`.
 - **Translations:** a message, or a summary correction, not in the reader's
   language shows a translation beneath it, made in the background and stored;
   the original is never changed.
@@ -84,7 +97,7 @@ flowchart TB
         workers --> db
     end
     workers --> claude["Claude API<br/>drafts, translations"]
-    workers --> resend["Resend<br/>sign-in emails"]
+    workers --> resend["Resend<br/>sign-in and notification emails"]
     github["GitHub<br/>code, CI, images"] -->|update.sh| caddy
 ```
 
@@ -159,6 +172,10 @@ correction), and Burak's add, confirm, edit and remove, with their source and
 who said them; owners' corrections are translated beneath them. Burak's queue also
 holds the Lead's summary suggestions. In
 Development the API answers with a fake model, so no real AI call is made.
+People get one email when something starts waiting for them in a project
+(owners: Burak's or the assistant's message, an early interpretation to react
+to; Burak: a draft, a suggestion or a join request) and can turn it off with
+the switch in the app.
 
 ## Deploying it
 

@@ -1,3 +1,4 @@
+import type { LeadCommand } from './facilitator'
 import type { Bilingual, JobFlowStep, Lang, Participant, StatementGroup, Text } from '../projects/types'
 import type {
   AgentResult,
@@ -9,6 +10,7 @@ import type {
   Invitation,
   OutputKind,
   ProposalRun,
+  QuestionOption,
   SavedOutput,
   SignInSession,
   SummarySource,
@@ -17,6 +19,8 @@ import type {
 export interface Person extends Participant {
   // The room an owner belongs to. Burak and the assistant are in every room.
   roomId: string | null
+  // The demo's simulated switch for "something is waiting for you" emails; on when absent.
+  emailNotifications?: boolean
 }
 
 // Stored as written. The translation is shown beneath for other readers.
@@ -31,6 +35,10 @@ export interface Message extends Written {
   authorId: string
   at: string
   scripted?: boolean
+  // The options the assistant's message offers, as the API stores them.
+  options?: QuestionOption[]
+  // The option a person's message answers.
+  answersOption?: string
 }
 
 export interface Reaction {
@@ -73,8 +81,12 @@ export interface MessageDraft extends Written {
   replyTo: string
   // Written for @Lead rather than for an owner's message.
   mention?: boolean
+  // The options offered with the question.
+  options?: Bilingual[]
   // Made from a specialist's suggested text (Send to my queue).
   fromSpecialist?: boolean
+  // The facilitator command Burak asked with.
+  command?: LeadCommand
 }
 
 export interface StatementProposal {
@@ -117,6 +129,8 @@ export interface DemoConversation {
   aiMode: AiMode
   // Absent = "understanding".
   stage?: ConversationStage
+  // Burak's "stay high-level" instruction (simulated in the demo).
+  stayHighLevel?: boolean
   messages: Message[]
 }
 
@@ -133,6 +147,7 @@ export interface PostedReply {
 export interface DemoAgentRun {
   id: string
   role: AgentRole
+  // The topic, or for the Clarity Reviewer its facilitator focus (as the API stores it).
   purpose: string | null
   conversationNumber: number
   state: AgentRunState

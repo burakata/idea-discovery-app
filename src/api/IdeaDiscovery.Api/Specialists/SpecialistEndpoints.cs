@@ -28,7 +28,7 @@ public static class SpecialistEndpoints
         ["domain_specialist"] = AgentRole.DomainSpecialist,
     };
 
-    private sealed record RunRequest(string? Role, string? Topic);
+    private sealed record RunRequest(string? Role, string? Topic, string? Focus);
 
     public static void MapSpecialists(this IEndpointRouteBuilder app)
     {
@@ -49,8 +49,15 @@ public static class SpecialistEndpoints
             {
                 topic = ConversationEndpoints.Clean(body.Topic, MaxTopicLength);
                 if (topic is null) return Invalid("invalid");
+                if (body.Focus is not null) return Invalid("invalid");
             }
             else if (body.Topic is not null) return Invalid("invalid");
+            // A focus (one of Burak's facilitator commands) belongs to the Clarity Reviewer, and is stored as the run's purpose.
+            else if (body.Focus is not null)
+            {
+                if (!FacilitatorPrompts.ReviewerFocuses.Contains(body.Focus)) return Invalid("invalid");
+                topic = body.Focus;
+            }
 
             if (!creator.Enabled) return Conflict("lead_unavailable");
             // The active conversation, else the latest, whatever its AI mode.
@@ -83,7 +90,8 @@ public static class SpecialistEndpoints
                     db.AgentRuns.Add(created);
                     // The topic is Burak's words and stays out of the audit log.
                     AuditLog.Add(db, clock, "agent_run_requested", actor, Ip(http), project.Id,
-                        $"run:{created.Id} role:{RoleName(role)} conversation:{conversation.Id}");
+                        $"run:{created.Id} role:{RoleName(role)} conversation:{conversation.Id}"
+                        + (role == AgentRole.ClarityReviewer && topic is not null ? $" focus:{topic}" : ""));
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
                     return created;

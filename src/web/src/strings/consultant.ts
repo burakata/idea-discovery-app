@@ -49,6 +49,12 @@ export const consultant = {
     retry: 'Retry',
     cancel: 'Cancel',
     editLabel: 'Draft message',
+    options: 'Answer options',
+    appOptions: 'The app adds “Something else” and “Not decided”.',
+    optionLabel: 'Option {number}, {language}',
+    removeOption: 'Remove option {number}',
+    plainQuestion: 'Plain question',
+    optionsInvalid: 'Keep at least two options, each filled in, or make it a plain question.',
     empty: 'Nothing is waiting for you.',
     emptyHint: 'When an owner sends a message, the assistant’s draft reply appears here.',
     // A draft made from a specialist's suggested text.
@@ -182,6 +188,50 @@ export const consultant = {
   discussion: {
     // {queue} is the link to the queue.
     asked: 'Asked. The draft will appear in {queue}.',
+    // After asking a specialist, or for summary suggestions.
+    askedElsewhere: 'Asked. The answer will appear in {queue}.',
+  },
+  // Burak's facilitator controls (PRD R17), the "Ask the AI assistant" menu in the discussion. Each hint says what
+  // the control does and that nothing reaches the owners until he approves.
+  facilitator: {
+    // The menu's button: English like its items, whatever language Burak reads the app in.
+    menu: 'Ask the AI assistant',
+    reply: { label: 'Draft a reply', hint: 'The assistant drafts the next message. It waits in your queue.' },
+    commands: {
+      clarify: { label: 'Clarify', hint: 'Drafts one neutral question about the most unclear point. It waits in your queue.' },
+      'real-example': {
+        label: 'Real example',
+        hint: 'Drafts a question inviting one ordinary example from start to end. It waits in your queue.',
+      },
+      'pause-questions': {
+        label: 'Pause questions',
+        hint: 'Drafts a short acknowledgement, or no reply. It waits in your queue.',
+      },
+      correct: {
+        label: 'Correct',
+        hint: 'Drafts a message that puts right a misunderstanding. It waits in your queue.',
+      },
+    },
+    focuses: {
+      'find-gaps': { label: 'Find gaps', hint: 'The Clarity Reviewer names what is still unanswered. Only you see it.' },
+      'check-agreement': {
+        label: 'Check agreement',
+        hint: 'The Clarity Reviewer compares what the owners said. Only you see it.',
+      },
+      'review-pacing': {
+        label: 'Review pacing',
+        hint: 'The Clarity Reviewer checks the assistant’s questions. Only you see it.',
+      },
+    },
+    summarise: { label: 'Summarise', hint: 'Suggests changes to the shared summary. Nothing changes until you approve.' },
+    callSpecialist: { label: 'Call specialist', hint: 'Opens the Domain Specialist, where you name a topic. Only you see the answer.' },
+    stayHighLevel: {
+      off: { label: 'Stay high-level: off', hint: 'Turn on to keep every reply to the basic idea. It shapes every reply the assistant writes here.' },
+      on: { label: 'Stay high-level: on', hint: 'Every reply keeps to the basic idea. It shapes every reply the assistant writes here. Turn off.' },
+      pill: 'Staying high-level',
+    },
+    // A run's focus, on the AI activity screen.
+    focusLabel: 'Focus',
   },
   summary: {
     fromDiscussionOne: 'From the discussion · 1 message',

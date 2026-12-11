@@ -29,6 +29,9 @@ const tr: Strings = {
   language: {
     label: 'Dil',
   },
+  notifications: {
+    label: 'Beni bekleyen bir şey olduğunda bana e-posta gönder',
+  },
   auth: {
     signOut: 'Çıkış yap',
     home: {
@@ -218,6 +221,12 @@ const tr: Strings = {
       readyForNext: 'Bu görüşme bitmek üzere; yine yazabilirsiniz',
     },
     writeNext: 'Kısa özeti ve sıradaki konuyu yazın',
+    somethingElse: 'Başka bir şey',
+    notDecided: 'Henüz karar verilmedi',
+    answerOptions: 'Cevabınız',
+    answerNoteLabel: 'Not ekleyin (isteğe bağlı)',
+    answerHint: 'Birini seçip Gönder’e basın ya da aşağıya kendiniz yazın.',
+    answerToEarlier: 'Önceki bir sorunun cevabı',
   },
   print: {
     button: 'Yazdır veya kaydet',
@@ -281,6 +290,7 @@ const tr: Strings = {
           'Projenin başlığı, tanıtımı ve görseli.',
           'Giriş kayıtları: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz (internet bağlantınızı tanımlayan numara).',
           'Paylaşılan bir bağlantıyla katılmak isterseniz: tarih ve saat, tarayıcınız ya da cihazınız ve IP adresiniz.',
+          'Her projeyi en son ne zaman açtığınız ve size en son ne zaman “sizi bekleyen bir şey var” diye e-posta gönderdiğimiz.',
           'İşlem kaydı: kimin ne zaman ne yaptığı, IP adresiyle birlikte.',
         ],
       },
@@ -310,7 +320,7 @@ const tr: Strings = {
         title: 'Verilere başka kimler erişiyor',
         paragraphs: ['İki dış hizmet, verilerinizin bir kısmını işler.'],
         points: [
-          'Resend, giriş ve davet e-postalarını gönderir. Adınızı, e-posta adresinizi ve e-postanın metnini alır. Resend bunları Amerika Birleşik Devletleri’nde saklar. Aktarım, AB standart sözleşme hükümleri (verilerin AB dışına gönderilmesi için AB’nin onayladığı yasal güvenceler) ve AB-ABD Veri Gizliliği Çerçevesi kapsamındadır.',
+          'Resend, giriş ve davet e-postalarını ve bir projede sizi bekleyen bir şey olduğunda gönderilen e-postayı iletir (e-postada projenin adı yer alır, kimsenin yazdığı bir şey yer almaz). Bu e-postayı uygulamadaki anahtarla istediğiniz zaman kapatabilirsiniz. Resend adınızı, e-posta adresinizi ve e-postanın metnini alır. Resend bunları Amerika Birleşik Devletleri’nde saklar. Aktarım, AB standart sözleşme hükümleri (verilerin AB dışına gönderilmesi için AB’nin onayladığı yasal güvenceler) ve AB-ABD Veri Gizliliği Çerçevesi kapsamındadır.',
           'Anthropic, yapay zekâ yardımcısını (Claude) sağlar. Soru önermek için Anthropic’e güncel görüşmedeki mesajları, yazanların adlarıyla birlikte (e-posta adresleri asla gönderilmez), projenin başlığını ve tanıtımını, ayrıca danışmanın o proje için yapay zekâ yardımcısına yazdığı yönergeleri göndeririz. Çeviri için yalnızca ilgili mesajın ya da düzeltmenin metnini göndeririz; ad ya da görüşmeden başka bir şey eklenmez. Danışman yapay zekâ yardımcısından ortak özette değişiklik önermesini istediğinde Anthropic’e ayrıca ortak özetin kendisini, kişilerin “Doğru” ve “Doğru değil” yanıtlarını ve düzeltmelerini, bunları verenlerin adlarıyla ve bir ifadeyi söyleyen olarak gösterilenlerin adlarıyla birlikte göndeririz. Danışman yapay zekâ yardımcısından görüşmeyi gözden geçirmesini istediğinde de aynı özet gönderilir. Bir konuda arka plan bilgisi istediğinde ise görüşmeyi ve danışmanın yazdığı konuyu göndeririz. Sözleşmemiz Anthropic Ireland ile yapılmıştır. Veriler AB dışında, Amerika Birleşik Devletleri dâhil, AB standart sözleşme hükümleri uyarınca işlenebilir. Anthropic verileri 30 gün içinde siler; kötüye kullanım şüphesiyle işaretlenen içerik bunun dışındadır ve en fazla 2 yıl saklanır. Anthropic bu verileri modellerini eğitmek için kullanmaz.',
         ],
       },

@@ -3,13 +3,16 @@ import { useOutletContext } from 'react-router-dom'
 import { Page, PageTitle } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { Card, Empty, NoticeBox } from '../components/Card'
-import { TextArea } from '../components/Field'
+import { TextArea, TextInput } from '../components/Field'
 import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
+import { LANGS } from '../languages'
+import type { Bilingual } from '../projects/types'
 import { useDemoStore } from '../state/demoStore'
 import type { Draft, Room } from '../state/context'
 import { isOff } from '../state/aiMode'
 import { canReject, newestDraft, postedDrafts, queueView, waitingTotal } from '../state/draftRules'
+import { cleanOptions, MAX_OPTION_LENGTH } from '../state/questionRules'
 import { MAX_MESSAGE_LENGTH } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { useDrafts, type DraftsView } from '../state/useDraftFeed'
@@ -99,6 +102,9 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
   } | null>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
+  // Burak's copy of the options while he edits; `touched` says whether to send them.
+  const [options, setOptions] = useState<Bilingual[]>([])
+  const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // The action went through; the list has not caught up yet, so nothing is pressed twice.
@@ -160,12 +166,20 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
     }
   }
 
-  const approve = (edited?: string) => act(() => store.approveDraft(room.id, draft.id, edited))
+  const approve = (edited?: string, editedOptions?: Bilingual[] | null) =>
+    act(() => store.approveDraft(room.id, draft.id, edited, editedOptions))
+  const optionsValid = options.length === 0 || cleanOptions(options) !== null
+  const changeOptions = (next: Bilingual[]) => {
+    setOptions(next)
+    setTouched(true)
+  }
   const redraft = () => act(() => store.redraftDraft(room.id, draft.id))
   const reject = () => act(() => store.rejectDraft(room.id, draft.id))
 
   const startEdit = () => {
     setText(draft.text)
+    setOptions(draft.options ?? [])
+    setTouched(false)
     setProblem(null)
     setEditing(true)
   }
@@ -182,6 +196,7 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
     <Card>
       <div className={styles.pills}>
         <Pill tone={posted ? 'green' : 'info'}>{posted ? c.queue.postedAutomatically : c.queue.draftMessage}</Pill>
+        {draft.command && <Pill tone="neutral">{c.facilitator.commands[draft.command].label}</Pill>}
         {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
       </div>
 
@@ -218,11 +233,57 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
                 maxLength={MAX_MESSAGE_LENGTH}
                 autoFocus
               />
+              {options.length > 0 && (
+                <>
+                  <p className={styles.meta}>{c.queue.options}</p>
+                  {options.map((option, index) => (
+                    <div key={index} className={styles.option}>
+                      {LANGS.map((code) => (
+                        <TextInput
+                          key={code}
+                          value={option[code]}
+                          maxLength={MAX_OPTION_LENGTH}
+                          aria-label={fill(c.queue.optionLabel, { number: String(index + 1), language: c.languages[code] })}
+                          onChange={(event) =>
+                            changeOptions(
+                              options.map((entry, at) => (at === index ? { ...entry, [code]: event.target.value } : entry)),
+                            )
+                          }
+                        />
+                      ))}
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        icon="close"
+                        onClick={() => changeOptions(options.filter((_, at) => at !== index))}
+                      >
+                        {fill(c.queue.removeOption, { number: String(index + 1) })}
+                      </Button>
+                    </div>
+                  ))}
+                  <Button size="sm" onClick={() => changeOptions([])}>
+                    {c.queue.plainQuestion}
+                  </Button>
+                  <p className={styles.quiet}>{c.queue.appOptions}</p>
+                </>
+              )}
+              {!optionsValid && <NoticeBox tone="amber">{c.queue.optionsInvalid}</NoticeBox>}
             </div>
           ) : (
             <div className={styles.draft}>
               <p>{draft.text}</p>
               {translation && <TranslationLine {...translation} />}
+              {draft.options && (
+                <>
+                  <p className={styles.meta}>{c.queue.options}</p>
+                  <ul>
+                    {draft.options.map((option, index) => (
+                      <li key={index}>{LANGS.map((code) => option[code]).join(' · ')}</li>
+                    ))}
+                  </ul>
+                  <p className={styles.quiet}>{c.queue.appOptions}</p>
+                </>
+              )}
             </div>
           )}
         </>
@@ -256,8 +317,8 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
               variant="primary"
               size="sm"
               icon="check"
-              disabled={blocked || !text.trim()}
-              onClick={() => void approve(text)}
+              disabled={blocked || !text.trim() || !optionsValid}
+              onClick={() => void approve(text, touched ? (options.length ? options : null) : undefined)}
             >
               {c.queue.approve}
             </Button>

@@ -70,6 +70,11 @@ function RunCard({ run }: { run: AgentRun }) {
         <p>
           <strong>{a.askedBy}</strong> {a.you}
         </p>
+        {run.focus && (
+          <p>
+            <strong>{c.facilitator.focusLabel}</strong> {c.facilitator.focuses[run.focus].label}
+          </p>
+        )}
         {run.purpose && (
           <p>
             <strong>{a.about}</strong> {run.purpose}

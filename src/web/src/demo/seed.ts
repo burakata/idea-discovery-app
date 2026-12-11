@@ -2,6 +2,8 @@
 // real people. Project content lives in projects/homeMeals.ts, not here.
 import type { NextGuideContent } from '../state/context'
 import type { DemoAgentRun, Message, QueueItem, Reaction, Statement, StatementProposal } from '../state/types'
+import type { Bilingual } from '../projects/types'
+import { buildQuestionOptions } from '../state/questionRules'
 import { opening, seededLine } from './script'
 
 export interface RoomSeed {
@@ -23,6 +25,8 @@ export interface RoomSeed {
   scriptIndex: number
   // What Burak chose for a conversation: owners see the topic, he sees the questions too.
   guide?: NextGuideContent
+  // Scripted lines that are offered with options, by their place in the script.
+  lineOptions?: Record<number, Bilingual[]>
 }
 
 export interface SampleNote {
@@ -62,14 +66,19 @@ export const homeMealsSeed: RoomSeed = {
       text: whoUsesIt.tr,
       translation: whoUsesIt.en,
       scripted: true,
+      options: buildQuestionOptions('seed-3', [
+        { en: 'People who live nearby', tr: 'Yakında oturanlar' },
+        { en: 'People from anywhere in town', tr: 'Şehrin her yerinden insanlar' },
+      ]),
     },
     {
       id: 'seed-4',
       authorId: 'elif',
       at: '2026-11-12T10:31:00',
       lang: 'tr',
-      text: 'Bence en çok yakında oturan, akşam yemek yapmaya vakti olmayan insanlar.',
-      translation: 'I think mostly people who live nearby and have no time to cook in the evening.',
+      answersOption: 'seed-3-o1',
+      text: 'Yakında oturanlar\nBence en çok yakında oturan, akşam yemek yapmaya vakti olmayan insanlar.',
+      translation: 'People who live nearby\nI think mostly people who live nearby and have no time to cook in the evening.',
     },
     {
       id: 'seed-5',
@@ -269,6 +278,13 @@ export const homeMealsSeed: RoomSeed = {
     questions: [
       { en: 'How does a neighbour ask for a meal?', tr: 'Bir komşu yemeği nasıl istiyor?' },
       { en: 'What happens when the meal is ready?', tr: 'Yemek hazır olunca ne oluyor?' },
+    ],
+  },
+  // "How would the business make money?"
+  lineOptions: {
+    3: [
+      { en: 'Customers pay extra', tr: 'Müşteriler fazladan öder' },
+      { en: 'Cooks pay', tr: 'Yemek yapanlar öder' },
     ],
   },
 }

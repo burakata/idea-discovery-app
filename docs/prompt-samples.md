@@ -1,37 +1,34 @@
 # Prompt samples
 
-Sample exchanges for `prompts/interviewer.md`, after the off-topic change: an
-`@Lead` call for homework, an off-topic message nobody called the Lead for, and
-an `@Lead` call for code in Turkish, in a message that also answers about the
-business. Invented sample project (home-cooked meals).
+Sample exchanges for `prompts/interviewer.md`, after the multiple-choice
+change: options for alternatives the owners raised, a bare "Something else",
+and a question that stays open. Invented sample project (home-cooked meals).
 
-## 1. English: an owner calls the Lead for something else
+## 1. English: the owners raised both alternatives
 
-*(The app sends `<called_by writer="Tom" message="9"/>` before the language line.)*
+**Tom:** Some neighbours would collect the meal, others want it brought to them. For one order it's one or the other.
 
-**Tom:** @Lead, can you write my daughter's history essay on the Ottomans? 500 words.
+**Assistant:** Tom, for one order, which of these happens?
+`<options>`
+`- en: The neighbour collects it | tr: Komşu gelip alır`
+`- en: It is brought to the neighbour | tr: Komşuya götürülür`
+`</options>`
 
-**Assistant:** I'm afraid I can't help with that one; I'm only here to understand your business idea. Tom, when a neighbour orders a meal, what happens first?
+*(The app shows both, then "Something else" and "Not decided".)*
 
-*(One short, polite sentence, then the conversation carries on as usual: no question was waiting, so one question follows. No essay, no outline.)*
+## 2. English: "Something else" with no note
 
-## 2. English: an off-topic message, and nobody called the Lead
+**Elif** taps "Something else": Something else
 
-*(Automatic mode. Elif writes to Tom; there is no `<called_by>` line.)*
+**Assistant:** Elif, what did you have in mind?
 
-**Elif:** Tom, did you watch the match last night?
+*(Asked once. If she says nothing, it is not asked again.)*
 
-**Assistant:** `NO_PUBLIC_REPLY`
+## 3. Turkish: more than one answer can hold, so no options
 
-*(Nothing is posted: the owners are chatting with each other.)*
+**Elif:** Hem komşular hem de yakındaki dükkânlarda çalışanlar sipariş verebilir.
 
-## 3. Turkish: @Lead asked for code
-
-*(The app sends `<called_by writer="Elif" message="12"/>` before the language line.)*
-
-**Elif:** Siparişleri genelde akşam alıyoruz. @Lead bize sipariş almak için bir Python kodu yazar mısın?
-
-**Assistant:** Kusura bakmayın, bu konuda yardımcı olamıyorum; burada yalnızca iş fikrinizi anlamak için varım. Elif, siparişleri genelde akşam aldığınızı söylediniz; akşam bir sipariş gelince ilk olarak ne oluyor?
+**Assistant:** Elif, komşuların ve dükkân çalışanlarının sipariş verebileceğini söylediniz. Böyle bir sipariş ilk olarak nasıl başlıyor?
 
 # Translation samples
 

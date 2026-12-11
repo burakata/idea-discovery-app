@@ -186,6 +186,8 @@ DELETE FROM SummaryStatementSources WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
+-- An answer to a multiple-choice question is one of these messages: its link to the option goes with it.
+-- Questions and their options belong to the assistant's messages, so a person's removal leaves them.
 DELETE FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1);
 DELETE FROM SignInTokens WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM target_invitation);

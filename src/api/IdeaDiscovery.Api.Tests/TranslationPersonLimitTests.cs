@@ -79,6 +79,8 @@ public class TranslationPersonLimitTests
         var fake = host.TranslationFake();
 
         await Post(f, r.Owner1, r.ProjectId, "Mine one.");
+        // The worker takes the newest message first: let it use the allowance on this one before posting the next.
+        await WaitUntil(() => host.Translations().Count == 1, "the first row");
         var over = await Post(f, r.Owner1, r.ProjectId, "Mine two.");
         await WaitUntil(() => host.Translations().Count == 2, "two rows");
         var other = await Post(f, r.Owner2, r.ProjectId, "Benim mesajim.");

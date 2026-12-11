@@ -43,6 +43,20 @@
   border-bottom: 1px solid var(--color-line);
 }
 
+/* Burak's two menus side by side. On a phone the open list is placed against the whole bar, so it
+   never runs off the screen. */
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@media (max-width: 899px) {
+  .actions > div {
+    position: static;
+  }
+}
+
 /* The label sits beside the choice, so the bar stays one row on a phone. */
 .picker {
   display: flex;

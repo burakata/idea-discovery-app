@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ErrorKey } from '../api/client'
 import type { Lang } from '../languages'
 import type { Bilingual, JobFlowStep, SimilarBusiness, Text } from '../projects/types'
+import type { LeadCommand, ReviewerFocus } from './facilitator'
 import type { Statement } from './types'
 
 // Who is signed in. The same in both builds.
@@ -10,6 +11,8 @@ export interface Me {
   displayName: string
   uiLanguage: Lang
   isConsultant: boolean
+  // The switch for "something is waiting for you" emails; on unless the person turned it off.
+  emailNotifications: boolean
 }
 
 export type SessionStatus = 'checking' | 'signedOut' | 'signedIn'
@@ -76,6 +79,32 @@ export interface ConversationSummary {
   // The topic Burak chose for this conversation; left out when it has none. The questions
   // that go with it are his alone and are never in this list.
   topic?: Bilingual
+  // Burak's list only: his "stay high-level" instruction is on in this conversation.
+  stayHighLevel?: boolean
+}
+
+// A short multiple-choice question on one of the assistant's messages (R16). The given options
+// have text in every language; "Something else" and "Not decided" are worded by the app.
+export type OptionKind = 'given' | 'somethingElse' | 'notDecided'
+
+export interface QuestionOption {
+  id: string
+  kind: OptionKind
+  text: Bilingual | null
+}
+
+// One person's newest answer: their own message, linked to an option. Never a decision.
+export interface QuestionAnswer {
+  authorId: string
+  authorName: string
+  optionId: string
+  messageId: string
+}
+
+export interface MessageQuestion {
+  options: QuestionOption[]
+  // Oldest first, one per person. There are no counts.
+  answers: QuestionAnswer[]
 }
 
 // One message of a conversation, the same in both builds. The AI assistant's messages have
@@ -93,6 +122,10 @@ export interface RoomMessage {
   translation: string | null
   createdAt: string
   tag?: 'scripted'
+  // On the assistant's message that offers options.
+  question?: MessageQuestion
+  // On a person's message that answers one: the option's id.
+  answersOption?: string
 }
 
 // New messages after a cursor, which is opaque: pass it back to read what follows. `updated`
@@ -242,9 +275,13 @@ export interface Draft {
   conversationNumber: number
   state: DraftState
   text: string
+  // The options offered with the question, when there are any.
+  options?: Bilingual[]
   language: Lang
   // The assistant wrote it for an owner's message, Burak asked for it, or someone wrote @Lead.
   trigger: 'owner_message' | 'consultant' | 'mention' | 'specialist'
+  // The facilitator command Burak asked with; null for every other draft.
+  command?: LeadCommand | null
   // The message this draft answers; null when Burak asked.
   answersMessageId: string | null
   // The discussion has moved on since the draft was written.
@@ -393,6 +430,8 @@ export interface AgentRun {
   askedBy: 'consultant'
   // The Domain Specialist's topic; null for the reviewer.
   purpose: string | null
+  // The Clarity Reviewer's focus when Burak asked with one; null otherwise.
+  focus?: ReviewerFocus | null
   conversationNumber: number
   state: AgentRunState
   failureReason: DraftFailure | null
@@ -441,6 +480,8 @@ export interface Store {
   // The language the app shows: the account's when signed in, the visitor's choice otherwise.
   language: Lang
   setLanguage: (lang: Lang) => void
+  // Turns the "something is waiting for you" emails on or off for the signed-in person. In the demo it is simulated.
+  setEmailNotifications: (enabled: boolean) => void
   // Counts the language changes the server has saved (API build only). The discussion reads
   // its messages again when it changes, so translations match the new language.
   languageSaves?: number
@@ -469,13 +510,16 @@ export interface Store {
   listConversations: (projectId: string) => Promise<ConversationSummary[]>
   readMessages: (projectId: string, number: number, cursor?: string) => Promise<MessagePage>
   // Posts to the named conversation only: 409 when it is no longer the active one.
-  postMessage: (projectId: string, number: number, text: string) => Promise<RoomMessage>
+  // `answersOption` links the message to an option of a question in that conversation.
+  postMessage: (projectId: string, number: number, text: string, answersOption?: string) => Promise<RoomMessage>
   finishConversation: (projectId: string) => Promise<void>
   startConversation: (projectId: string) => Promise<ConversationSummary>
   // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
   setAiMode: (projectId: string, number: number, mode: AiMode) => Promise<void>
   // Burak sets the stage of the active conversation. 409 when it is no longer active.
   setStage: (projectId: string, number: number, stage: ConversationStage) => Promise<void>
+  // Burak turns "stay high-level" on or off for the active conversation. 409 when it is no longer active.
+  setStayHighLevel: (projectId: string, number: number, on: boolean) => Promise<void>
 
   // Burak's project and people actions (M1 PR 7b). They throw an ApiError when the
   // call is refused; the screens show text for its `consultantKey`. Both
@@ -522,10 +566,12 @@ export interface Store {
   // show text for its `consultantKey`. The list is newest first and holds the active
   // conversation's only. After a 409 the screen reads the list again.
   listDrafts: (projectId: string) => Promise<Draft[]>
-  // Asks for a draft in the conversation. The draft then shows in the list.
-  askLead: (projectId: string, number: number) => Promise<void>
-  // `text` is Burak's edit; without it the draft goes out as written.
-  approveDraft: (projectId: string, draftId: string, text?: string) => Promise<void>
+  // Asks for a draft in the conversation, with one of Burak's facilitator commands or none. The draft then
+  // shows in the list.
+  askLead: (projectId: string, number: number, command?: LeadCommand) => Promise<void>
+  // `text` is Burak's edit; without it the draft goes out as written. `options` left out keeps the
+  // draft's; null or an empty list posts a plain question; a list is Burak's edit.
+  approveDraft: (projectId: string, draftId: string, text?: string, options?: Bilingual[] | null) => Promise<void>
   rejectDraft: (projectId: string, draftId: string) => Promise<void>
   redraftDraft: (projectId: string, draftId: string) => Promise<void>
 
@@ -558,7 +604,8 @@ export interface Store {
   // The private specialists, Burak's alone, newest run first. A refusal throws an ApiError; the
   // screens show text for its `consultantKey`. `topic` goes with the Domain Specialist only.
   listAgentRuns: (projectId: string) => Promise<AgentRun[]>
-  askSpecialist: (projectId: string, role: AgentRole, topic?: string) => Promise<void>
+  // `focus` goes with the Clarity Reviewer only.
+  askSpecialist: (projectId: string, role: AgentRole, topic?: string, focus?: ReviewerFocus) => Promise<void>
   // Turns a finished run's suggested text into a draft in the queue; it waits for Burak's approval.
   sendRunToQueue: (projectId: string, runId: string) => Promise<void>
 

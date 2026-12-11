@@ -22,6 +22,7 @@ public static partial class OpsLog
     public const string SignIn = "sign_in";
     public const string Invitation = "invitation";
     public const string Added = "added";
+    public const string Notification = "notification";
 
     // One AI call (or one refused for a cap). Error is the failure code or exception type, "none" when it
     // went well; Status is the provider's HTTP status when it answered with one.

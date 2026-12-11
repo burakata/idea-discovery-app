@@ -31,6 +31,8 @@ public class User
     public string DisplayName { get; set; } = "";
     public string UiLanguage { get; set; } = Languages.Default;
     public bool IsConsultant { get; set; }
+    // The one switch for the emails that say something waits for this person (R21). On by default.
+    public bool EmailNotifications { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }
 
@@ -153,6 +155,10 @@ public class ProjectMember
     // User.IsConsultant, which comes from configuration.
     public MemberRole Role { get; set; }
     public DateTime JoinedAt { get; set; }
+    // When this member last opened the project's room (written at most every 5 minutes), and when
+    // the last "something is waiting" email for it was claimed. See Notifications/NotificationRules.
+    public DateTime? LastOpenedAt { get; set; }
+    public DateTime? NotifiedAt { get; set; }
 }
 
 public class Invitation
@@ -213,6 +219,8 @@ public class Conversation
     public Guid? FinishedById { get; set; }
     public AiMode AiMode { get; set; } = AiMode.Review;
     public ConversationStage Stage { get; set; } = ConversationStage.Understanding;
+    // Burak's ongoing "stay high-level" instruction: while on, every Lead request here carries it.
+    public bool StayHighLevel { get; set; }
 }
 
 public class Message
@@ -228,6 +236,8 @@ public class Message
     public string Text { get; set; } = "";
     public string Language { get; set; } = Languages.Default;
     public DateTime CreatedAt { get; set; }
+    // The option this message answers (a person's answer to a multiple-choice question); null otherwise.
+    public Guid? AnswersOptionId { get; set; }
 }
 
 // The Lead's draft: one request and its result. Private to Burak until it is
@@ -247,6 +257,8 @@ public class LeadDraft
     public Guid? RequestedById { get; set; }
     // The specialist run whose suggested text this draft holds; null for the Lead's own drafts.
     public Guid? AgentRunId { get; set; }
+    // The facilitator command Burak asked with (clarify, real-example, pause-questions or correct); null otherwise.
+    public string? Command { get; set; }
     // The last message sequence the draft read; a newer message makes it stale.
     public int SeenSequence { get; set; }
     // A short hash of the prompt file the draft was written with.
@@ -258,6 +270,9 @@ public class LeadDraft
     public string? Text { get; set; }
     // The model's text; only the by-hand deletion of a person replaces it with Text.
     public string? OriginalText { get; set; }
+    // The options offered with the question, as JSON (QuestionOptions.ToJson); null for a plain question.
+    // The Lead's, or Burak's once he has edited them.
+    public string? OptionsJson { get; set; }
     public string? FailureReason { get; set; }
     public int Attempts { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -265,6 +280,41 @@ public class LeadDraft
     public Guid? DecidedById { get; set; }
     public DateTime? DecidedAt { get; set; }
     public Guid? PublishedMessageId { get; set; }
+}
+
+// A multiple-choice question: the assistant's message, offered with options. Written in the
+// same transaction as the message (LeadPublisher); never changed. An answer is the person's own
+// message that links to an option (Message.AnswersOptionId), never a decision.
+public class Question
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid ConversationId { get; set; }
+    // One question per message.
+    public Guid MessageId { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public enum QuestionOptionKind { Given, SomethingElse, NotDecided }
+
+public class QuestionOption
+{
+    public Guid Id { get; set; }
+    public Guid QuestionId { get; set; }
+    // Order within the question: the given options, then "Something else", then "Not decided".
+    public int Position { get; set; }
+    public QuestionOptionKind Kind { get; set; }
+    // Only a given option has text; the two the app adds are worded by the client.
+    public string? TextEn { get; set; }
+    public string? TextTr { get; set; }
+
+    // Phase 1 keeps the pair in these columns, as the project's fields do. Read through here.
+    public string? Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+
+    public void SetText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) TextEn = text; else TextTr = text;
+    }
 }
 
 // How one attempt to translate a message into one language ended. A row exists only
@@ -490,7 +540,8 @@ public class AgentRun
     public Guid ConversationId { get; set; }
     public AgentRole Role { get; set; }
     public AgentRunTrigger Trigger { get; set; }
-    // The Domain Specialist's topic (at most 500 characters); null for the reviewer.
+    // The Domain Specialist's topic (at most 500 characters), or the reviewer's facilitator focus (find-gaps,
+    // check-agreement or review-pacing); null for a plain reviewer run.
     public string? Purpose { get; set; }
     public Guid? RequestedById { get; set; }
     public AgentRunState State { get; set; }

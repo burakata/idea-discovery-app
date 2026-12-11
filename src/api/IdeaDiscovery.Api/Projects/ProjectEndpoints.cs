@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace IdeaDiscovery.Api.Projects;
@@ -18,6 +19,7 @@ public static class ProjectEndpoints
         string? InstructionsEn = null, string? InstructionsTr = null);
     private sealed record InstructionsView(string En, string Tr, int? Version);
     private sealed record LanguageRequest(string? Language);
+    private sealed record NotificationsRequest(bool? Enabled);
     private sealed record AskToJoinView(bool Enabled, string? Link);
     private sealed record ProjectView(
         Guid Id, string TitleEn, string TitleTr, string IntroEn, string IntroTr, string Status, DateTime CreatedAt,
@@ -59,6 +61,34 @@ public static class ProjectEndpoints
             await db.Users.Where(u => u.Id == userId)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.UiLanguage, language));
             return Results.NoContent();
+        });
+
+        // The room calls this when a member opens it, which arms their next "something is waiting" email.
+        // A POST, because no GET changes anything. A non-member is refused like any unknown project.
+        app.MapPost("/projects/{projectId:guid}/opened", async (Guid projectId, HttpContext http, AppDbContext db, TimeProvider clock) =>
+        {
+            var project = await ProjectAccess.FindAsync(db, http.User, projectId);
+            if (project is null) return Results.NotFound();
+            await NotificationRules.RecordOpenAsync(db, SessionValidation.UserId(http.User)!.Value, project.Id, clock.GetUtcNow().UtcDateTime);
+            return Results.NoContent();
+        });
+
+        // The one switch for "something is waiting for you" emails (R21). On by default.
+        app.MapGet("/me/notifications", async (HttpContext http, AppDbContext db) =>
+        {
+            var userId = SessionValidation.UserId(http.User)!.Value;
+            var enabled = await db.Users.Where(u => u.Id == userId).Select(u => u.EmailNotifications).SingleAsync();
+            return Results.Ok(new { enabled });
+        });
+
+        app.MapPut("/me/notifications", async (HttpContext http, AppDbContext db) =>
+        {
+            var body = await ReadBody<NotificationsRequest>(http);
+            if (body?.Enabled is not { } enabled) return Invalid();
+            var userId = SessionValidation.UserId(http.User)!.Value;
+            await db.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailNotifications, enabled));
+            return Results.Ok(new { enabled });
         });
 
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);

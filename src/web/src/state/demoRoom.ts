@@ -3,11 +3,25 @@
 import { ApiError } from '../api/client'
 import { emptyContent } from '../api/room'
 import { DEFAULT_LANG } from '../languages'
+import type { Bilingual } from '../projects/types'
 import { scriptLine } from '../demo/script'
-import type { AiMode, ConversationStage, ConversationSummary, Draft, IdeaPageContent, MessagePage, Room, RoomMessage, SourceMessage } from './context'
+import type {
+  AiMode,
+  ConversationStage,
+  ConversationSummary,
+  Draft,
+  IdeaPageContent,
+  MessagePage,
+  QuestionAnswer,
+  QuestionOption,
+  Room,
+  RoomMessage,
+  SourceMessage,
+} from './context'
 import { isAiMode } from './aiMode'
 import * as peopleRules from './demoPeople'
 import { businessesOf, emptyOutputs, latestOf, snapshotOf, topicOf } from './outputRules'
+import { cleanOptions, givenOptions } from './questionRules'
 import { MAX_MESSAGE_LENGTH, openQuestionsOf } from './roomRules'
 import type { AppState, DemoConversation, DemoOutputs, Message, MessageDraft, PostedReply, Room as DemoRoom } from './types'
 
@@ -48,14 +62,14 @@ export function addToActive(room: DemoRoom, message: Message): DemoRoom {
 // What the API sends: Burak gets the mode, an owner only whether the assistant is paused.
 const summaryOf =
   (consultant: boolean, outputs: DemoOutputs) =>
-  ({ number, state, startedAt, finishedAt, aiMode, stage }: DemoConversation): ConversationSummary => {
+  ({ number, state, startedAt, finishedAt, aiMode, stayHighLevel, stage }: DemoConversation): ConversationSummary => {
     const topic = topicOf(outputs.nextGuide, number)
     return {
       number,
       state,
       startedAt,
       finishedAt,
-      ...(consultant ? { aiMode } : {}),
+      ...(consultant ? { aiMode, stayHighLevel: stayHighLevel === true } : {}),
       ...(aiMode === 'off' ? { aiPaused: true as const } : {}),
       ...(stage && stage !== 'understanding' ? { stage } : {}),
       ...(topic ? { topic } : {}),
@@ -138,7 +152,27 @@ function toRoomMessage(state: AppState, projectId: string, message: Message): Ro
     translation: message.translation ?? null,
     createdAt: message.at,
     ...(message.scripted ? { tag: 'scripted' as const } : {}),
+    ...(message.answersOption ? { answersOption: message.answersOption } : {}),
+    ...(message.options ? { question: { options: message.options, answers: answersTo(state, projectId, message.options) } } : {}),
   }
+}
+
+// Each person's newest answer to one question, oldest first, as the API gives them.
+function answersTo(state: AppState, projectId: string, options: QuestionOption[]): QuestionAnswer[] {
+  const ids = new Set(options.map((option) => option.id))
+  const latest = new Map<string, QuestionAnswer>()
+  for (const message of (state.rooms[projectId]?.conversations ?? []).flatMap((entry) => entry.messages)) {
+    if (!message.answersOption || !ids.has(message.answersOption)) continue
+    // Deleted first, so the person moves to the end: the order is that of the newest answers.
+    latest.delete(message.authorId)
+    latest.set(message.authorId, {
+      authorId: message.authorId,
+      authorName: state.people[message.authorId].name,
+      optionId: message.answersOption,
+      messageId: message.id,
+    })
+  }
+  return [...latest.values()]
 }
 
 // The messages a statement or a suggestion rests on, as the API's sources give them: as written,
@@ -171,6 +205,12 @@ export function sourceMessages(state: AppState, projectId: string, ids: string[]
   })
 }
 
+// The questions already read whose answers have changed since.
+function answeredSince(messages: Message[], after: number): Message[] {
+  const answered = new Set(messages.slice(after).flatMap((message) => message.answersOption ?? []))
+  return messages.slice(0, after).filter((message) => message.options?.some((option) => answered.has(option.id)))
+}
+
 // The cursor is the number of messages read, like the API's opaque one.
 export function readMessages(state: AppState, projectId: string, number: number, cursor?: string): MessagePage {
   const conversation = roomOrRefuse(state, projectId).conversations.find((entry) => entry.number === number)
@@ -183,18 +223,29 @@ export function readMessages(state: AppState, projectId: string, number: number,
   }
   return {
     messages: conversation.messages.slice(after).map((message) => toRoomMessage(state, projectId, message)),
+    updated: answeredSince(conversation.messages, after).map((message) => toRoomMessage(state, projectId, message)),
     cursor: `${number}-${conversation.messages.length}`,
   }
 }
 
 // Refuses like the API does: an unknown conversation is 404, a bad text is 400 or 413, and a
 // conversation that is not (or no longer) the active one is 409. Returns the text to store.
-export function checkToPost(state: AppState, projectId: string, number: number, text: string): string {
+export function checkToPost(
+  state: AppState,
+  projectId: string,
+  number: number,
+  text: string,
+  answersOption?: string,
+): string {
   const room = roomOrRefuse(state, projectId)
   if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   const clean = text.trim()
   if (!clean) throw new ApiError(400, 'message_not_valid')
   if (clean.length > MAX_MESSAGE_LENGTH) throw new ApiError(413, null)
+  // Only an option of a question in this same conversation can be answered.
+  const messages = room.conversations.find((entry) => entry.number === number)?.messages ?? []
+  if (answersOption !== undefined && !messages.some((m) => m.options?.some((option) => option.id === answersOption)))
+    throw new ApiError(400, 'message_not_valid')
   if (activeOf(room)?.number !== number) throw new ApiError(409, 'no_active_conversation')
   return clean
 }
@@ -273,11 +324,13 @@ function toDraft(state: AppState, item: MessageDraft, active: DemoConversation):
     text: item.text,
     language: item.lang,
     trigger: item.fromSpecialist ? 'specialist' : item.mention ? 'mention' : writer.role === 'consultant' ? 'consultant' : 'owner_message',
+    command: item.command ?? null,
     answersMessageId: answered?.id ?? null,
     stale: false,
     failureReason: null,
     translation: item.translation ?? null,
     createdAt: answered?.at ?? active.startedAt,
+    ...(item.options ? { options: item.options } : {}),
   }
 }
 
@@ -296,6 +349,9 @@ function toPostedDraft(active: DemoConversation, reply: PostedReply): Draft {
     failureReason: null,
     translation: message?.translation ?? null,
     createdAt: message?.at ?? active.startedAt,
+    ...(message?.options
+      ? { options: givenOptions({ options: message.options, answers: [] }) }
+      : {}),
   }
 }
 
@@ -328,6 +384,13 @@ export function checkToSetMode(state: AppState, projectId: string, number: numbe
   const room = consultantRoom(state, projectId)
   if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   if (!isAiMode(mode)) throw new ApiError(400, 'invalid_mode')
+  if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
+}
+
+// Burak sets "stay high-level" only in the active conversation, as the API does (409 otherwise).
+export function checkToStayHighLevel(state: AppState, projectId: string, number: number): void {
+  const room = consultantRoom(state, projectId)
+  if (!room.conversations.some((entry) => entry.number === number)) throw new ApiError(404, null)
   if (activeOf(room)?.number !== number) throw new ApiError(409, 'conversation_not_active')
 }
 
@@ -368,6 +431,16 @@ export function checkToApprove(state: AppState, projectId: string, draft: Messag
   const clean = text.trim()
   if (!clean || clean.length > MAX_MESSAGE_LENGTH) throw new ApiError(400, 'invalid_request')
   return clean === draft.text ? undefined : clean
+}
+
+// Burak's options on approving, checked like the API checks them: left out keeps the draft's
+// (undefined), null or an empty list makes a plain question (null).
+export function checkOptions(options?: Bilingual[] | null): Bilingual[] | null | undefined {
+  if (options === undefined) return undefined
+  if (options === null || options.length === 0) return null
+  const clean = cleanOptions(options)
+  if (!clean) throw new ApiError(400, 'invalid_request')
+  return clean
 }
 
 // A new scripted draft in place of an old one needs a line left in the script.

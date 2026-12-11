@@ -21,7 +21,7 @@ namespace IdeaDiscovery.Api.Lead;
 // LeadWorker.AgentRuns.cs): one queue, oldest request first, one model call at a time.
 public sealed partial class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt, SummaryPrompt summaryPrompt,
-    SpecialistPrompts specialistPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    SpecialistPrompts specialistPrompts, FacilitatorPrompts facilitatorPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
@@ -148,8 +148,13 @@ public sealed partial class LeadWorker(
             draft.Language = language;
         }
 
+        var facilitator = new List<string>();
+        if (draft.Command is { } command) facilitator.Add(facilitatorPrompts.Block(command));
+        if (await db.Conversations.AsNoTracking().AnyAsync(c =>
+                c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.StayHighLevel, stop))
+            facilitator.Add(facilitatorPrompts.Block(FacilitatorPrompts.StayHighLevel));
         var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
-            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null);
+            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, facilitator);
         if (built is null)
         {
             await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
@@ -161,6 +166,14 @@ public sealed partial class LeadWorker(
         await Retrying(() => db.LeadDrafts
             .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
+        // A facilitator instruction shaped this draft: record the wording of that file too.
+        if (facilitator.Count > 0)
+        {
+            var withFacilitator = $"{prompt.Version}+{facilitatorPrompts.Version}";
+            await Retrying(() => db.LeadDrafts
+                .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.PromptVersion, withFacilitator), stop));
+        }
 
         var call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
         var (output, failure) = (call.Output, call.Failure);
@@ -177,12 +190,12 @@ public sealed partial class LeadWorker(
             Logged(OpsLog.NoReply, null);
             await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
         }
-        else if (ConversationEndpoints.Clean(output) is { } text)
+        else if (LeadOptions.Split(output!) is var (body, options) && ConversationEndpoints.Clean(body) is { } text)
         {
             Logged(OpsLog.Ok, null);
-            if (!await TryPublishAutomaticallyAsync(db, draft, text, built.LastSequence)
+            if (!await TryPublishAutomaticallyAsync(db, draft, text, options, built.LastSequence)
                 && !await TryReplaceStaleAsync(db, draft, built.LastSequence))
-                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence);
+                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence, options);
         }
         else
         {
@@ -223,12 +236,13 @@ public sealed partial class LeadWorker(
     // A chat reply written in Automatic mode, for a message (not Burak's Ask or a redraft), is
     // posted straight from Drafting if the conversation is still Active and Automatic and
     // nothing newer was written. Otherwise (false) it goes to Burak's queue as Ready.
-    private async Task<bool> TryPublishAutomaticallyAsync(AppDbContext db, LeadDraft draft, string text, int seen)
+    private async Task<bool> TryPublishAutomaticallyAsync(
+        AppDbContext db, LeadDraft draft, string text, List<Dictionary<string, string>>? options, int seen)
     {
         if (!IsAutomaticEligible(draft)) return false;
         var messageId = await LeadPublisher.PublishAsync(db, clock, new PublishRequest(
             draft, text, LeadDraftState.Drafting, LeadDraftState.Published,
-            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen));
+            "lead_auto_published", message => $"draft:{draft.Id} message:{message}", null, null, seen, options));
         if (messageId is null) return false;
         translations.Wake();
         log.LogInformation("Lead draft {DraftId} was posted automatically.", draft.Id);
@@ -286,14 +300,18 @@ public sealed partial class LeadWorker(
 
     // Only a row that is still Drafting changes: finishing the conversation may
     // have closed it meanwhile, and that wins.
-    private async Task StoreAsync(AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen)
+    private async Task StoreAsync(
+        AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen,
+        List<Dictionary<string, string>>? options = null)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        var optionsJson = LeadOptions.ToJson(options);
         var changed = await Retrying(() => db.LeadDrafts.Where(d => d.Id == id && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(d => d.State, state)
                 .SetProperty(d => d.Text, text)
                 .SetProperty(d => d.OriginalText, text)
+                .SetProperty(d => d.OptionsJson, optionsJson)
                 .SetProperty(d => d.FailureReason, failure)
                 .SetProperty(d => d.SeenSequence, seen)
                 .SetProperty(d => d.UpdatedAt, now)));

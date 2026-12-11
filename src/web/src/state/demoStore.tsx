@@ -33,14 +33,16 @@ import * as outputRules from './demoOutputs'
 import * as peopleRules from './demoPeople'
 import * as roomRules from './demoRoom'
 import * as agentRules from './demoAgentRuns'
+import type { LeadCommand, ReviewerFocus } from './facilitator'
 import * as proposalRules from './demoProposals'
 import * as summaryRules from './demoSummary'
 import { emptyOutputs, jobFlowFrom, similarFrom, validateOutput } from './outputRules'
+import { buildQuestionOptions } from './questionRules'
 import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Person, QueueItem, Room } from './types'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 16
+const VERSION = 19
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -51,13 +53,16 @@ type Action =
   | { type: 'guestLanguage'; lang: Lang }
   | { type: 'viewAs'; id: string }
   | { type: 'language'; lang: Lang }
-  | { type: 'send'; roomId: string; text: string }
+  | { type: 'emailNotifications'; enabled: boolean }
+  | { type: 'send'; roomId: string; text: string; answersOption?: string }
   // The scripted reply Automatic mode posts by itself; `mention` when it answers @Lead.
   | { type: 'autoReply'; roomId: string; replyTo: string; mention: boolean }
   // The next scripted line as a draft for Burak, written for this person's language.
-  | { type: 'draftFor'; roomId: string; replyTo: string }
+  | { type: 'draftFor'; roomId: string; replyTo: string; command?: LeadCommand }
+  | { type: 'stayHighLevel'; roomId: string; number: number; on: boolean }
   | { type: 'react'; roomId: string; statementId: string; kind: SummaryKind | null; correction?: string }
-  | { type: 'approve'; roomId: string; itemId: string; now: string }
+  // `options`: left out keeps the draft's, null makes a plain question.
+  | { type: 'approve'; roomId: string; itemId: string; now: string; options?: Bilingual[] | null }
   | { type: 'reject'; roomId: string; itemId: string }
   | { type: 'editItem'; roomId: string; itemId: string; lang: Lang; text: string; what?: string }
   | { type: 'aiMode'; roomId: string; number: number; mode: AiMode }
@@ -66,7 +71,7 @@ type Action =
   | { type: 'proposalWrite'; roomId: string }
   | { type: 'approveProposal'; roomId: string; itemId: string; edit?: ProposalEdit }
   // The simulated specialist runs: asked, written a moment later, and sent to the queue.
-  | { type: 'agentRun'; roomId: string; role: AgentRole; topic?: string; now: string }
+  | { type: 'agentRun'; roomId: string; role: AgentRole; topic?: string; focus?: ReviewerFocus; now: string }
   | { type: 'agentRunWrite'; roomId: string; runId: string }
   | { type: 'agentToQueue'; roomId: string; runId: string }
   | { type: 'confirm'; roomId: string; statementId: string; now: string }
@@ -234,8 +239,15 @@ function updateViewer(state: AppState, change: Partial<Person>): AppState {
   return { ...state, people: { ...state.people, [viewer.id]: { ...viewer, ...change } } }
 }
 
-function assistantMessage(id: string, lang: Lang, text: string, translation?: string): Message {
+function assistantMessage(
+  id: string,
+  lang: Lang,
+  text: string,
+  translation?: string,
+  options?: Bilingual[] | null,
+): Message {
   return {
+    ...(options ? { options: buildQuestionOptions(id, options) } : {}),
     id,
     authorId: 'assistant',
     at: new Date().toISOString(),
@@ -245,6 +257,9 @@ function assistantMessage(id: string, lang: Lang, text: string, translation?: st
     scripted: true,
   }
 }
+
+// The sample's scripted lines that come with options, by the line's place in the script.
+const lineOptions = (roomId: string, index: number): Bilingual[] | undefined => seeds[roomId]?.lineOptions?.[index]
 
 function attempt(state: AppState, change: () => AppState): AppState {
   try {
@@ -285,6 +300,9 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'language':
       return updateViewer(state, { language: action.lang })
 
+    case 'emailNotifications':
+      return updateViewer(state, { emailNotifications: action.enabled })
+
     case 'send': {
       const message: Message = {
         id: `m${state.seq}`,
@@ -292,6 +310,7 @@ export function reducer(state: AppState, action: Action): AppState {
         at: new Date().toISOString(),
         lang: viewer.language,
         text: action.text,
+        ...(action.answersOption ? { answersOption: action.answersOption } : {}),
       }
       return updateRoom(
         state,
@@ -309,7 +328,9 @@ export function reducer(state: AppState, action: Action): AppState {
           const mention = roomRules.mentionsLead(action.text)
           if (roomRules.activeOf(room)?.aiMode !== 'review' || (viewer.role !== 'owner' && !mention) || !line || waiting)
             return next
+          const options = lineOptions(action.roomId, room.scriptIndex)
           const draft: QueueItem = {
+            ...(options ? { options } : {}),
             id: `q${state.seq + 1}`,
             kind: 'message',
             ...(mention ? { mention: true } : {}),
@@ -338,7 +359,13 @@ export function reducer(state: AppState, action: Action): AppState {
           return {
             ...roomRules.addToActive(
               room,
-              assistantMessage(`m${state.seq}`, lang, line[lang], line[otherLang(lang)]),
+              assistantMessage(
+                `m${state.seq}`,
+                lang,
+                line[lang],
+                line[otherLang(lang)],
+                lineOptions(action.roomId, room.scriptIndex),
+              ),
             ),
             posted: [
               ...room.posted,
@@ -364,9 +391,12 @@ export function reducer(state: AppState, action: Action): AppState {
           const line = scriptLine(room.scriptIndex)
           const writer = state.people[action.replyTo]
           if (!line || !roomRules.activeOf(room)) return room
+          const options = lineOptions(action.roomId, room.scriptIndex)
           const draft: QueueItem = {
+            ...(options ? { options } : {}),
             id: `q${state.seq}`,
             kind: 'message',
+            ...(action.command ? { command: action.command } : {}),
             replyTo: writer.id,
             lang: writer.language,
             text: line[writer.language],
@@ -402,7 +432,16 @@ export function reducer(state: AppState, action: Action): AppState {
             // The draft waits while no conversation is active: Burak can still reject it.
             if (!roomRules.activeOf(room)) return room
             return {
-              ...roomRules.addToActive(room, assistantMessage(`m${state.seq}`, item.lang, item.text, item.translation)),
+              ...roomRules.addToActive(
+                room,
+                assistantMessage(
+                  `m${state.seq}`,
+                  item.lang,
+                  item.text,
+                  item.translation,
+                  action.options === undefined ? item.options : action.options,
+                ),
+              ),
               queue,
             }
           }
@@ -455,7 +494,7 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'agentRun':
       return attempt(state, () =>
-        agentRules.startRun(state, action.roomId, action.role, action.topic, new Date(action.now)),
+        agentRules.startRun(state, action.roomId, action.role, action.topic, new Date(action.now), action.focus),
       )
 
     case 'agentRunWrite':
@@ -466,6 +505,14 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'approveProposal':
       return attempt(state, () => proposalRules.approve(state, action.roomId, action.itemId, action.edit).state)
+
+    case 'stayHighLevel':
+      return updateRoom(state, action.roomId, (room) => ({
+        ...room,
+        conversations: room.conversations.map((entry) =>
+          entry.number === action.number ? { ...entry, stayHighLevel: action.on } : entry,
+        ),
+      }))
 
     case 'aiMode':
       // The same mode again changes nothing. Off closes the draft that waits; Review and
@@ -804,14 +851,15 @@ export function createRoomActions(
     | 'startConversation'
     | 'setAiMode'
     | 'setStage'
+    | 'setStayHighLevel'
   > = {
     listConversations: async (projectId) => roomRules.conversationsOf(latest.current, projectId),
     readMessages: async (projectId, number, cursor) =>
       roomRules.readMessages(latest.current, projectId, number, cursor),
-    postMessage: async (projectId, number, text) => {
-      const clean = roomRules.checkToPost(latest.current, projectId, number, text)
+    postMessage: async (projectId, number, text, answersOption) => {
+      const clean = roomRules.checkToPost(latest.current, projectId, number, text, answersOption)
       const writer = latest.current.people[latest.current.viewAs]
-      apply({ type: 'send', roomId: projectId, text: clean })
+      apply({ type: 'send', roomId: projectId, text: clean, answersOption })
       const mention = roomRules.mentionsLead(clean)
       const active = roomRules.activeOf(latest.current.rooms[projectId])
       if (active?.aiMode === 'automatic' && (writer.role === 'owner' || mention)) {
@@ -821,6 +869,10 @@ export function createRoomActions(
         )
       }
       return roomRules.lastActiveMessage(latest.current, projectId)
+    },
+    setStayHighLevel: async (projectId, number, on) => {
+      roomRules.checkToStayHighLevel(latest.current, projectId, number)
+      apply({ type: 'stayHighLevel', roomId: projectId, number, on })
     },
     setAiMode: async (projectId, number, mode) => {
       roomRules.checkToSetMode(latest.current, projectId, number, mode)
@@ -927,11 +979,11 @@ export function createSummaryActions(
 
     // The private specialists, simulated: the answer is "written" a moment after it is asked for.
     listAgentRuns: async (projectId) => agentRules.readRuns(latest.current, projectId),
-    askSpecialist: async (projectId, role, topic) => {
+    askSpecialist: async (projectId, role, topic, focus) => {
       const now = new Date()
-      agentRules.startRun(latest.current, projectId, role, topic, now)
+      agentRules.startRun(latest.current, projectId, role, topic, now, focus)
       const runId = `ar${latest.current.seq}`
-      apply({ type: 'agentRun', roomId: projectId, role, topic, now: now.toISOString() })
+      apply({ type: 'agentRun', roomId: projectId, role, topic, focus, now: now.toISOString() })
       later(() => apply({ type: 'agentRunWrite', roomId: projectId, runId }), agentRules.DEMO_AGENT_RUN_MS)
     },
     sendRunToQueue: async (projectId, runId) => {
@@ -951,18 +1003,19 @@ export function createDraftActions(latest: { current: AppState }, dispatch: (act
   }
   const actions: Pick<Store, 'listDrafts' | 'askLead' | 'approveDraft' | 'rejectDraft' | 'redraftDraft'> = {
     listDrafts: async (projectId) => roomRules.draftsOf(latest.current, projectId),
-    askLead: async (projectId, number) => {
+    askLead: async (projectId, number, command) => {
       roomRules.checkToAsk(latest.current, projectId, number)
-      apply({ type: 'draftFor', roomId: projectId, replyTo: latest.current.viewAs })
+      apply({ type: 'draftFor', roomId: projectId, replyTo: latest.current.viewAs, command })
     },
-    approveDraft: async (projectId, draftId, text) => {
+    approveDraft: async (projectId, draftId, text, options) => {
       const draft = roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_ready')
       const edited = roomRules.checkToApprove(latest.current, projectId, draft, text)
+      const checked = roomRules.checkOptions(options)
       if (edited !== undefined) {
         const lang = latest.current.people[latest.current.viewAs].language
         apply({ type: 'editItem', roomId: projectId, itemId: draftId, lang, text: edited })
       }
-      apply({ type: 'approve', roomId: projectId, itemId: draftId, now: new Date().toISOString() })
+      apply({ type: 'approve', roomId: projectId, itemId: draftId, now: new Date().toISOString(), options: checked })
     },
     rejectDraft: async (projectId, draftId) => {
       roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_open')
@@ -972,7 +1025,7 @@ export function createDraftActions(latest: { current: AppState }, dispatch: (act
       const draft = roomRules.openDraft(latest.current, projectId, draftId, 'draft_not_redraftable')
       roomRules.checkToRedraft(latest.current, projectId)
       apply({ type: 'reject', roomId: projectId, itemId: draftId })
-      apply({ type: 'draftFor', roomId: projectId, replyTo: draft.replyTo })
+      apply({ type: 'draftFor', roomId: projectId, replyTo: draft.replyTo, command: draft.command })
     },
   }
   return actions
@@ -993,7 +1046,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [state])
 
   const me: Me | null = state.signedIn
-    ? { id: viewer.id, displayName: viewer.name, uiLanguage: viewer.language, isConsultant: viewer.role === 'consultant' }
+    ? {
+        id: viewer.id,
+        displayName: viewer.name,
+        uiLanguage: viewer.language,
+        isConsultant: viewer.role === 'consultant',
+        emailNotifications: viewer.emailNotifications !== false,
+      }
     : null
 
   const store: Store = {
@@ -1001,6 +1060,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     me,
     language: state.signedIn ? viewer.language : state.guestLanguage,
     setLanguage: (lang) => dispatch(state.signedIn ? { type: 'language', lang } : { type: 'guestLanguage', lang }),
+    setEmailNotifications: (enabled) => dispatch({ type: 'emailNotifications', enabled }),
     projects: state.signedIn ? cardsFor(state, viewer) : null,
     projectsError: null,
     notice,
