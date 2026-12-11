@@ -78,7 +78,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      address (the invitation appears; nothing is sent) and an existing one
      such as `tom@example.test` (the demo people's addresses are
      `<name>@example.test`, so Tom is added at once), copy a link (a labelled
-     sample), look at someone's sign-ins and end one, and remove a member.
+     sample), look at someone's sign-ins and end one, remove a member, and **Delete account** (type the name to confirm).
   10. As Burak, on **People**, press **Turn on and copy link** under "Asking
      to join", open that link (or `/join/demo-home-meals`), and ask to join
      as a new person. Switch **View as** back to Burak, approve the request
@@ -88,7 +88,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
       or WebP image under "Project image" (up to 1 MB in the demo; the real
       app takes 5 MB). Open the project's idea page, or View as an owner who
       is a member: the image replaces the illustration. Remove it from the
-      Edit project screen. The image stays in this browser.
+      Edit project screen. The image stays in this browser. **Delete project** is at the bottom of the same screen (type the title to confirm).
   12. As Burak, open **Idea page** (on the project list, or in the room's links)
       and change the job flow or the similar businesses in English and Turkish:
       add, move or remove a step or a card, mark a step "Not known yet", then
