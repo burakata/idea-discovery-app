@@ -12,6 +12,7 @@ import { useIsDesktop } from '../components/useIsDesktop'
 import { MessageBubble } from '../components/MessageBubble'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { Pill } from '../components/Pill'
+import { Question } from '../components/Question'
 import { isOff, needsOffConfirm, showsPausedLine, switchMode } from '../state/aiMode'
 import type { AiMode, ConversationSummary, Room } from '../state/context'
 import { hasOpenDraft, showsAsk } from '../state/draftRules'
@@ -191,6 +192,24 @@ function Thread({ room }: { room: Room }) {
       } else setSendError({ number, key: actionKey(failure) })
     } finally {
       setSending(false)
+    }
+  }
+
+  // An answer to a question is the person's own message, sent like any other. Returns what went
+  // wrong, shown under the options; a finished conversation is left to the screen's own notice.
+  const answer = async (optionId: string, text: string): Promise<ErrorKey | null> => {
+    if (!feed) return 'generic'
+    try {
+      feed.add(number, await store.postMessage(room.id, number, text, optionId))
+      feed.refresh()
+      return null
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 404) setGone(true)
+      if (failure instanceof ApiError && failure.status === 409) {
+        feed.refresh()
+        return null
+      }
+      return actionKey(failure)
     }
   }
 
@@ -536,7 +555,16 @@ function Thread({ room }: { room: Room }) {
                 mine={message.authorId === me?.id}
                 tag={message.tag === 'scripted' ? demo?.discussion.scripted : undefined}
                 translation={translationOf({ lang: message.language, text: message.text, translation: message.translation ?? undefined })}
-              />
+                note={message.answersOption ? t.discussion.answerToEarlier : undefined}
+              >
+                {message.question && (
+                  <Question
+                    question={message.question}
+                    // Owners answer, in the active conversation only; others read who answered what.
+                    onAnswer={controls.canWrite && !isConsultant ? answer : undefined}
+                  />
+                )}
+              </MessageBubble>
             )
           })}
           {waitingForReply && (

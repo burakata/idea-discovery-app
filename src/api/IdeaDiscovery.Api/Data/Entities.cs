@@ -230,6 +230,8 @@ public class Message
     public string Text { get; set; } = "";
     public string Language { get; set; } = Languages.Default;
     public DateTime CreatedAt { get; set; }
+    // The option this message answers (a person's answer to a multiple-choice question); null otherwise.
+    public Guid? AnswersOptionId { get; set; }
 }
 
 // The Lead's draft: one request and its result. Private to Burak until it is
@@ -262,6 +264,9 @@ public class LeadDraft
     public string? Text { get; set; }
     // The model's text; only the by-hand deletion of a person replaces it with Text.
     public string? OriginalText { get; set; }
+    // The options offered with the question, as JSON (QuestionOptions.ToJson); null for a plain question.
+    // The Lead's, or Burak's once he has edited them.
+    public string? OptionsJson { get; set; }
     public string? FailureReason { get; set; }
     public int Attempts { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -269,6 +274,41 @@ public class LeadDraft
     public Guid? DecidedById { get; set; }
     public DateTime? DecidedAt { get; set; }
     public Guid? PublishedMessageId { get; set; }
+}
+
+// A multiple-choice question: the assistant's message, offered with options. Written in the
+// same transaction as the message (LeadPublisher); never changed. An answer is the person's own
+// message that links to an option (Message.AnswersOptionId), never a decision.
+public class Question
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid ConversationId { get; set; }
+    // One question per message.
+    public Guid MessageId { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public enum QuestionOptionKind { Given, SomethingElse, NotDecided }
+
+public class QuestionOption
+{
+    public Guid Id { get; set; }
+    public Guid QuestionId { get; set; }
+    // Order within the question: the given options, then "Something else", then "Not decided".
+    public int Position { get; set; }
+    public QuestionOptionKind Kind { get; set; }
+    // Only a given option has text; the two the app adds are worded by the client.
+    public string? TextEn { get; set; }
+    public string? TextTr { get; set; }
+
+    // Phase 1 keeps the pair in these columns, as the project's fields do. Read through here.
+    public string? Text(string? language) => Languages.Resolve(language) == Languages.Default ? TextEn : TextTr;
+
+    public void SetText(string language, string text)
+    {
+        if (Languages.Resolve(language) == Languages.Default) TextEn = text; else TextTr = text;
+    }
 }
 
 // How one attempt to translate a message into one language ended. A row exists only

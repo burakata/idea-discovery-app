@@ -9,6 +9,7 @@ import type {
   Invitation,
   OutputKind,
   ProposalRun,
+  QuestionOption,
   SavedOutput,
   SignInSession,
   SummarySource,
@@ -33,6 +34,10 @@ export interface Message extends Written {
   authorId: string
   at: string
   scripted?: boolean
+  // The options the assistant's message offers, as the API stores them.
+  options?: QuestionOption[]
+  // The option a person's message answers.
+  answersOption?: string
 }
 
 export interface Reaction {
@@ -75,6 +80,8 @@ export interface MessageDraft extends Written {
   replyTo: string
   // Written for @Lead rather than for an owner's message.
   mention?: boolean
+  // The options offered with the question.
+  options?: Bilingual[]
   // Made from a specialist's suggested text (Send to my queue).
   fromSpecialist?: boolean
   // The facilitator command Burak asked with.

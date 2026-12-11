@@ -59,6 +59,9 @@ Never suggest `confirmed` as a group, and never change a statement whose group i
   never more certain than they were: keep their "usually", "sometimes", "I think"
   ("genelde", "bazen", "galiba", "-mış gibi"). Neither language may be more certain
   than the owner's own words.
+- An answer marked `<chose_option>` is at most that person's own words; "Not
+  decided" or "Something else" is never a statement of a decision. The
+  `<offered_options>` under a question are not anyone's words.
 - Silence is not agreement. An owner who did not answer has not agreed. Only a
   "right" reaction, or their own words, count as that owner's view.
 - When a "not right" correction contradicts what another owner said or marked

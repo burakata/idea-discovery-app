@@ -30,10 +30,15 @@ public static class LeadContext
     public sealed record Built(string Text, int LastSequence, int? InstructionsVersion);
 
     internal sealed record MessageRow(
-        Guid Id, int Sequence, MessageAuthorKind AuthorKind, string? Name, MemberRole? Role, string Language, string Text);
+        Guid Id, int Sequence, MessageAuthorKind AuthorKind, string? Name, MemberRole? Role, string Language, string Text,
+        Guid? AnswersOptionId = null);
 
     // A conversation's messages and how many of the oldest the budget leaves out.
-    internal sealed record Window(int Number, List<MessageRow> Rows, int LeftOut)
+    // `Options` are the question's options by the id of the assistant message that asks it (in order);
+    // `Chosen` finds an option by id, for an answering message.
+    internal sealed record Window(
+        int Number, List<MessageRow> Rows, int LeftOut,
+        Dictionary<Guid, List<QuestionOption>> Options, Dictionary<Guid, QuestionOption> Chosen)
     {
         public IEnumerable<MessageRow> Sent => Rows.Skip(LeftOut);
         public int LastSequence => Rows.Count == 0 ? 0 : Rows[^1].Sequence;
@@ -84,7 +89,17 @@ public static class LeadContext
             orderby m.Sequence
             select new MessageRow(
                 m.Id, m.Sequence, m.AuthorKind, author == null ? null : author.DisplayName,
-                member == null ? (MemberRole?)null : member.Role, m.Language, m.Text)).ToListAsync(ct);
+                member == null ? (MemberRole?)null : member.Role, m.Language, m.Text, m.AnswersOptionId)).ToListAsync(ct);
+
+        // The multiple-choice questions of this conversation, scoped like the messages.
+        var questions = await (
+            from q in db.Questions.AsNoTracking()
+            join o in db.QuestionOptions on q.Id equals o.QuestionId
+            where q.ProjectId == projectId && q.ConversationId == conversationId
+            orderby o.Position
+            select new { q.MessageId, Option = o }).ToListAsync(ct);
+        var options = questions.GroupBy(x => x.MessageId).ToDictionary(g => g.Key, g => g.Select(x => x.Option).ToList());
+        var chosen = questions.ToDictionary(x => x.Option.Id, x => x.Option);
 
         // The budget counts the text as it is sent, after escaping.
         var escaped = rows.Select(r => EscapeText(r.Text)).ToList();
@@ -99,7 +114,7 @@ public static class LeadContext
             used += length;
             first--;
         }
-        return new Window(number.Value, rows, first);
+        return new Window(number.Value, rows, first, options, chosen);
     }
 
     // The project's current instructions, only when they have any text; else null.
@@ -141,9 +156,34 @@ public static class LeadContext
                    r.Role is { } known ? known.ToString().ToLowerInvariant() : "former participant");
             text.AppendLine($"<message number=\"{r.Sequence}\" writer=\"{EscapeAttribute(name)}\" role=\"{EscapeAttribute(role)}\" language=\"{EscapeAttribute(r.Language)}\">");
             text.AppendLine(EscapeText(r.Text));
+            AppendQuestion(text, window, r);
             text.AppendLine("</message>");
         }
     }
+
+    // A question's options, and which option an answer chose, as labels only: the prompts say what
+    // they mean. Option texts are escaped like message text.
+    private static void AppendQuestion(StringBuilder text, Window window, MessageRow r)
+    {
+        if (window.Options.TryGetValue(r.Id, out var options))
+        {
+            text.AppendLine("<offered_options>");
+            foreach (var option in options) text.AppendLine($"- {EscapeText(OptionLabel(option, r.Language))}");
+            text.AppendLine("</offered_options>");
+        }
+        if (r.AnswersOptionId is { } id && window.Chosen.TryGetValue(id, out var chosen))
+            text.AppendLine(chosen.Kind == QuestionOptionKind.NotDecided
+                ? "<chose_option kind=\"notDecided\">Not decided</chose_option>"
+                : $"<chose_option>{EscapeText(OptionLabel(chosen, r.Language))}</chose_option>");
+    }
+
+    // The two options the app adds have no text of their own.
+    private static string OptionLabel(QuestionOption option, string language) => option.Kind switch
+    {
+        QuestionOptionKind.SomethingElse => "Something else",
+        QuestionOptionKind.NotDecided => "Not decided",
+        _ => option.Text(language) ?? "",
+    };
 
     // So that no text can close its block or open another. Quotation marks in text stay
     // plain; only attribute values also escape them.

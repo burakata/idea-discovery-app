@@ -49,6 +49,12 @@ export const consultant = {
     retry: 'Retry',
     cancel: 'Cancel',
     editLabel: 'Draft message',
+    options: 'Answer options',
+    appOptions: 'The app adds “Something else” and “Not decided”.',
+    optionLabel: 'Option {number}, {language}',
+    removeOption: 'Remove option {number}',
+    plainQuestion: 'Plain question',
+    optionsInvalid: 'Keep at least two options, each filled in, or make it a plain question.',
     empty: 'Nothing is waiting for you.',
     emptyHint: 'When an owner sends a message, the assistant’s draft reply appears here.',
     // A draft made from a specialist's suggested text.

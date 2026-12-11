@@ -860,6 +860,8 @@ UNION ALL SELECT 'Conversations', COUNT(*) FROM Conversations
 UNION ALL SELECT 'Messages', COUNT(*) FROM Messages
 UNION ALL SELECT 'MessageTranslations', COUNT(*) FROM MessageTranslations
 UNION ALL SELECT 'LeadDrafts', COUNT(*) FROM LeadDrafts
+UNION ALL SELECT 'Questions', COUNT(*) FROM Questions
+UNION ALL SELECT 'QuestionOptions', COUNT(*) FROM QuestionOptions
 UNION ALL SELECT 'SummaryStatements', COUNT(*) FROM SummaryStatements
 UNION ALL SELECT 'SummaryStatementVersions', COUNT(*) FROM SummaryStatementVersions
 UNION ALL SELECT 'SummaryStatementSpeakers', COUNT(*) FROM SummaryStatementSpeakers
@@ -913,6 +915,10 @@ DELETE FROM SummaryStatements WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM OutputVersions WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM MessageTranslations WHERE MessageId IN
   (SELECT m.Id FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId WHERE c.ProjectId IN (SELECT Id FROM target));
+-- Questions point at their messages and answers point at their options: unlink, then options, then questions.
+UPDATE Messages SET AnswersOptionId = NULL WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM QuestionOptions WHERE QuestionId IN (SELECT Id FROM Questions WHERE ProjectId IN (SELECT Id FROM target));
+DELETE FROM Questions WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM Messages WHERE ConversationId IN (SELECT Id FROM Conversations WHERE ProjectId IN (SELECT Id FROM target));
 DELETE FROM Conversations WHERE ProjectId IN (SELECT Id FROM target);
 DELETE FROM SignInTokens WHERE InvitationId IN (SELECT Id FROM Invitations WHERE ProjectId IN (SELECT Id FROM target));
@@ -1043,7 +1049,7 @@ stay and lower by the drafts removed when they were deleted (the ones answering 
 messages and the unapproved ones of the conversations they wrote in); `JoinRequests`,
 `Invitations`, `ProjectMembers`, `UserSessions`, `SignInTokens` and `AuditEvents` change by
 what was theirs; `SummaryReactions` and `SummaryStatementSpeakers` are lower by exactly
-their reactions and "said by" links, `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), `AgentRuns` and `AgentRunSources` are lower by the specialist runs of the person's projects (whether or not the messages are kept) and, when the messages were deleted, of every conversation they wrote in, and `LeadDrafts` by the not-approved drafts made from those runs, and the other summary tables are unchanged. Look at the trial's account too:
+their reactions and "said by" links, `Questions` and `QuestionOptions` are unchanged (they belong to the assistant's messages; a deleted answer takes its link with it), `SummaryCorrectionTranslations` by the translations of those reactions' corrections, `SummaryProposals`, `SummaryProposalSources` and `SummaryStatementSources` are lower by the suggestions and links that rested on messages deleted with `--with-messages` (whether or not the messages are kept, the not-approved suggestions of the person's projects go), `AgentRuns` and `AgentRunSources` are lower by the specialist runs of the person's projects (whether or not the messages are kept) and, when the messages were deleted, of every conversation they wrote in, and `LeadDrafts` by the not-approved drafts made from those runs, and the other summary tables are unchanged. Look at the trial's account too:
 `sudo sqlite3 -readonly "$trial" "SELECT Id, Email, DisplayName FROM Users WHERE Id = '$PERSON_ID' COLLATE NOCASE;"`
 shows an empty email and name (or nothing). If it is right, run the same on the live
 database and compare again:

@@ -75,6 +75,30 @@ export interface ConversationSummary {
   stayHighLevel?: boolean
 }
 
+// A short multiple-choice question on one of the assistant's messages (R16). The given options
+// have text in every language; "Something else" and "Not decided" are worded by the app.
+export type OptionKind = 'given' | 'somethingElse' | 'notDecided'
+
+export interface QuestionOption {
+  id: string
+  kind: OptionKind
+  text: Bilingual | null
+}
+
+// One person's newest answer: their own message, linked to an option. Never a decision.
+export interface QuestionAnswer {
+  authorId: string
+  authorName: string
+  optionId: string
+  messageId: string
+}
+
+export interface MessageQuestion {
+  options: QuestionOption[]
+  // Oldest first, one per person. There are no counts.
+  answers: QuestionAnswer[]
+}
+
 // One message of a conversation, the same in both builds. The AI assistant's messages have
 // the role `assistant` and no name; `tag` comes only from the demo's scripted assistant.
 // A writer who has left the project has no role.
@@ -90,6 +114,10 @@ export interface RoomMessage {
   translation: string | null
   createdAt: string
   tag?: 'scripted'
+  // On the assistant's message that offers options.
+  question?: MessageQuestion
+  // On a person's message that answers one: the option's id.
+  answersOption?: string
 }
 
 // New messages after a cursor, which is opaque: pass it back to read what follows. `updated`
@@ -222,6 +250,8 @@ export interface Draft {
   conversationNumber: number
   state: DraftState
   text: string
+  // The options offered with the question, when there are any.
+  options?: Bilingual[]
   language: Lang
   // The assistant wrote it for an owner's message, Burak asked for it, or someone wrote @Lead.
   trigger: 'owner_message' | 'consultant' | 'mention' | 'specialist'
@@ -455,7 +485,8 @@ export interface Store {
   listConversations: (projectId: string) => Promise<ConversationSummary[]>
   readMessages: (projectId: string, number: number, cursor?: string) => Promise<MessagePage>
   // Posts to the named conversation only: 409 when it is no longer the active one.
-  postMessage: (projectId: string, number: number, text: string) => Promise<RoomMessage>
+  // `answersOption` links the message to an option of a question in that conversation.
+  postMessage: (projectId: string, number: number, text: string, answersOption?: string) => Promise<RoomMessage>
   finishConversation: (projectId: string) => Promise<void>
   startConversation: (projectId: string) => Promise<ConversationSummary>
   // Burak sets the AI mode of the active conversation. 409 when it is no longer active.
@@ -511,8 +542,9 @@ export interface Store {
   // Asks for a draft in the conversation, with one of Burak's facilitator commands or none. The draft then
   // shows in the list.
   askLead: (projectId: string, number: number, command?: LeadCommand) => Promise<void>
-  // `text` is Burak's edit; without it the draft goes out as written.
-  approveDraft: (projectId: string, draftId: string, text?: string) => Promise<void>
+  // `text` is Burak's edit; without it the draft goes out as written. `options` left out keeps the
+  // draft's; null or an empty list posts a plain question; a list is Burak's edit.
+  approveDraft: (projectId: string, draftId: string, text?: string, options?: Bilingual[] | null) => Promise<void>
   rejectDraft: (projectId: string, draftId: string) => Promise<void>
   redraftDraft: (projectId: string, draftId: string) => Promise<void>
 

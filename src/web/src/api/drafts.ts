@@ -1,7 +1,9 @@
 // The AI assistant's drafts from the API, all Burak's: what comes back is checked where
 // it comes in (docs/engineering.md section 7). Owners never reach these routes.
 import { DEFAULT_LANG, isLang } from '../languages'
+import type { Bilingual } from '../projects/types'
 import type { Draft, DraftFailure, DraftState } from '../state/context'
+import { cleanOptions } from '../state/questionRules'
 import { isLeadCommand, type LeadCommand } from '../state/facilitator'
 import type { ApiClient } from './client'
 
@@ -18,6 +20,7 @@ export function toDraft(row: unknown): Draft | null {
   if (typeof d.id !== 'string' || d.id === '') return null
   if (typeof d.state !== 'string' || !states.includes(d.state as DraftState)) return null
   const state = d.state as DraftState
+  const options = cleanOptions(d.options)
   return {
     id: d.id,
     conversationNumber: typeof d.conversationNumber === 'number' ? d.conversationNumber : 0,
@@ -38,6 +41,7 @@ export function toDraft(row: unknown): Draft | null {
           : 'error',
     translation: null,
     createdAt: typeof d.createdAt === 'string' ? d.createdAt : '',
+    ...(options ? { options } : {}),
   }
 }
 
@@ -59,9 +63,12 @@ export function createDraftApi(api: ApiClient) {
       await api.post(`${base(projectId)}/conversations/${number}/lead`, command ? { command } : undefined)
     },
 
-    // Burak's edit goes as `text`; without it the draft is posted as it was written.
-    async approve(projectId: string, draftId: string, text?: string): Promise<void> {
-      await api.post(`${base(projectId)}/drafts/${id(draftId)}/approve`, text === undefined ? {} : { text })
+    // Burak's edit goes as `text` and `options`; what is left out is posted as it was written.
+    async approve(projectId: string, draftId: string, text?: string, options?: Bilingual[] | null): Promise<void> {
+      await api.post(`${base(projectId)}/drafts/${id(draftId)}/approve`, {
+        ...(text === undefined ? {} : { text }),
+        ...(options === undefined ? {} : { options }),
+      })
     },
 
     async reject(projectId: string, draftId: string): Promise<void> {

@@ -230,6 +230,13 @@ const en = {
     newMessage: 'New message from {name}',
     newerTitle: 'A newer conversation has started.',
     newerGo: 'Go to conversation {number}',
+    // Short multiple-choice questions: the app's own two options, and the answer's lines.
+    somethingElse: 'Something else',
+    notDecided: 'Not decided',
+    answerOptions: 'Your answer',
+    answerNoteLabel: 'Add a note (optional)',
+    answerHint: 'Tap one and press Send, or write your own below.',
+    answerToEarlier: 'Answer to an earlier question',
   },
   summary: {
     title: 'Shared summary',

@@ -14,7 +14,9 @@ public sealed record PublishRequest(
     Guid? ActorId,
     // Set only for an automatic post: the last message sequence the model read. The post
     // happens only if the conversation is still Automatic and nothing newer was written.
-    int? AutomaticSeen = null);
+    int? AutomaticSeen = null,
+    // The options offered with the question (2 to 5, already checked); null for a plain message.
+    List<Dictionary<string, string>>? Options = null);
 
 public static class LeadPublisher
 {
@@ -42,6 +44,8 @@ public static class LeadPublisher
         var messageId = Guid.NewGuid();
         var language = draft.Language;
         var assistant = MessageAuthorKind.Assistant.ToString();
+        var options = request.Options;
+        var optionsJson = LeadOptions.ToJson(options);
 
         var published = await Retrying(async () =>
         {
@@ -57,6 +61,7 @@ public static class LeadPublisher
                     .SetProperty(d => d.State, to)
                     .SetProperty(d => d.Text, text)
                     .SetProperty(d => d.OriginalText, d => original ?? d.OriginalText)
+                    .SetProperty(d => d.OptionsJson, optionsJson)
                     .SetProperty(d => d.SeenSequence, d => automatic ? seen : d.SeenSequence)
                     .SetProperty(d => d.FailureReason, d => automatic ? null : d.FailureReason)
                     .SetProperty(d => d.DecidedById, (Guid?)actor)
@@ -73,11 +78,36 @@ public static class LeadPublisher
                 """);
             await db.LeadDrafts.Where(d => d.Id == draft.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(d => d.PublishedMessageId, (Guid?)messageId));
+            if (options is not null) AddQuestion(db, draft, messageId, options, now);
             AuditLog.Add(db, clock, request.AuditAction, actor, request.Ip, draft.ProjectId, request.AuditDetails(messageId));
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return true;
         });
         return published ? messageId : null;
+    }
+
+    // The question and its options, written with the message: the given ones in order, then
+    // "Something else" and "Not decided", which the app always adds.
+    private static void AddQuestion(
+        AppDbContext db, LeadDraft draft, Guid messageId, List<Dictionary<string, string>> options, DateTime now)
+    {
+        var question = new Question
+        {
+            Id = Guid.NewGuid(), ProjectId = draft.ProjectId, ConversationId = draft.ConversationId,
+            MessageId = messageId, CreatedAt = now,
+        };
+        db.Questions.Add(question);
+        var position = 0;
+        foreach (var option in options)
+        {
+            var given = new QuestionOption
+                { Id = Guid.NewGuid(), QuestionId = question.Id, Position = position++, Kind = QuestionOptionKind.Given };
+            foreach (var (code, text) in option) given.SetText(code, text);
+            db.QuestionOptions.Add(given);
+        }
+        foreach (var kind in new[] { QuestionOptionKind.SomethingElse, QuestionOptionKind.NotDecided })
+            db.QuestionOptions.Add(new QuestionOption
+                { Id = Guid.NewGuid(), QuestionId = question.Id, Position = position++, Kind = kind });
     }
 }
