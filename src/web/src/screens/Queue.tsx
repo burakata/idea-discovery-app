@@ -196,6 +196,7 @@ function DraftCard({ room, draft, drafts, aiOff }: { room: Room; draft: Draft; d
     <Card>
       <div className={styles.pills}>
         <Pill tone={posted ? 'green' : 'info'}>{posted ? c.queue.postedAutomatically : c.queue.draftMessage}</Pill>
+        {draft.command && <Pill tone="neutral">{c.facilitator.commands[draft.command].label}</Pill>}
         {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
       </div>
 

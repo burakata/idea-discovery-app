@@ -1,5 +1,6 @@
 using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
+using IdeaDiscovery.Api.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace IdeaDiscovery.Api.Mail;
@@ -47,6 +48,7 @@ public sealed class EmailDispatcher(
         SignInLinkRequest request => HandleAsync(request, cancellationToken),
         InvitationEmail invitation => HandleInvitationAsync(invitation, cancellationToken),
         AddedEmail added => HandleAddedAsync(added, cancellationToken),
+        NotificationEmail notification => HandleNotificationAsync(notification, cancellationToken),
         _ => Task.CompletedTask,
     };
 
@@ -109,8 +111,55 @@ public sealed class EmailDispatcher(
         await SendAsync(OpsLog.Added, job.UserId, to, subject, body, cancellationToken);
     }
 
+    // "Something is waiting for you". The rules are checked again now, and the email is claimed (NotifiedAt)
+    // before it is sent, so a second job for the same waiting period, or a restart, finds nothing due. If
+    // the send fails for a reason that may pass (a timeout, 429 or 5xx) the claim is given back, so the next pass
+    // tries again. Any other failure keeps it: a timeout can come after Resend accepted the email, and a refused
+    // one (a wrong key) would only fail again, so there is no retry until the person opens the project.
+    private async Task HandleNotificationAsync(NotificationEmail job, CancellationToken cancellationToken)
+    {
+        string to, subject, body;
+        Guid memberId;
+        DateTime? previous;
+        DateTime claimedAt;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+            var settings = scope.ServiceProvider.GetRequiredService<AuthSettings>();
+            claimedAt = clock.GetUtcNow().UtcDateTime;
+
+            var due = (await NotificationRules.DueAsync(db, claimedAt, job.UserId, job.ProjectId, cancellationToken)).SingleOrDefault();
+            if (due is null) return;
+            var project = await db.Projects.AsNoTracking()
+                .SingleOrDefaultAsync(p => p.Id == job.ProjectId, cancellationToken);
+            if (project is null) return;
+
+            // Only one run can change NotifiedAt from the value it read.
+            var previousValue = due.NotifiedAt;
+            var claimed = await db.ProjectMembers
+                .Where(m => m.Id == due.MemberId && m.NotifiedAt == previousValue)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.NotifiedAt, (DateTime?)claimedAt), cancellationToken);
+            if (claimed == 0) return;
+
+            // The project's address only: a person signs in the usual way.
+            var link = $"{settings.LinkBase}/projects/{project.Id}";
+            (subject, body) = templates.RenderNotification(
+                due.Audience == NotificationAudience.Consultant, due.Language, due.DisplayName, project.Title(due.Language), link);
+            (to, memberId, previous) = (due.Email, due.MemberId, previousValue);
+        }
+
+        var outcome = await SendAsync(OpsLog.Notification, job.UserId, to, subject, body, cancellationToken);
+        if (outcome is null || !Transient(outcome)) return;
+        await using var undo = scopes.CreateAsyncScope();
+        await undo.ServiceProvider.GetRequiredService<AppDbContext>().ProjectMembers
+            .Where(m => m.Id == memberId && m.NotifiedAt == claimedAt)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.NotifiedAt, previous), CancellationToken.None);
+    }
+
     // One line per email: the kind, the outcome and the person's id, never the address, subject, body or link.
-    private async Task SendAsync(
+    // Null when sent, otherwise why it failed.
+    private async Task<Exception?> SendAsync(
         string kind, Guid? userId, string to, string subject, string body, CancellationToken cancellationToken)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -118,6 +167,7 @@ public sealed class EmailDispatcher(
         {
             await sender.SendAsync(to, subject, body, cancellationToken);
             log.EmailSent(kind, OpsLog.Since(started), userId);
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -125,8 +175,13 @@ public sealed class EmailDispatcher(
             // The type only: messages can hold the email body, and so the link.
             var delivery = ex as EmailDeliveryException;
             log.EmailFailed(kind, delivery?.Attempts ?? 1, OpsLog.Since(started), userId, ex.GetType().Name, delivery?.Status);
+            return ex;
         }
     }
+
+    // The failures worth another try: nothing was refused for good. Anything unknown is not retried.
+    private static bool Transient(Exception ex) =>
+        ex is EmailDeliveryException { Status: null or 429 or >= 500 };
 
     private async Task HandleAsync(SignInLinkRequest job, CancellationToken cancellationToken)
     {

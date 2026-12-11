@@ -19,6 +19,10 @@ public sealed record InvitationEmail(Guid InvitationId) : EmailJob;
 // it is still a member.
 public sealed record AddedEmail(Guid UserId, Guid ProjectId, Guid AddedById) : EmailJob;
 
+// Tell a member that something waits for them in a project (R21), if it still does. The dispatcher
+// re-checks the rules and claims the email before it sends, so a job is safe to queue twice.
+public sealed record NotificationEmail(Guid UserId, Guid ProjectId) : EmailJob;
+
 // In-process queue. A job lost in a restart is simply asked for again.
 public sealed class EmailQueue
 {

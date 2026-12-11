@@ -8,6 +8,7 @@ import { consultant as c } from '../strings/consultant'
 import { useDemoT } from '../strings/demo'
 import { Button } from './Button'
 import { NoticeBox } from './Card'
+import { Switch } from './Field'
 import { Icon, type IconName } from './Icon'
 import { LanguageSwitch } from './LanguageSwitch'
 import { CountBadge, Pill } from './Pill'
@@ -49,6 +50,28 @@ function DemoNote() {
     <div className={styles.sideNote}>
       <strong>{preview.label}</strong>
       <p>{preview.explain}</p>
+    </div>
+  )
+}
+
+function SimulatedNote() {
+  const { sample } = useDemoT()
+  return <small>{sample.notifySimulated}</small>
+}
+
+// The one switch for the emails that say something is waiting. In the shell, so it is on every screen.
+function EmailSwitch({ className }: { className: string }) {
+  const { me, setEmailNotifications } = useStore()
+  const { t } = useT()
+  if (!me) return null
+  return (
+    <div className={className}>
+      <label className={styles.notifyRow}>
+        <span>{t.notifications.label}</span>
+        <Switch checked={me.emailNotifications} onChange={setEmailNotifications} label={t.notifications.label} />
+      </label>
+      {/* The demo sends nothing, and must not look as if it did. */}
+      {__DEMO__ && <SimulatedNote />}
     </div>
   )
 }
@@ -181,6 +204,8 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
           </div>
         )}
 
+        <EmailSwitch className={styles.sideSwitch} />
+
         <Link to="/privacy" className={styles.sideLink}>
           {t.privacy.link}
         </Link>
@@ -241,6 +266,7 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
             <Link to="/privacy">{t.privacy.link}</Link>
           </p>
         )}
+        {signedInAs && <EmailSwitch className={styles.notifyPhone} />}
         {isConsultant && room && <NavList items={consultantItems} className={styles.strip} compact />}
 
         {actionError && (

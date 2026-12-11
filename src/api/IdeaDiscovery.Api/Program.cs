@@ -5,6 +5,7 @@ using IdeaDiscovery.Api.Conversations;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
 using IdeaDiscovery.Api.Mail;
+using IdeaDiscovery.Api.Notifications;
 using IdeaDiscovery.Api.Outputs;
 using IdeaDiscovery.Api.Privacy;
 using IdeaDiscovery.Api.Projects;
@@ -80,6 +81,9 @@ switch (emailSettings.Provider)
         break;
 }
 builder.Services.AddHostedService<EmailDispatcher>();
+// "Something is waiting for you" emails (R21): the worker only queues jobs; tests call it directly.
+builder.Services.AddSingleton<NotificationWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationWorker>());
 // One clock for the whole app, so tests can move it.
 builder.Services.TryAddSingleton(TimeProvider.System);
 
@@ -237,6 +241,8 @@ builder.Services.AddSingleton(LeadPrompt.LoadFromBuildOutput());
 builder.Services.AddSingleton(SummaryPrompt.LoadFromBuildOutput());
 // And the two private specialists' prompts.
 builder.Services.AddSingleton(SpecialistPrompts.LoadFromBuildOutput());
+// And Burak's facilitator commands (one section per command, checked at startup).
+builder.Services.AddSingleton(FacilitatorPrompts.LoadFromBuildOutput());
 builder.Services.AddSingleton<LeadDraftCreator>();
 switch (aiSettings.Provider)
 {

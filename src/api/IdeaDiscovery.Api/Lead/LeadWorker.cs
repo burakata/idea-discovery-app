@@ -21,7 +21,7 @@ namespace IdeaDiscovery.Api.Lead;
 // LeadWorker.AgentRuns.cs): one queue, oldest request first, one model call at a time.
 public sealed partial class LeadWorker(
     IServiceScopeFactory scopes, ILeadModel model, AiSettings ai, LeadPrompt prompt, SummaryPrompt summaryPrompt,
-    SpecialistPrompts specialistPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
+    SpecialistPrompts specialistPrompts, FacilitatorPrompts facilitatorPrompts, LeadDraftCreator creator, TranslationQueue translations, TimeProvider clock, ILogger<LeadWorker> log) : BackgroundService
 {
     // Real time, so it works whatever the app's clock says.
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(3);
@@ -148,8 +148,13 @@ public sealed partial class LeadWorker(
             draft.Language = language;
         }
 
+        var facilitator = new List<string>();
+        if (draft.Command is { } command) facilitator.Add(facilitatorPrompts.Block(command));
+        if (await db.Conversations.AsNoTracking().AnyAsync(c =>
+                c.Id == draft.ConversationId && c.ProjectId == draft.ProjectId && c.StayHighLevel, stop))
+            facilitator.Add(facilitatorPrompts.Block(FacilitatorPrompts.StayHighLevel));
         var built = await LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
-            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null);
+            draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, facilitator);
         if (built is null)
         {
             await StoreAsync(db, id, LeadDraftState.Failed, null, "error", draft.SeenSequence);
@@ -161,6 +166,14 @@ public sealed partial class LeadWorker(
         await Retrying(() => db.LeadDrafts
             .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.InstructionsVersion, instructionsVersion), stop));
+        // A facilitator instruction shaped this draft: record the wording of that file too.
+        if (facilitator.Count > 0)
+        {
+            var withFacilitator = $"{prompt.Version}+{facilitatorPrompts.Version}";
+            await Retrying(() => db.LeadDrafts
+                .Where(d => d.Id == id && d.ProjectId == draft.ProjectId && d.State == LeadDraftState.Drafting)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.PromptVersion, withFacilitator), stop));
+        }
 
         var call = await CallModelAsync(new LeadModelRequest(prompt.Text, built.Text, language), stop);
         var (output, failure) = (call.Output, call.Failure);

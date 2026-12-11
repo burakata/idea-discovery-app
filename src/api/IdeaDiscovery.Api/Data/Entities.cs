@@ -31,6 +31,8 @@ public class User
     public string DisplayName { get; set; } = "";
     public string UiLanguage { get; set; } = Languages.Default;
     public bool IsConsultant { get; set; }
+    // The one switch for the emails that say something waits for this person (R21). On by default.
+    public bool EmailNotifications { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }
 
@@ -148,6 +150,10 @@ public class ProjectMember
     // User.IsConsultant, which comes from configuration.
     public MemberRole Role { get; set; }
     public DateTime JoinedAt { get; set; }
+    // When this member last opened the project's room (written at most every 5 minutes), and when
+    // the last "something is waiting" email for it was claimed. See Notifications/NotificationRules.
+    public DateTime? LastOpenedAt { get; set; }
+    public DateTime? NotifiedAt { get; set; }
 }
 
 public class Invitation
@@ -207,6 +213,8 @@ public class Conversation
     public DateTime? FinishedAt { get; set; }
     public Guid? FinishedById { get; set; }
     public AiMode AiMode { get; set; } = AiMode.Review;
+    // Burak's ongoing "stay high-level" instruction: while on, every Lead request here carries it.
+    public bool StayHighLevel { get; set; }
 }
 
 public class Message
@@ -243,6 +251,8 @@ public class LeadDraft
     public Guid? RequestedById { get; set; }
     // The specialist run whose suggested text this draft holds; null for the Lead's own drafts.
     public Guid? AgentRunId { get; set; }
+    // The facilitator command Burak asked with (clarify, real-example, pause-questions or correct); null otherwise.
+    public string? Command { get; set; }
     // The last message sequence the draft read; a newer message makes it stale.
     public int SeenSequence { get; set; }
     // A short hash of the prompt file the draft was written with.
@@ -524,7 +534,8 @@ public class AgentRun
     public Guid ConversationId { get; set; }
     public AgentRole Role { get; set; }
     public AgentRunTrigger Trigger { get; set; }
-    // The Domain Specialist's topic (at most 500 characters); null for the reviewer.
+    // The Domain Specialist's topic (at most 500 characters), or the reviewer's facilitator focus (find-gaps,
+    // check-agreement or review-pacing); null for a plain reviewer run.
     public string? Purpose { get; set; }
     public Guid? RequestedById { get; set; }
     public AgentRunState State { get; set; }

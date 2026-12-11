@@ -184,6 +184,9 @@ namespace IdeaDiscovery.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("StayHighLevel")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FinishedById");
@@ -335,6 +338,9 @@ namespace IdeaDiscovery.Api.Migrations
 
                     b.Property<int>("Attempts")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Command")
+                        .HasColumnType("TEXT");
 
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("TEXT");
@@ -692,6 +698,12 @@ namespace IdeaDiscovery.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastOpenedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NotifiedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("ProjectId")
@@ -1237,6 +1249,11 @@ namespace IdeaDiscovery.Api.Migrations
 
                     b.Property<string>("Email")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("EmailNotifications")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<bool>("IsConsultant")
                         .HasColumnType("INTEGER");

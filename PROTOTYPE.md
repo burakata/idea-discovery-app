@@ -58,6 +58,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      and a job-flow change that records one owner's view while the step stays
      a question.
      Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. The sidebar's "AI activity" lists every run.
+     In the discussion, the "Ask the AI assistant" menu (Burak only) holds the facilitator controls: "Draft a reply", Clarify, Real example, Pause questions and Correct (a scripted draft in the queue, labelled with the command), Find gaps, Check agreement and Review pacing (a simulated reviewer run with that focus), Summarise, Call specialist (opens the topic field on the queue page) and a "Stay high-level" switch. All of it is simulated. The demo's Pause questions is a scripted draft; the real build may end in no reply.
   5. In the Discussion, set the AI mode to **Automatic** (Burak's
      participants panel on desktop, **More** › **AI mode** on phones), switch
      to an owner and send another message. The reply arrives by itself after
@@ -169,5 +170,5 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 ## Not built
 
 Everything in the PRD's future feature register. In the demo also sharing
-between devices, creating a project in the app, notifications, exporting
+between devices, creating a project in the app, notification emails (the "Email me when something is waiting for me" switch is there, but simulated: it saves your choice and sends nothing), exporting
 the discussion, and a "request a note" button.

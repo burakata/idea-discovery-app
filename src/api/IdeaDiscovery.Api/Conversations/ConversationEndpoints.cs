@@ -219,6 +219,7 @@ public static partial class ConversationEndpoints
         finishedAt = c.FinishedAt,
         aiPaused = c.AiMode == AiMode.Off,
         aiMode = c.AiMode.ToString().ToLowerInvariant(),
+        stayHighLevel = c.StayHighLevel,
     };
 
     internal sealed record Row(int Sequence, object Body);

@@ -7,6 +7,7 @@ import { DEFAULT_LANG, otherLang, type Lang } from '../languages'
 import { fill } from '../strings'
 import { demoConsultant } from '../strings/demo'
 import type { AgentResult, AgentRole, AgentRun, AgentSource } from './context'
+import { isReviewerFocus, splitPurpose, type ReviewerFocus } from './facilitator'
 import { MAX_TOPIC_LENGTH, suggestedText as suggestedTextOf } from './specialistRules'
 import { activeOf, messageDrafts } from './demoRoom'
 import type { AppState, DemoAgentRun, DemoConversation, MessageDraft, Room } from './types'
@@ -48,7 +49,7 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
       id: run.id,
       role: run.role,
       askedBy: 'consultant',
-      purpose: run.purpose,
+      ...splitPurpose(run.role, run.purpose),
       conversationNumber: run.conversationNumber,
       state: run.state,
       failureReason: run.failureReason,
@@ -70,13 +71,25 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
 
 // Asking works in every AI mode and on a finished discussion. The topic is required for the Domain
 // Specialist and refused for the reviewer, as the API does (400 invalid).
-export function startRun(state: AppState, projectId: string, role: AgentRole, topic: string | undefined, now: Date): AppState {
+export function startRun(
+  state: AppState,
+  projectId: string,
+  role: AgentRole,
+  topic: string | undefined,
+  now: Date,
+  focus?: ReviewerFocus,
+): AppState {
   const room = consultantRoom(state, projectId)
   let purpose: string | null = null
   if (role === 'domain_specialist') {
     purpose = topic?.trim() ?? ''
-    if (!purpose || purpose.length > MAX_TOPIC_LENGTH) throw new ApiError(400, 'invalid')
+    if (!purpose || purpose.length > MAX_TOPIC_LENGTH || focus !== undefined) throw new ApiError(400, 'invalid')
   } else if (topic !== undefined) throw new ApiError(400, 'invalid')
+  else if (focus !== undefined) {
+    // A focus belongs to the Clarity Reviewer and is kept as the run's purpose, as the API does.
+    if (!isReviewerFocus(focus)) throw new ApiError(400, 'invalid')
+    purpose = focus
+  }
   const conversation = conversationOf(room)
   if (!conversation) throw new ApiError(409, 'no_conversation')
   if (room.agentRuns.some((run) => run.role === role && isOpen(run))) throw new ApiError(409, 'run_in_progress')

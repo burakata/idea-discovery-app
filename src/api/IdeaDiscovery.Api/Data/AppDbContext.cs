@@ -55,6 +55,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.UiLanguage).HasDefaultValue(Languages.Default);
+            e.Property(x => x.EmailNotifications).HasDefaultValue(true);
         });
 
         b.Entity<Project>(e =>

@@ -14,6 +14,7 @@ import type {
   ReviewerResult,
   SpecialistResult,
 } from '../state/context'
+import { splitPurpose, type ReviewerFocus } from '../state/facilitator'
 import { ApiError, type ApiClient } from './client'
 
 type Row = Record<string, unknown>
@@ -101,7 +102,7 @@ export function toAgentRun(value: unknown): AgentRun | null {
     id: value.id,
     role,
     askedBy: 'consultant',
-    purpose: textOrNull(value.purpose),
+    ...splitPurpose(role, textOrNull(value.purpose)),
     conversationNumber: typeof value.conversation === 'number' ? value.conversation : 0,
     state,
     failureReason:
@@ -141,8 +142,8 @@ export function createAgentRunApi(api: ApiClient) {
     },
 
     // The 202 answer is not read: the list shows the run. The topic goes with the Domain Specialist only.
-    async ask(projectId: string, role: AgentRole, topic?: string): Promise<void> {
-      await api.post(base(projectId), role === 'domain_specialist' ? { role, topic } : { role })
+    async ask(projectId: string, role: AgentRole, topic?: string, focus?: ReviewerFocus): Promise<void> {
+      await api.post(base(projectId), role === 'domain_specialist' ? { role, topic } : focus ? { role, focus } : { role })
     },
 
     // A 404 on the run says the run is gone, not the project: Burak stays.
