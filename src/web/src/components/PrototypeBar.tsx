@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useDemoStore } from '../state/demoStore'
+import { forgetUnsent } from '../state/unsentText'
 import { useT } from '../strings'
 import { useDemoT } from '../strings/demo'
 import { Icon } from './Icon'
@@ -18,6 +19,7 @@ export function PrototypeBar() {
   const people = Object.values(state.people).filter((person) => person.role !== 'assistant' && !person.deleted)
 
   const reset = () => {
+    Object.keys(state.people).forEach((id) => forgetUnsent(id))
     dispatch({ type: 'reset' })
     navigate('/')
   }

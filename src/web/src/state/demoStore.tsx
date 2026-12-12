@@ -42,6 +42,7 @@ import * as summaryRules from './demoSummary'
 import { emptyOutputs, jobFlowFrom, similarFrom, validateOutput } from './outputRules'
 import { buildQuestionOptions } from './questionRules'
 import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Person, QueueItem, Room } from './types'
+import { forgetUnsent } from './unsentText'
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
@@ -1144,6 +1145,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       setNotice(null)
+      forgetUnsent(viewer.id)
       dispatch({ type: 'signOut' })
     },
     demoSignIn: () => {

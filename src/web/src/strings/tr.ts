@@ -275,7 +275,7 @@ const tr: Strings = {
     link: 'Gizlilik bildirimi',
     back: 'Geri',
     title: 'Gizlilik bildirimi',
-    updated: 'Son güncelleme: 10 Aralık 2026',
+    updated: 'Son güncelleme: 12 Aralık 2026',
     intro:
       'Bir yazılım danışmanı bu uygulamayı, davet ettiği kişilerle birlikte bir iş fikrini netleştirmek için kullanır. Bu sayfa, kişisel verilerinizle neler yapıldığını anlatır.',
     responsibleTitle: 'Kim sorumlu',
@@ -345,7 +345,7 @@ const tr: Strings = {
       {
         title: 'Çerezler',
         paragraphs: [
-          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır.',
+          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır.',
         ],
         points: [],
       },

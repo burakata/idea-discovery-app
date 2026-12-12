@@ -29,6 +29,7 @@ import {
 } from '../state/roomRules'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
+import { forgetSent, readUnsent, saveUnsent } from '../state/unsentText'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
 import { useDrafts } from '../state/useDraftFeed'
@@ -50,7 +51,9 @@ const sendsOnEnter = () => window.matchMedia('(pointer: fine), (min-width: 900px
 // The discussion, the same screen in both builds.
 export default function Discussion() {
   const room = useOutletContext<Room>()
-  return hasDiscussion(room) ? <Thread room={room} /> : <Navigate to={roomPath(room.id)} replace />
+  const { me } = useStore()
+  // Keyed by the person: the demo's View as must not leave one person's typing in another's box.
+  return hasDiscussion(room) ? <Thread key={me?.id} room={room} /> : <Navigate to={roomPath(room.id)} replace />
 }
 
 function actionKey(failure: unknown): ErrorKey {
@@ -83,6 +86,10 @@ function Thread({ room }: { room: Room }) {
   const [draftFrom, setDraftFrom] = useState<number | null>(null)
   const draftFromRef = useRef(draftFrom)
   draftFromRef.current = draftFrom
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const userId = me?.id ?? ''
+  const placeOf = (conversation: number) => ({ userId, projectId: room.id, number: conversation })
   const [gone, setGone] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const seen = useRef<Set<string> | null>(null)
@@ -112,6 +119,26 @@ function Thread({ room }: { room: Room }) {
   const off = isOff(shown)
   const stage = shown?.stage ?? 'understanding'
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
+
+  // Text kept on this device comes back when its conversation is shown. With none kept, what is
+  // in the box stays, carried to this conversation.
+  useEffect(() => {
+    if (draftFromRef.current === number) return
+    const saved = readUnsent(placeOf(number))
+    if (!saved) return
+    setDraft(saved)
+    setDraftFrom(number)
+  }, [userId, room.id, number])
+
+  // Every change to the typed text goes through here, so what is kept follows the box.
+  const keepDraft = (text: string, from: number) => {
+    const before = draftFromRef.current
+    // Text carried from another conversation and typed on now belongs to this one.
+    if (before !== null && before !== from) saveUnsent(placeOf(before), '')
+    saveUnsent(placeOf(from), text)
+    setDraft(text)
+    setDraftFrom(from)
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
@@ -171,13 +198,18 @@ function Thread({ room }: { room: Room }) {
     event?.preventDefault()
     const text = draft.trim()
     if (!text || sending || !feed || draft.length > MAX_MESSAGE_LENGTH) return
+    const from = draftFrom
     setSending(true)
     setSendError(null)
     try {
       // Shown only if this conversation is still the one shown; the feed checks.
       feed.add(number, await store.postMessage(room.id, number, text))
-      // The typed text goes only if it was still typed for the conversation sent to.
-      if (draftFromRef.current === null || draftFromRef.current === number) {
+      forgetSent(placeOf(number), text)
+      if (from !== null && from !== number) forgetSent(placeOf(from), text)
+      // The typed text goes only if it was still typed for the conversation sent to, or is
+      // still the carried text just sent.
+      const current = draftFromRef.current
+      if (current === null || current === number || (current === from && draftRef.current.trim() === text)) {
         setDraft('')
         setDraftFrom(null)
       }
@@ -208,9 +240,10 @@ function Thread({ room }: { room: Room }) {
       if (failure instanceof ApiError && failure.status === 404) setGone(true)
       if (failure instanceof ApiError && failure.status === 409) {
         // Finished meanwhile: the answer is kept like any unsent message, with the notice.
-        setDraft((typed) => (typed.trim() ? `${typed}\n${text}` : text))
         // Text already waiting for another conversation stays that conversation's.
-        setDraftFrom((from) => (from !== null && draft.trim() ? from : number))
+        const typed = draftRef.current
+        const from = draftFromRef.current
+        keepDraft(typed.trim() ? `${typed}\n${text}` : text, from !== null && typed.trim() ? from : number)
         setRefused(number)
         feed.refresh()
         return null
@@ -622,10 +655,7 @@ function Thread({ room }: { room: Room }) {
             <TextArea
               rows={1}
               value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value)
-                setDraftFrom(number)
-              }}
+              onChange={(event) => keepDraft(event.target.value, number)}
               onKeyDown={sendOnEnter}
               placeholder={off ? t.discussion.placeholder : t.discussion.placeholderAsk}
               aria-label={t.discussion.messageLabel}

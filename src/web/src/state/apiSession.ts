@@ -17,6 +17,7 @@ import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
 import { browserClipboard, copyLink, type Clipboard } from './copyLink'
 import { languageToSave } from './sessionRules'
 import { openQuestionsOf } from './roomRules'
+import { forgetUnsent } from './unsentText'
 import type {
   InviteInput,
   JoinInput,
@@ -72,7 +73,7 @@ function toCard(project: ProjectResponse): ProjectCard {
 
 export interface SessionOptions {
   fetch?: typeof fetch
-  storage?: Pick<Storage, 'getItem' | 'setItem'>
+  storage?: Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
   // navigator.languages: used when the visitor has not chosen a language yet.
   browserLanguages?: readonly string[]
   // Where copied links go; the browser's own when not given.
@@ -429,6 +430,8 @@ export function createApiSession(options: SessionOptions = {}) {
     // Local state is cleared only when the server confirms (204) or says nobody is
     // signed in (401). Otherwise the person stays signed in and is told.
     async signOut() {
+      // Read first: a 401 has already signed the person out by the time it is caught.
+      const userId = state.me?.id
       set({ actionError: null })
       try {
         await api.post('/auth/sign-out')
@@ -439,6 +442,8 @@ export function createApiSession(options: SessionOptions = {}) {
         }
       }
       api.forgetCsrfToken()
+      // Signing out on purpose also removes what was typed and not sent (a session that just ends keeps it).
+      if (userId) forgetUnsent(userId, storage)
       set(signedOutState('signedOutByYou'))
     },
   }
