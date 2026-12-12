@@ -105,7 +105,7 @@ export const demoConsultant = {
         tr: 'Bunun bugün nasıl işlediğini biraz daha anlatır mısınız?',
       },
     },
-    // What a simulated Summary Editor drafts. Generic on purpose: nobody read the discussion.
+    // What a simulated draft says. Generic on purpose: nobody read the discussion.
     editorSample: {
       snapshot: {
         en: 'Sample snapshot: a real draft would say in a few plain sentences what the owners have said so far.',
@@ -115,6 +115,22 @@ export const demoConsultant = {
       question: {
         en: 'Could you tell us about one ordinary example from start to end?',
         tr: 'Baştan sona sıradan bir örnek anlatabilir misiniz?',
+      },
+      step: {
+        who: { en: 'Sample person', tr: 'Örnek kişi' },
+        what: {
+          en: 'Sample step: a real draft would say who does what.',
+          tr: 'Örnek adım: gerçek bir taslak, kimin ne yaptığını söyler.',
+        },
+        unknown: false,
+        icon: 'people' as const,
+      },
+      card: {
+        label: { en: 'Sample way of working', tr: 'Örnek çalışma biçimi' },
+        how: {
+          en: 'Sample card: a real draft would describe how similar businesses work.',
+          tr: 'Örnek kart: gerçek bir taslak, benzer işletmelerin nasıl çalıştığını anlatır.',
+        },
       },
       point: 'Sample line: a real draft would say here what this message says.',
       inferred: 'Sample inference: a real draft would list its own reading here.',

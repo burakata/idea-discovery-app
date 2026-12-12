@@ -13,8 +13,8 @@ using static IdeaDiscovery.Api.Summary.SummaryEndpoints;
 
 namespace IdeaDiscovery.Api.Specialists;
 
-// Burak's side of the private specialists (the Clarity Reviewer, the Domain Specialist and the
-// Summary Editor, whose drafts are reviewed in Outputs/OutputDraftEndpoints.cs): ask
+// Burak's side of the private specialists (the Clarity Reviewer, the Domain Specialist, the Summary
+// Editor and the Visual Mapper; drafts of outputs are reviewed in Outputs/OutputDraftEndpoints.cs): ask
 // for a run and read the runs. Every route is under /consultant (the consultant policy), then
 // ProjectAccess for the project, and every query is scoped by that project's id. A run is private:
 // no route outside /consultant reads it, and nothing a run writes is posted or confirmed.
@@ -29,10 +29,11 @@ public static class SpecialistEndpoints
         ["clarity_reviewer"] = AgentRole.ClarityReviewer,
         ["domain_specialist"] = AgentRole.DomainSpecialist,
         ["summary_editor"] = AgentRole.SummaryEditor,
+        ["visual_mapper"] = AgentRole.VisualMapper,
     };
 
-    // Output and Conversation are the Summary Editor's: which output to draft, and for the next
-    // guide which conversation.
+    // Output asks for a draft of an output (Conversation: which conversation's guide); a comparison
+    // may carry a Focus.
     private sealed record RunRequest(string? Role, string? Topic, string? Focus, string? Output, int? Conversation);
 
     public static void MapSpecialists(this IEndpointRouteBuilder app)
@@ -50,15 +51,22 @@ public static class SpecialistEndpoints
             if (body?.Role is not { } roleName || !Roles.TryGetValue(roleName, out var role)) return Invalid("invalid");
             // The topic belongs to the Domain Specialist: required there, refused for the others.
             string? topic = null;
-            SummaryEditorTask? task = null;
-            if (role == AgentRole.SummaryEditor)
+            DraftTask? task = null;
+            if (body.Output is not null || role is AgentRole.SummaryEditor or AgentRole.VisualMapper)
             {
-                if (body.Topic is not null || body.Focus is not null) return Invalid("invalid");
-                task = SummaryEditorTask.Parse(body.Conversation is { } wanted ? $"{body.Output}:{wanted}" : body.Output);
-                if (task is null) return Invalid("invalid");
+                if (body.Topic is not null || OutputContent.KindOf(body.Output) is not { } kind) return Invalid("invalid");
+                string? focus = null;
+                if (body.Focus is not null)
+                {
+                    focus = ConversationEndpoints.Clean(body.Focus, DraftTask.MaxFocusLength);
+                    if (focus is null || kind != OutputKind.SimilarBusinesses) return Invalid("invalid");
+                }
+                task = new DraftTask(kind, body.Conversation, focus);
+                if (task.Role != role || (kind == OutputKind.NextGuide) != (body.Conversation is > 0)
+                    || (kind != OutputKind.NextGuide && body.Conversation is not null)) return Invalid("invalid");
                 topic = task.ToPurpose();
             }
-            else if (body.Output is not null || body.Conversation is not null) return Invalid("invalid");
+            else if (body.Conversation is not null) return Invalid("invalid");
             else if (role == AgentRole.DomainSpecialist)
             {
                 topic = ConversationEndpoints.Clean(body.Topic, MaxTopicLength);
@@ -99,7 +107,7 @@ public static class SpecialistEndpoints
                         Id = Guid.CreateVersion7(), ProjectId = project.Id, ConversationId = conversation.Id, Role = role,
                         Trigger = AgentRunTrigger.Consultant, Purpose = topic, RequestedById = actor,
                         State = capped ? AgentRunState.Failed : AgentRunState.Queued,
-                        PromptVersion = prompts.Version(role),
+                        PromptVersion = prompts.Version(role, task),
                         FailureReason = capped ? LeadDraftCreator.CapReached : null,
                         CreatedAt = now, UpdatedAt = now,
                     };
@@ -108,7 +116,7 @@ public static class SpecialistEndpoints
                     AuditLog.Add(db, clock, "agent_run_requested", actor, Ip(http), project.Id,
                         $"run:{created.Id} role:{RoleName(role)} conversation:{conversation.Id}"
                         + (role == AgentRole.ClarityReviewer && topic is not null ? $" focus:{topic}" : "")
-                        + (task is null ? "" : $" output:{task.ToPurpose()}"));
+                        + (task is null ? "" : $" output:{task.Name}"));
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
                     return created;
@@ -198,7 +206,9 @@ public static class SpecialistEndpoints
     // then its question. Null when there is nothing to send.
     private static (string Text, string? Language)? OwnerText(AgentRun run)
     {
-        if (run.ResultJson is null || run.Role == AgentRole.SummaryEditor) return null;
+        // A draft of an output is approved on the idea page, never sent as a message.
+        if (run.ResultJson is null || run.Role is AgentRole.SummaryEditor or AgentRole.VisualMapper
+            || DraftTask.Of(run.Role, run.Purpose) is not null) return null;
         using var doc = JsonDocument.Parse(run.ResultJson);
         var root = doc.RootElement;
         string? Read(JsonElement e, string name) =>
@@ -257,13 +267,13 @@ public static class SpecialistEndpoints
 
         return runs.Select(r =>
         {
-            var task = r.Role == AgentRole.SummaryEditor ? SummaryEditorTask.Parse(r.Purpose) : null;
+            var task = DraftTask.Of(r.Role, r.Purpose);
             return (object)new
             {
                 id = r.Id,
                 role = RoleName(r.Role),
                 trigger = Wire(r.Trigger),
-                purpose = r.Role == AgentRole.SummaryEditor ? null : r.Purpose,
+                purpose = task is null ? r.Purpose : task.Focus,
                 output = task is null ? null : OutputContent.Slug(task.Kind),
                 outputConversation = task?.Conversation,
                 conversation = numbers.GetValueOrDefault(r.ConversationId),

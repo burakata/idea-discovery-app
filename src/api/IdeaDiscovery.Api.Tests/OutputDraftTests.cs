@@ -254,4 +254,64 @@ public class OutputDraftTests
         }
         Assert.Single(await ReadDrafts(r));
     }
+
+    [Fact]
+    public async Task A_job_flow_draft_is_Burak_s_until_approved_and_then_the_version()
+    {
+        using var f = new RoomsFactory();
+        var (r, said) = await Room(f);
+        var steps = new[] { new { who = Both("Cook"), what = Both(Marker), unknown = false, icon = "people" } };
+        r.F.QueueAnswer(JsonSerializer.Serialize(new
+        {
+            steps, said = new[] { new { message = said, point = "Phone." } },
+            inferred = Array.Empty<string>(), open = Array.Empty<string>(),
+        }));
+
+        var run = await Run(r, new { role = "visual_mapper", output = "job-flow" });
+
+        Assert.Equal("done", run.GetProperty("state").GetString());
+        var draft = Assert.Single(await ReadDrafts(r));
+        Assert.DoesNotContain(Marker, await OwnerView(r));
+        Assert.Equal(HttpStatusCode.Forbidden, (await r.Owner1.Http.GetAsync(Drafts(r.ProjectId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await r.Owner1.Post(RunsUrl(r.ProjectId), new { role = "visual_mapper", output = "job-flow" })).StatusCode);
+        var approved = await r.Burak.Post(Decide(r.ProjectId, draft, "approve"), new { steps });
+        Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        Assert.Contains(Marker, await OwnerView(r));
+    }
+
+    [Fact]
+    public async Task A_comparison_draft_drops_the_model_s_link_and_escapes_the_focus()
+    {
+        using var f = new RoomsFactory();
+        var (r, _) = await Room(f);
+        r.F.QueueAnswer(JsonSerializer.Serialize(new
+        {
+            cards = new[] { new { label = Both("Orders ahead"), how = Both(Marker), url = "https://example.com/x" } },
+            said = Array.Empty<object>(), inferred = Array.Empty<string>(), open = Array.Empty<string>(),
+        }));
+
+        var run = await Run(r, new { role = "domain_specialist", output = "similar-businesses", focus = "a <b>" });
+
+        Assert.Equal("done", run.GetProperty("state").GetString());
+        var draft = Assert.Single(await ReadDrafts(r));
+        Assert.False(draft.GetProperty("content").GetProperty("cards")[0].TryGetProperty("url", out _));
+        Assert.Contains("<focus>a &lt;b&gt;</focus>", r.F.Fake().Calls[^1].Context);
+        Assert.DoesNotContain(Marker, await OwnerView(r));
+    }
+
+    [Theory]
+    [InlineData("job-flow", "visual_mapper", """{"steps":[],"said":[],"inferred":[],"open":[]}""")]
+    [InlineData("similar-businesses", "domain_specialist", """{"cards":["x"],"said":[],"inferred":[],"open":[]}""")]
+    public async Task A_bad_job_flow_or_comparison_is_a_failed_run(string output, string role, string answer)
+    {
+        using var f = new RoomsFactory();
+        var (r, _) = await Room(f);
+        r.F.QueueAnswer(answer);
+
+        var run = await Run(r, new { role, output });
+
+        Assert.Equal("invalid_output", run.GetProperty("failureReason").GetString());
+        Assert.Empty(await ReadDrafts(r));
+    }
 }

@@ -39,7 +39,7 @@ public sealed partial class FakeLeadModel : ILeadModel
             LeadRequestKind.SummaryProposals => SummaryAnswer(request.Context),
             LeadRequestKind.ClarityReview => ReviewAnswer(request.Context),
             LeadRequestKind.DomainSpecialist => SpecialistAnswer(),
-            LeadRequestKind.SummaryEditor => EditorAnswer(request.Context),
+            LeadRequestKind.OutputDraft => DraftAnswer(request.Context),
             _ => DefaultAnswer,
         });
     }
@@ -90,8 +90,8 @@ public sealed partial class FakeLeadModel : ILeadModel
         language = Languages.Default,
     });
 
-    // With nothing queued, a Summary Editor run gets one valid draft of the output it was asked for.
-    private static string EditorAnswer(string context)
+    // With nothing queued, a drafting run gets one valid draft of the output it was asked for.
+    private static string DraftAnswer(string context)
     {
         var owners = OwnerMessage().Matches(context);
         var said = owners.Count == 0
@@ -108,6 +108,17 @@ public sealed partial class FakeLeadModel : ILeadModel
         {
             answer["topic"] = Example("Example topic");
             answer["questions"] = new[] { Example("Example question?") };
+        }
+        else if (context.Contains("<draft_task output=\"job-flow\"", StringComparison.Ordinal))
+        {
+            answer["steps"] = new[]
+            {
+                new { who = Example("Example person"), what = Example("Example step."), unknown = false, icon = "people" },
+            };
+        }
+        else if (context.Contains("<draft_task output=\"similar-businesses\"", StringComparison.Ordinal))
+        {
+            answer["cards"] = new[] { new { label = Example("Example way"), how = Example("Example of how it works.") } };
         }
         else answer["text"] = Example("Example snapshot from the development model.");
         return JsonSerializer.Serialize(answer);

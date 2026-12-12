@@ -13,7 +13,7 @@ import {
   type AiMode,
   type ConversationStage,
   type DraftableKind,
-  type IdeaSnapshotContent,
+  type DraftContent,
   type InviteInput,
   type JoinInput,
   type Me,
@@ -45,7 +45,7 @@ import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Per
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 22
+const VERSION = 23
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -77,8 +77,8 @@ type Action =
   | { type: 'agentRun'; roomId: string; role: AgentRole; topic?: string; focus?: ReviewerFocus; now: string }
   | { type: 'agentRunWrite'; roomId: string; runId: string }
   | { type: 'agentToQueue'; roomId: string; runId: string }
-  | { type: 'editorRun'; roomId: string; output: DraftableKind; conversation?: number; now: string }
-  | { type: 'approveOutputDraft'; roomId: string; draftId: string; content: IdeaSnapshotContent | NextGuideContent; now: string }
+  | { type: 'editorRun'; roomId: string; output: DraftableKind; conversation?: number; focus?: string; now: string }
+  | { type: 'approveOutputDraft'; roomId: string; draftId: string; content: DraftContent; now: string }
   | { type: 'rejectOutputDraft'; roomId: string; draftId: string }
   | { type: 'confirm'; roomId: string; statementId: string; now: string }
   | { type: 'editStatement'; roomId: string; statementId: string; input: SummaryInput; now: string }
@@ -520,7 +520,7 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'editorRun':
       return attempt(state, () =>
-        draftingRules.startEditorRun(state, action.roomId, action.output, action.conversation, new Date(action.now)),
+        draftingRules.startDraftRun(state, action.roomId, action.output, action.conversation, new Date(action.now), action.focus),
       )
 
     case 'approveOutputDraft':
@@ -1041,11 +1041,11 @@ export function createSummaryActions(
     },
     // The Summary Editor, simulated like the specialists.
     listOutputDrafts: async (projectId) => draftingRules.readOutputDrafts(latest.current, projectId),
-    askSummaryEditor: async (projectId, output, conversation) => {
+    askSummaryEditor: async (projectId, output, conversation, focus) => {
       const now = new Date()
-      draftingRules.startEditorRun(latest.current, projectId, output, conversation, now)
+      draftingRules.startDraftRun(latest.current, projectId, output, conversation, now, focus)
       const runId = `ar${latest.current.seq}`
-      apply({ type: 'editorRun', roomId: projectId, output, conversation, now: now.toISOString() })
+      apply({ type: 'editorRun', roomId: projectId, output, conversation, focus, now: now.toISOString() })
       later(() => apply({ type: 'agentRunWrite', roomId: projectId, runId }), agentRules.DEMO_AGENT_RUN_MS)
     },
     approveOutputDraft: async (projectId, draftId, content) => {

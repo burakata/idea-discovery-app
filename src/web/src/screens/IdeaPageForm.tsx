@@ -75,7 +75,7 @@ export interface EditorProps<K extends OutputKind> {
   errors: OutputErrors
   shown: boolean
   change: (draft: OutputContents[K]) => void
-  // Set where a second copy of the editor is on the page (the Summary Editor's draft).
+  // Set where a second copy of the editor is on the page (the AI's draft).
   idPrefix?: string
 }
 
@@ -119,7 +119,23 @@ export default function IdeaPageForm() {
         }
       />
       <div className={styles.form}>
-        <OutputSection projectId={projectId} kind="jobFlow" title={t.flowTitle} hint={t.flowHint} limits={flowLimits}>
+        <OutputSection
+          projectId={projectId}
+          kind="jobFlow"
+          title={t.flowTitle}
+          hint={t.flowHint}
+          limits={flowLimits}
+          assist={(saved, reload) => (
+            <DraftWithAi
+              projectId={projectId}
+              kind="jobFlow"
+              saved={saved}
+              drafts={drafts}
+              onApproved={reload}
+              editor={(props) => <JobFlowEditor {...props} />}
+            />
+          )}
+        >
           {(props) => <JobFlowEditor {...props} />}
         </OutputSection>
         <OutputSection
@@ -128,6 +144,16 @@ export default function IdeaPageForm() {
           title={t.similarTitle}
           hint={t.similarHint}
           limits={similarLimits}
+          assist={(saved, reload) => (
+            <DraftWithAi
+              projectId={projectId}
+              kind="similarBusinesses"
+              saved={saved}
+              drafts={drafts}
+              onApproved={reload}
+              editor={(props) => <SimilarEditor {...props} />}
+            />
+          )}
         >
           {(props) => <SimilarEditor {...props} />}
         </OutputSection>
@@ -182,7 +208,7 @@ interface SectionProps<K extends OutputKind> {
   // The next guide only: whose guide is read and saved, and the choice of it.
   conversation?: number
   choice?: (busy: boolean) => ReactNode
-  // The outputs the Summary Editor drafts: its button and the draft that waits. `reload` is called
+  // The outputs the AI drafts: its button and the draft that waits. `reload` is called
   // after Burak approves one, so the version shown is read again.
   assist?: (saved: SavedOutput<K> | null, reload: () => void) => ReactNode
   children: (props: EditorProps<K>) => ReactNode
@@ -383,7 +409,7 @@ function ListButtons({
 
 const withLang = (text: Record<Lang, string>, lang: Lang, value: string) => ({ ...text, [lang]: value })
 
-function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>) {
+function JobFlowEditor({ draft, errors, shown, change, idPrefix = '' }: EditorProps<'jobFlow'>) {
   const update = (index: number, step: Partial<JobFlowContent['steps'][number]>) =>
     change({ steps: draft.steps.map((entry, i) => (i === index ? { ...entry, ...step } : entry)) })
   return (
@@ -399,7 +425,7 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
               <div key={lang} className={styles.language}>
                 <h3>{label}</h3>
                 <LineField
-                  id={`step-${index}-who-${lang}`}
+                  id={`${idPrefix}step-${index}-who-${lang}`}
                   label={t.who}
                   value={step.who[lang]}
                   error={shown ? errorText(errors[`step.${index}.who.${lang}`]) : null}
@@ -407,7 +433,7 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
                   onChange={(value) => update(index, { who: withLang(step.who, lang, value) })}
                 />
                 <LineField
-                  id={`step-${index}-what-${lang}`}
+                  id={`${idPrefix}step-${index}-what-${lang}`}
                   label={t.what}
                   value={step.what[lang]}
                   error={shown ? errorText(errors[`step.${index}.what.${lang}`]) : null}
@@ -417,9 +443,9 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
             ))}
             </div>
             <div className={styles.language}>
-              <label htmlFor={`step-${index}-icon`}>{t.icon}</label>
+              <label htmlFor={`${idPrefix}step-${index}-icon`}>{t.icon}</label>
               <Select
-                id={`step-${index}-icon`}
+                id={`${idPrefix}step-${index}-icon`}
                 value={step.icon}
                 onChange={(event) => update(index, { icon: event.target.value as typeof step.icon })}
               >
@@ -474,7 +500,7 @@ function JobFlowEditor({ draft, errors, shown, change }: EditorProps<'jobFlow'>)
   )
 }
 
-function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBusinesses'>) {
+function SimilarEditor({ draft, errors, shown, change, idPrefix = '' }: EditorProps<'similarBusinesses'>) {
   const update = (index: number, card: Partial<SimilarBusinessesContent['cards'][number]>) =>
     change({ cards: draft.cards.map((entry, i) => (i === index ? { ...entry, ...card } : entry)) })
   return (
@@ -490,14 +516,14 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
               <div key={lang} className={styles.language}>
                 <h3>{label}</h3>
                 <LineField
-                  id={`card-${index}-how-${lang}`}
+                  id={`${idPrefix}card-${index}-how-${lang}`}
                   label={t.how}
                   value={card.how[lang]}
                   error={shown ? errorText(errors[`card.${index}.how.${lang}`]) : null}
                   onChange={(value) => update(index, { how: withLang(card.how, lang, value) })}
                 />
                 <LineField
-                  id={`card-${index}-label-${lang}`}
+                  id={`${idPrefix}card-${index}-label-${lang}`}
                   label={t.label}
                   value={card.label[lang]}
                   error={shown ? errorText(errors[`card.${index}.label.${lang}`]) : null}
@@ -507,7 +533,7 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
             ))}
             </div>
             <LineField
-              id={`card-${index}-url`}
+              id={`${idPrefix}card-${index}-url`}
               label={t.url}
               value={card.url ?? ''}
               error={shown ? errorText(errors[`card.${index}.url`]) : null}

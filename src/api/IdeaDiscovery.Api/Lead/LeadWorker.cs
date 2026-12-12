@@ -262,7 +262,7 @@ public sealed partial class LeadWorker(
                 {
                     Id = Guid.CreateVersion7(), ProjectId = draft.ProjectId, ConversationId = draft.ConversationId, Role = role,
                     Trigger = AgentRunTrigger.Lead, Purpose = reason, State = AgentRunState.Queued,
-                    PromptVersion = specialistPrompts.Version(role), CreatedAt = now, UpdatedAt = now,
+                    PromptVersion = specialistPrompts.Version(role, null), CreatedAt = now, UpdatedAt = now,
                 };
                 db.AgentRuns.Add(created);
                 await db.SaveChangesAsync(stop);
