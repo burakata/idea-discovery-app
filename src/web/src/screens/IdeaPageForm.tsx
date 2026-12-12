@@ -27,8 +27,11 @@ import {
 } from '../state/outputRules'
 import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
+import { DEMO_POLL_MS } from '../state/conversationFeed'
+import { useDraftFeed, type DraftsView } from '../state/useDraftFeed'
 import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
+import { DraftWithAi } from './OutputDraftPanel'
 import { formGroups } from './projectFormRules'
 import { formatDate } from './summaryRules'
 import styles from './IdeaPageForm.module.css'
@@ -67,11 +70,13 @@ const emptyContent: { [K in OutputKind]: () => OutputContents[K] } = {
   nextGuide: () => ({ conversationNumber: 0, topic: emptyBilingual(), questions: [] }),
 }
 
-interface EditorProps<K extends OutputKind> {
+export interface EditorProps<K extends OutputKind> {
   draft: OutputContents[K]
   errors: OutputErrors
   shown: boolean
   change: (draft: OutputContents[K]) => void
+  // Set where a second copy of the editor is on the page (the Summary Editor's draft).
+  idPrefix?: string
 }
 
 // Burak types what the idea page shows (the job flow, the similar businesses, the idea snapshot)
@@ -79,7 +84,9 @@ interface EditorProps<K extends OutputKind> {
 // that owners see at once.
 export default function IdeaPageForm() {
   const { projectId = '' } = useParams()
-  const { getProject } = useStore()
+  const store = useStore()
+  const { getProject } = store
+  const drafts = useDraftFeed(projectId, true, store, __DEMO__ ? DEMO_POLL_MS : undefined)
   const { pick } = useT()
   // Which project this is for, as the People screen says it. A failed read leaves the line out: the
   // sections below say what is wrong with their own reads.
@@ -130,10 +137,20 @@ export default function IdeaPageForm() {
           title={t.snapshotTitle}
           hint={t.snapshotHint}
           limits={fill(t.snapshotLimits, { max: String(OUTPUT_LIMITS.snapshot) })}
+          assist={(saved, reload) => (
+            <DraftWithAi
+              projectId={projectId}
+              kind="ideaSnapshot"
+              saved={saved}
+              drafts={drafts}
+              onApproved={reload}
+              editor={(props) => <SnapshotEditor {...props} />}
+            />
+          )}
         >
           {(props) => <SnapshotEditor {...props} />}
         </OutputSection>
-        <GuideSection key={projectId} projectId={projectId} />
+        <GuideSection key={projectId} projectId={projectId} drafts={drafts} />
       </div>
     </Page>
   )
@@ -165,6 +182,9 @@ interface SectionProps<K extends OutputKind> {
   // The next guide only: whose guide is read and saved, and the choice of it.
   conversation?: number
   choice?: (busy: boolean) => ReactNode
+  // The outputs the Summary Editor drafts: its button and the draft that waits. `reload` is called
+  // after Burak approves one, so the version shown is read again.
+  assist?: (saved: SavedOutput<K> | null, reload: () => void) => ReactNode
   children: (props: EditorProps<K>) => ReactNode
 }
 
@@ -176,6 +196,7 @@ function OutputSection<K extends OutputKind>({
   limits,
   conversation,
   choice,
+  assist,
   children,
 }: SectionProps<K>) {
   const { getOutput, saveOutput } = useStore()
@@ -186,6 +207,7 @@ function OutputSection<K extends OutputKind>({
   const [result, setResult] = useState<'saved' | 'unchanged' | 'fixFirst' | null>(null)
   const [failure, setFailure] = useState<ConsultantErrorKey | null>(null)
   const [gone, setGone] = useState(false)
+  const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -214,7 +236,7 @@ function OutputSection<K extends OutputKind>({
       current = false
     }
     // Loaded once per project: the store's functions change identity as the demo state changes.
-  }, [projectId, kind, conversation])
+  }, [projectId, kind, conversation, reloads])
 
   if (gone) return <Navigate to="/" replace />
 
@@ -258,6 +280,7 @@ function OutputSection<K extends OutputKind>({
       <p className={styles.hint}>{hint}</p>
       <p className={styles.hint}>{limits}</p>
       {choice?.(busy)}
+      {assist?.(saved, () => setReloads((count) => count + 1))}
       {!draft && !failure && <p role="status">{t.loading}</p>}
       {failure && !draft && <NoticeBox tone="amber">{c.errors[failure]}</NoticeBox>}
       {draft && (
@@ -522,14 +545,14 @@ function SimilarEditor({ draft, errors, shown, change }: EditorProps<'similarBus
   )
 }
 
-function SnapshotEditor({ draft, errors, shown, change }: EditorProps<'ideaSnapshot'>) {
+function SnapshotEditor({ draft, errors, shown, change, idPrefix = '' }: EditorProps<'ideaSnapshot'>) {
   return (
     <div className={styles.languages}>
       {formGroups().map(({ lang, label }) => (
         <div key={lang} className={styles.language}>
           <h3>{label}</h3>
           <LineField
-            id={`snapshot-${lang}`}
+            id={`${idPrefix}snapshot-${lang}`}
             label={t.snapshotText}
             long
             value={draft.text[lang]}
@@ -543,7 +566,7 @@ function SnapshotEditor({ draft, errors, shown, change }: EditorProps<'ideaSnaps
 }
 
 // The next guide is kept per conversation, so choosing one loads what is saved for it.
-function GuideSection({ projectId }: { projectId: string }) {
+function GuideSection({ projectId, drafts }: { projectId: string; drafts: DraftsView | null }) {
   const { listConversations } = useStore()
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null)
   const [failure, setFailure] = useState<ConsultantErrorKey | null>(null)
@@ -560,8 +583,19 @@ function GuideSection({ projectId }: { projectId: string }) {
     // Loaded once per project: the store's functions change identity as the demo state changes.
   }, [projectId])
 
-  const choices = conversations ? guideChoices(conversations) : []
-  const number = picked ?? choices[0]?.number
+  // A draft written for a conversation that has finished since stays reachable, to be rejected.
+  const open = conversations ? guideChoices(conversations) : []
+  const waiting = (drafts?.outputDrafts ?? []).flatMap((draft) =>
+    draft.conversationNumber === null ? [] : [draft.conversationNumber],
+  )
+  const past = waiting.filter((n) => !open.some((choice) => choice.number === n))
+  const choices = [...open.map((choice) => ({ ...choice, past: false })), ...past.map((n) => ({ number: n, active: false, past: true }))]
+  // The conversation with a draft is shown first, so the queue's link lands on it.
+  const number = choices.find((choice) => choice.number === (picked ?? waiting[0]))?.number ?? choices[0]?.number
+  // Stays on that conversation once the draft is decided.
+  useEffect(() => {
+    if (picked === null && conversations && waiting[0] !== undefined) setPicked(waiting[0])
+  }, [picked, conversations, waiting[0]])
   // Until the conversations are in, nothing is read: which guide is not yet known.
   if (number === undefined) {
     return failure ? (
@@ -579,6 +613,18 @@ function GuideSection({ projectId }: { projectId: string }) {
       hint={t.nextHint}
       limits={guideLimits}
       conversation={number}
+      assist={(saved, reload) => (
+        <DraftWithAi
+          key={number}
+          projectId={projectId}
+          kind="nextGuide"
+          conversation={number}
+          saved={saved}
+          drafts={drafts}
+          onApproved={reload}
+          editor={(props) => <GuideEditor {...props} />}
+        />
+      )}
       choice={(busy) => (
         <div className={styles.language}>
           <label htmlFor="guide-conversation">{t.nextFor}</label>
@@ -590,7 +636,9 @@ function GuideSection({ projectId }: { projectId: string }) {
           >
             {choices.map((choice) => (
               <option key={choice.number} value={choice.number}>
-                {fill(choice.active ? t.nextActive : t.nextUpcoming, { number: String(choice.number) })}
+                {fill(choice.past ? c.outputDrafts.pastConversation : choice.active ? t.nextActive : t.nextUpcoming, {
+                  number: String(choice.number),
+                })}
               </option>
             ))}
           </Select>
@@ -602,7 +650,7 @@ function GuideSection({ projectId }: { projectId: string }) {
   )
 }
 
-function GuideEditor({ draft, errors, shown, change }: EditorProps<'nextGuide'>) {
+function GuideEditor({ draft, errors, shown, change, idPrefix = '' }: EditorProps<'nextGuide'>) {
   return (
     <>
       <div className={styles.languages}>
@@ -610,7 +658,7 @@ function GuideEditor({ draft, errors, shown, change }: EditorProps<'nextGuide'>)
           <div key={lang} className={styles.language}>
             <h3>{label}</h3>
             <LineField
-              id={`topic-${lang}`}
+              id={`${idPrefix}topic-${lang}`}
               label={t.topic}
               value={draft.topic[lang]}
               error={shown ? errorText(errors[`topic.${lang}`]) : null}
@@ -628,7 +676,7 @@ function GuideEditor({ draft, errors, shown, change }: EditorProps<'nextGuide'>)
               {formGroups().map(({ lang, label }) => (
                 <div key={lang} className={styles.language}>
                   <LineField
-                    id={`question-${index}-${lang}`}
+                    id={`${idPrefix}question-${index}-${lang}`}
                     label={label}
                     long
                     value={question[lang]}

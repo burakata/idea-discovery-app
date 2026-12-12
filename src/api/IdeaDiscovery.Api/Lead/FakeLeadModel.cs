@@ -39,6 +39,7 @@ public sealed partial class FakeLeadModel : ILeadModel
             LeadRequestKind.SummaryProposals => SummaryAnswer(request.Context),
             LeadRequestKind.ClarityReview => ReviewAnswer(request.Context),
             LeadRequestKind.DomainSpecialist => SpecialistAnswer(),
+            LeadRequestKind.SummaryEditor => EditorAnswer(request.Context),
             _ => DefaultAnswer,
         });
     }
@@ -88,6 +89,29 @@ public sealed partial class FakeLeadModel : ILeadModel
         question = "Is this close to what you mean, or is yours different?",
         language = Languages.Default,
     });
+
+    // With nothing queued, a Summary Editor run gets one valid draft of the output it was asked for.
+    private static string EditorAnswer(string context)
+    {
+        var owners = OwnerMessage().Matches(context);
+        var said = owners.Count == 0
+            ? Array.Empty<object>()
+            : [new { message = int.Parse(owners[^1].Groups[1].Value), point = "An owner said this in their own words." }];
+        Dictionary<string, string> Example(string text) => Languages.All.ToDictionary(l => l, l => $"{text} ({l})");
+        var answer = new Dictionary<string, object>
+        {
+            ["said"] = said,
+            ["inferred"] = Array.Empty<string>(),
+            ["open"] = new[] { "This is an example draft from the development model." },
+        };
+        if (context.Contains("<draft_task output=\"next-guide\"", StringComparison.Ordinal))
+        {
+            answer["topic"] = Example("Example topic");
+            answer["questions"] = new[] { Example("Example question?") };
+        }
+        else answer["text"] = Example("Example snapshot from the development model.");
+        return JsonSerializer.Serialize(answer);
+    }
 
     [GeneratedRegex("""<message number="(\d+)" writer="[^"]*" role="owner" """)]
     private static partial Regex OwnerMessage();

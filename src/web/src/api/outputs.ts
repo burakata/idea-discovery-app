@@ -5,14 +5,14 @@ import { ApiError, type ApiClient } from './client'
 import { toGuideContent, toJobFlowContent, toSimilarContent, toSnapshotContent } from './idea'
 
 // The API's name for each kind in its routes.
-const slugs: Record<OutputKind, string> = {
+export const outputSlugs: Record<OutputKind, string> = {
   jobFlow: 'job-flow',
   similarBusinesses: 'similar-businesses',
   ideaSnapshot: 'idea-snapshot',
   nextGuide: 'next-guide',
 }
 
-const readers: { [K in OutputKind]: (value: unknown) => OutputContents[K] | null } = {
+export const outputReaders: { [K in OutputKind]: (value: unknown) => OutputContents[K] | null } = {
   jobFlow: toJobFlowContent,
   similarBusinesses: toSimilarContent,
   ideaSnapshot: toSnapshotContent,
@@ -23,7 +23,7 @@ const readers: { [K in OutputKind]: (value: unknown) => OutputContents[K] | null
 export function toSavedOutput<K extends OutputKind>(kind: K, body: unknown): SavedOutput<K> | null {
   const current = ((body ?? {}) as Record<string, unknown>).current as Record<string, unknown> | null | undefined
   if (!current || typeof current.number !== 'number') return null
-  const content = readers[kind](current.content)
+  const content = outputReaders[kind](current.content)
   if (!content) return null
   return {
     number: current.number,
@@ -34,7 +34,7 @@ export function toSavedOutput<K extends OutputKind>(kind: K, body: unknown): Sav
 
 export function createOutputApi(api: ApiClient) {
   const route = (projectId: string, kind: OutputKind) =>
-    `/consultant/projects/${encodeURIComponent(projectId)}/outputs/${slugs[kind]}`
+    `/consultant/projects/${encodeURIComponent(projectId)}/outputs/${outputSlugs[kind]}`
   return {
     async get<K extends OutputKind>(
       projectId: string,

@@ -50,7 +50,11 @@ export default function Activity() {
 function RunCard({ run }: { run: AgentRun }) {
   const { time } = useT()
   const [open, setOpen] = useState(false)
-  const name = run.role === 'clarity_reviewer' ? c.specialists.reviewer.name : c.specialists.domain.name
+  const name = {
+    clarity_reviewer: c.specialists.reviewer.name,
+    domain_specialist: c.specialists.domain.name,
+    summary_editor: c.specialists.editor,
+  }[run.role]
   const { context } = run
   const read =
     context.lastMessage > 0
@@ -78,6 +82,14 @@ function RunCard({ run }: { run: AgentRun }) {
         {run.purpose && (
           <p>
             <strong>{a.about}</strong> {run.purpose}
+          </p>
+        )}
+        {run.output && (
+          <p>
+            <strong>{a.about}</strong>{' '}
+            {run.output === 'ideaSnapshot'
+              ? c.ideaPage.snapshotTitle
+              : `${c.ideaPage.nextTitle} (${fill(c.outputDrafts.pastConversation, { number: String(run.outputConversation) })})`}
           </p>
         )}
         <p>{fill(a.discussion, { number: String(run.conversationNumber) })}</p>

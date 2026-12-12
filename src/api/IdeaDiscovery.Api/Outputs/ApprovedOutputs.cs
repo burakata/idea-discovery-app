@@ -18,6 +18,19 @@ public static class ApprovedOutputs
         db.OutputVersions.AsNoTracking()
             .Where(v => v.ProjectId == projectId && v.Kind == kind && v.State == OutputState.Approved);
 
+    // The number of the latest Approved version of one output (of one conversation, for the next
+    // guide), or 0.
+    public static async Task<int> LatestNumberAsync(
+        AppDbContext db, Guid projectId, OutputKind kind, int? conversation, CancellationToken ct = default) =>
+        await Approved(db, projectId, kind).Where(v => conversation == null || v.ConversationNumber == conversation)
+            .MaxAsync(v => (int?)v.Number, ct) ?? 0;
+
+    // The number a new version takes: after every version of the kind, drafts and rejected included.
+    public static async Task<int> NextNumberAsync(
+        AppDbContext db, Guid projectId, OutputKind kind, CancellationToken ct = default) =>
+        (await db.OutputVersions.Where(v => v.ProjectId == projectId && v.Kind == kind)
+            .MaxAsync(v => (int?)v.Number, ct) ?? 0) + 1;
+
     // The latest snapshot, unless there is none or it was removed.
     public static async Task<OutputContent.Snapshot?> SnapshotAsync(
         AppDbContext db, Guid projectId, CancellationToken ct = default)

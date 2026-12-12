@@ -15,7 +15,7 @@ export const isReviewerFocus = (value: unknown): value is ReviewerFocus =>
 // The API stores a reviewer's focus where the Domain Specialist's topic goes (the run's purpose).
 // A reviewer run with a known focus has a focus and no topic; anything else keeps its purpose.
 export function splitPurpose(
-  role: 'clarity_reviewer' | 'domain_specialist',
+  role: 'clarity_reviewer' | 'domain_specialist' | 'summary_editor',
   purpose: string | null,
 ): { purpose: string | null; focus: ReviewerFocus | null } {
   return role === 'clarity_reviewer' && isReviewerFocus(purpose)
