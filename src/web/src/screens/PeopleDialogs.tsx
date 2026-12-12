@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
@@ -100,6 +100,64 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
+    </Dialog>
+  )
+}
+
+// A deletion: it goes ahead only once the name is typed as shown. Cancel is the focused,
+// safe choice, and Enter in the field deletes only when the name matches.
+export function TypeNameDialog({
+  title,
+  body,
+  typeLabel,
+  names,
+  confirmLabel,
+  busy,
+  error,
+  onConfirm,
+  onClose,
+  children,
+}: {
+  title: string
+  body: string
+  typeLabel: string
+  // What may be typed: the name, or the title in each language.
+  names: string[]
+  confirmLabel: string
+  busy: boolean
+  error: ConsultantErrorKey | null
+  onConfirm: (typed: string) => void
+  onClose: () => void
+  children?: ReactNode
+}) {
+  const [typed, setTyped] = useState('')
+  const inputId = useId()
+  const matches = typed.trim() !== '' && names.some((name) => name.trim() === typed.trim())
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (matches && !busy) onConfirm(typed)
+  }
+  return (
+    <Dialog title={title} onClose={onClose} closeLabel={p.close}>
+      <form className={styles.dialogBody} onSubmit={submit} noValidate>
+        <p>{body}</p>
+        {children}
+        <label htmlFor={inputId}>{typeLabel}</label>
+        <TextInput id={inputId} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        {error && (
+          <div role="alert">
+            <NoticeBox tone="amber">{c.errors[error]}</NoticeBox>
+          </div>
+        )}
+        <div className={styles.dialogActions}>
+          <Button variant="secondary" onClick={onClose} data-autofocus>
+            {p.cancel}
+          </Button>
+          <Button variant="secondary" className={styles.danger} type="submit" disabled={!matches || busy}>
+            {confirmLabel}
+          </Button>
+        </div>
+      </form>
     </Dialog>
   )
 }

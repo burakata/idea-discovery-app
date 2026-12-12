@@ -19,3 +19,5 @@ src/api/**/.env*
 docs/reference
 deploy/*
 !deploy/Caddyfile
+!deploy/delete-person.sql
+!deploy/delete-project.sql
