@@ -121,7 +121,8 @@ export function toAgentRun(value: unknown): AgentRun | null {
   if (typeof value.id !== 'string' || value.id === '') return null
   const role = roles.find((entry) => entry === value.role)
   const state = states.find((entry) => entry === value.state)
-  if (!role || !state || value.trigger !== 'consultant') return null
+  const askedBy = value.trigger === 'consultant' || value.trigger === 'lead' ? value.trigger : null
+  if (!role || !state || !askedBy) return null
   // A finished run whose result cannot be read is left out, not shown empty.
   const result = state === 'done' ? toResult(role, value.result) : null
   if (state === 'done' && !result) return null
@@ -129,8 +130,9 @@ export function toAgentRun(value: unknown): AgentRun | null {
   return {
     id: value.id,
     role,
-    askedBy: 'consultant',
-    ...splitPurpose(role, textOrNull(value.purpose)),
+    askedBy,
+    // The assistant's own purpose is its reason, never one of Burak's focuses.
+    ...(askedBy === 'lead' ? { purpose: textOrNull(value.purpose), focus: null } : splitPurpose(role, textOrNull(value.purpose))),
     ...(role === 'summary_editor'
       ? {
           output: toDraftableKind(value.output),

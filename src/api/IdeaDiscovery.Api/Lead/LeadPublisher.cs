@@ -30,7 +30,7 @@ public static class LeadPublisher
     public static async Task<Guid?> PublishAsync(AppDbContext db, TimeProvider clock, PublishRequest request)
     {
         var text = request.Text;
-        if (LeadOutput.IsNoReply(text)) return null;
+        if (LeadOutput.IsNoReply(text) || LeadOutput.HasConsult(text)) return null;
 
         var draft = request.Draft;
         var from = request.From;

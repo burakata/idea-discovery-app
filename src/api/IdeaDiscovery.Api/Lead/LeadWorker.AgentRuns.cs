@@ -60,7 +60,7 @@ public sealed partial class LeadWorker
             : await ApprovedOutputs.LatestNumberAsync(db, run.ProjectId, task.Kind, task.Conversation, stop);
         var built = await SpecialistContext.BuildAsync(
             db, run.Role, run.ProjectId, run.ConversationId, run.Purpose, stop,
-            run.Role == AgentRole.ClarityReviewer && run.Purpose is { } focus ? facilitatorPrompts.Block(focus) : null);
+            run.Trigger == AgentRunTrigger.Consultant && run.Role == AgentRole.ClarityReviewer && run.Purpose is { } focus ? facilitatorPrompts.Block(focus) : null);
         if (built is null)
         {
             await FinishAgentRunAsync(db, id, AgentRunState.Failed, "error", null, null, []);

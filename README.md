@@ -49,7 +49,11 @@ What works against the real API:
 - **The specialists:** Burak asks the Clarity Reviewer or the Domain Specialist
   from his queue page, reads the answer with the messages it cites, and can
   send a suggested question to his queue as an ordinary draft. Every run is
-  listed on his "AI activity" screen; owners never see any of it.
+  listed on his "AI activity" screen; owners never see any of it. With the
+  project's switch "The assistant may consult the specialists privately" on,
+  the Lead may also ask one specialist itself before it drafts (Review mode
+  only); the queue says so and the run shows in the activity as asked by the
+  assistant.
 - **The facilitator controls:** Burak's "Ask the AI assistant" menu in the
   discussion holds the Playbook's ten controls. Clarify, Real example, Pause
   questions and Correct ask the Lead for a draft that follows that
