@@ -889,6 +889,7 @@ public sealed class CleanupScriptTests
             var columns = string.Join(", ", Read($"SELECT '\"' || name || '\"' FROM pragma_table_info('{table}', 'main')"));
             Run($"INSERT INTO main.\"{table}\" ({columns}) SELECT {columns} FROM source.\"{table}\"");
         }
+    }
 
     [CleanupFact]
     public void Deleting_a_person_removes_the_output_drafts_of_their_projects_and_keeps_approved_versions()
