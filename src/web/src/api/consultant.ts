@@ -199,6 +199,25 @@ export function createConsultantApi(api: ApiClient) {
       await api.post(`/consultant/sessions/${id(sessionId)}/revoke`, undefined, { expectMissing: true })
     },
 
+    // Both answer whether the server could also rewrite its database file after the deletion.
+    async deletePerson(userId: string, confirmName: string, withMessages: boolean): Promise<boolean> {
+      const body = await api.post<Row>(
+        `/consultant/people/${id(userId)}/delete`,
+        { confirmName, withMessages },
+        { expectMissing: true },
+      )
+      return body.fileRewritten !== false
+    },
+
+    async deleteProject(projectId: string, confirmName: string): Promise<boolean> {
+      const body = await api.post<Row>(
+        `/consultant/projects/${id(projectId)}/delete`,
+        { confirmName },
+        { expectMissing: true },
+      )
+      return body.fileRewritten !== false
+    },
+
     async removeMember(projectId: string, userId: string): Promise<void> {
       await api.post(`/consultant/projects/${id(projectId)}/members/${id(userId)}/remove`, undefined, {
         expectMissing: true,

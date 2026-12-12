@@ -14,8 +14,8 @@
 #    readable and everyone must sign in again. (The restored database also no
 #    longer holds the sessions created after the copy.)
 #  - re-applies, with cleanup.sh and before anything starts, what was removed after the
-#    copy: removed members, revoked invitations, rejected join requests and people or
-#    join requests deleted by hand. The restored database would otherwise let a removed
+#    copy: removed members, revoked invitations, rejected join requests, people and
+#    projects deleted (in the app or by hand) and join requests deleted by hand. The restored database would otherwise let a removed
 #    person back in. If something is left that only a person can do (a project or
 #    records deleted by hand), or the re-applying fails, nothing is started and the
 #    site stays closed until Burak has dealt with it and runs docker compose up -d.
@@ -28,7 +28,9 @@ require_sha "$old_tag"
 require_env_file
 command -v openssl >/dev/null || fail "openssl is needed to make the new token key."
 command -v sqlite3 >/dev/null || fail "sqlite3 is needed to re-apply removals. Install it once with: sudo apt install -y sqlite3"
-[ -f ./cleanup.sh ] || fail "cleanup.sh must sit next to rollback.sh (copy it from deploy/)."
+for file in cleanup.sh delete-person.sql delete-project.sql; do
+  [ -f "./$file" ] || fail "$file must sit next to rollback.sh (copy it from deploy/)."
+done
 
 current_tag="$(get_env IMAGE_TAG)"
 [ -n "$current_tag" ] || fail "IMAGE_TAG is empty in .env."
@@ -55,8 +57,8 @@ echo "  - replace the database with that copy (later changes are kept aside, not
 echo "  - make every unused sign-in link stop working"
 echo "  - sign everyone out"
 echo "  - re-apply, before the app starts, what you removed after the copy: removed"
-echo "    members, revoked invitations, rejected join requests and people deleted by"
-echo "    hand (it asks for sudo). If something is left that you must do by hand, the"
+echo "    members, revoked invitations, rejected join requests and deleted people and"
+echo "    projects (it asks for sudo). If something is left that you must do by hand, the"
 echo "    app stays closed until you start it."
 if [ "${2:-}" != "--yes" ]; then
   read -r -p "Type yes to continue: " answer

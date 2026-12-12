@@ -192,7 +192,7 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 |---|---|
 | `src/web/` | The client: React, Vite and TypeScript, built as the demo or against the API |
 | `src/api/` | The API: ASP.NET Core on .NET 10, with its tests |
-| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example`, the update and rollback scripts, and `cleanup.sh` for removing a person |
+| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example`, the update and rollback scripts, and `cleanup.sh` with the `delete-*.sql` files for deletions on the server and after a restore (Burak deletes people and projects in the app) |
 | `prompts/` | The AI assistant's prompts, read from these files |
 | `docs/prd/` | The Phase 1 PRD, the single source of scope, with its milestones (§11) and future feature register (§12) |
 | `docs/playbook/` | The AI Discovery Playbook v1.1, which the Lead's prompts are written from |

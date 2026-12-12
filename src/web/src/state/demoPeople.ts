@@ -71,11 +71,12 @@ export function initialPeopleState(people: Record<string, Person>, now = new Dat
   const invitations: Record<string, Invitation[]> = {}
   const joinLinks: AppState['joinLinks'] = {}
   const joinRequests: AppState['joinRequests'] = []
-  return { created: [] as string[], texts, members, invitations, sessions, joinLinks, joinRequests, myJoinRequest: null, images: {} as AppState['images'] }
+  return { created: [] as string[], deletedProjects: [] as string[], texts, members, invitations, sessions, joinLinks, joinRequests, myJoinRequest: null, images: {} as AppState['images'] }
 }
 
 // A project's title and introduction: Burak's own text if he has set it, else the sample's.
 export function textsOf(state: AppState, projectId: string): DemoTexts | undefined {
+  if (state.deletedProjects.includes(projectId)) return undefined
   const own = state.texts[projectId]
   if (own) return own
   const sample = projects.find((project) => project.id === projectId)
@@ -83,7 +84,7 @@ export function textsOf(state: AppState, projectId: string): DemoTexts | undefin
 }
 
 export function projectIds(state: AppState): string[] {
-  return [...projects.map((project) => project.id), ...state.created]
+  return [...projects.map((project) => project.id), ...state.created].filter((id) => !state.deletedProjects.includes(id))
 }
 
 export function newProjectId(state: AppState): string {
@@ -260,3 +261,92 @@ export function removeMember(state: AppState, projectId: string, userId: string,
   }
 }
 
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([id]) => id !== key))
+
+const requireName = (typed: string, names: string[]) => {
+  const name = typed.trim()
+  if (!name || !names.some((entry) => entry.trim() === name)) throw new ApiError(400, 'name_mismatch')
+}
+
+// Burak's "Delete account", on demo data. The API's rules: their access and personal data go;
+// their messages stay, with no name, unless he asks for them to go too.
+export function deletePerson(state: AppState, userId: string, confirmName: string, withMessages: boolean): AppState {
+  const person = state.people[userId]
+  if (!person || person.role === 'assistant' || person.deleted) throw new ApiError(404, null)
+  if (person.role === 'consultant') throw new ApiError(409, 'cannot_delete_consultant')
+  requireName(confirmName, [person.name])
+  const email = sampleEmail(userId)
+
+  const rooms: AppState['rooms'] = {}
+  for (const [projectId, room] of Object.entries(state.rooms)) {
+    const wrote = room.conversations.some((entry) => entry.messages.some((message) => message.authorId === userId))
+    const wasMember = (state.members[projectId] ?? []).some((member) => member.userId === userId)
+    const reacted = room.statements.some((statement) => statement.reactions.some((r) => r.personId === userId))
+    if (!wrote && !wasMember && !reacted) {
+      rooms[projectId] = room
+      continue
+    }
+    rooms[projectId] = {
+      ...room,
+      conversations: withMessages
+        ? room.conversations.map((entry) => ({
+            ...entry,
+            messages: entry.messages.filter((message) => message.authorId !== userId),
+          }))
+        : room.conversations,
+      statements: room.statements.map((statement) => ({
+        ...statement,
+        reactions: statement.reactions.filter((r) => r.personId !== userId),
+        saidBy: statement.saidBy.filter((id) => id !== userId),
+      })),
+      // What waits for Burak may restate the person: it goes. A message draft goes when their messages do.
+      queue: room.queue.filter(
+        (item) => item.kind === 'jobFlow' || (item.kind === 'message' && !(withMessages && wrote)),
+      ),
+      suggestions: [],
+      proposalRun: null,
+      agentRuns: [],
+    }
+  }
+
+  return {
+    ...state,
+    rooms,
+    // The entry stays, blank, so nothing that points at it breaks.
+    people: { ...state.people, [userId]: { ...person, name: '', roomId: null, deleted: true } },
+    members: Object.fromEntries(
+      Object.entries(state.members).map(([projectId, list]) => [projectId, list.filter((m) => m.userId !== userId)]),
+    ),
+    invitations: Object.fromEntries(
+      Object.entries(state.invitations).map(([projectId, list]) => [projectId, list.filter((i) => i.email !== email)]),
+    ),
+    sessions: without(state.sessions, userId),
+    joinRequests: state.joinRequests.filter((request) => request.userId !== userId),
+  }
+}
+
+// Burak's "Delete project", on demo data: the project and everything in it. The people stay.
+export function deleteProject(state: AppState, projectId: string, confirmName: string): AppState {
+  const texts = textsOf(state, projectId)
+  if (!texts) throw new ApiError(404, null)
+  requireName(confirmName, Object.values(texts.title))
+  return {
+    ...state,
+    deletedProjects: [...state.deletedProjects, projectId],
+    created: state.created.filter((id) => id !== projectId),
+    rooms: without(state.rooms, projectId),
+    texts: without(state.texts, projectId),
+    members: without(state.members, projectId),
+    invitations: without(state.invitations, projectId),
+    joinLinks: without(state.joinLinks, projectId),
+    joinRequests: state.joinRequests.filter((request) => request.projectId !== projectId),
+    images: without(state.images, projectId),
+    people: Object.fromEntries(
+      Object.entries(state.people).map(([id, person]) => [
+        id,
+        person.roomId === projectId ? { ...person, roomId: null } : person,
+      ]),
+    ),
+  }
+}
