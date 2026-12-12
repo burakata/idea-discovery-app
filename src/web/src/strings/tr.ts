@@ -4,6 +4,7 @@ import type { Strings } from './en'
 const tr: Strings = {
   app: {
     loading: 'Yükleniyor…',
+    tryAgain: 'Tekrar dene',
     name: 'Idea Discovery Rooms',
     tagline: 'Bir fikri birlikte anlamak',
   },
@@ -86,7 +87,10 @@ const tr: Strings = {
     approved: 'Danışmanınız isteğinizi kabul etti. Girmek için Devam’a basın.',
     continue: 'Devam',
     continuing: 'Açılıyor…',
-    tryAgain: 'Tekrar dene',
+  },
+  connect: {
+    title: 'Bağlanamadık',
+    help: 'İnternet bağlantınızı kontrol edip tekrar deneyin. Yine olmazsa biraz sonra yeniden deneyin.',
   },
   errors: {
     linkNotValid: 'Bu bağlantı artık çalışmıyor. Daha önce kullanılmış ya da süresi dolmuş olabilir.',

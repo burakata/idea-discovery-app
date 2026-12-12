@@ -207,6 +207,10 @@ function Thread({ room }: { room: Room }) {
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) setGone(true)
       if (failure instanceof ApiError && failure.status === 409) {
+        // Finished meanwhile: the answer is kept like any unsent message, with the notice.
+        setDraft((typed) => (typed.trim() ? `${typed}\n${text}` : text))
+        setDraftFrom(number)
+        setRefused(number)
         feed.refresh()
         return null
       }

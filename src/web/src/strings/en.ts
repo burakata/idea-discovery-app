@@ -10,6 +10,7 @@ export interface PrivacySection {
 const en = {
   app: {
     loading: 'Loading…',
+    tryAgain: 'Try again',
     name: 'Idea Discovery Rooms',
     tagline: 'Understanding an idea together',
   },
@@ -95,7 +96,11 @@ const en = {
     approved: 'Your consultant accepted your request. Press Continue to go in.',
     continue: 'Continue',
     continuing: 'Opening…',
-    tryAgain: 'Try again',
+  },
+  // Shown when the app opens and cannot reach the server.
+  connect: {
+    title: 'We could not connect',
+    help: 'Check your internet connection and try again. If it still does not work, try again a little later.',
   },
   errors: {
     linkNotValid: 'This link no longer works. It may have been used already or be too old.',

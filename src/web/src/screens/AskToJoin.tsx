@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ApiError } from '../api/client'
+import { ApiError, didNotGetThrough } from '../api/client'
 import { joinErrorKey } from '../api/join'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
@@ -113,8 +113,8 @@ export default function AskToJoin() {
       await joinContinue()
       navigate('/', { replace: true })
     } catch (failure) {
-      // A refused claim is final for this request; a lost connection is worth another try.
-      const retry = failure instanceof ApiError && (failure.status === 0 || failure.status === 429)
+      // A refused claim is final for this request; one that did not get through is worth another try.
+      const retry = didNotGetThrough(failure)
       setError(t.errors[retry ? failure.key : 'cannotClaim'])
       setClaimDead(!retry)
       setBusy(false)
@@ -130,7 +130,7 @@ export default function AskToJoin() {
             {loadError}
           </p>
           <div>
-            <Button onClick={() => navigate(0)}>{a.tryAgain}</Button>
+            <Button onClick={() => navigate(0)}>{t.app.tryAgain}</Button>
           </div>
         </Card>
       ) : view === 'loading' ? (

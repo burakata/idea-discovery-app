@@ -1,10 +1,18 @@
 // Small rules of the room, as plain code so they can be tested.
+import { ApiError, statusEffect } from '../api/client'
 import type { Text } from '../projects/types'
 import type { ConversationSummary, Room, RoomMember } from './context'
 
 // Where a project's room lives. The one place that builds these addresses.
 export function roomPath(projectId: string, section = ''): string {
   return `/projects/${encodeURIComponent(projectId)}${section ? `/${section}` : ''}`
+}
+
+// Whether the room on screen stays after loading it again failed: yes for the same project,
+// unless the server says the person is signed out or the project is gone.
+export function keepsRoom(heldId: string | undefined, projectId: string, failure: unknown): boolean {
+  if (heldId !== projectId) return false
+  return !(failure instanceof ApiError && statusEffect(failure.status) !== null)
 }
 
 // The idea page's "still unclear": the shared summary's open statements, as they stand now. The

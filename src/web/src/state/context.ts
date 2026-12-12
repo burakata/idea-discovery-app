@@ -15,7 +15,8 @@ export interface Me {
   emailNotifications: boolean
 }
 
-export type SessionStatus = 'checking' | 'signedOut' | 'signedIn'
+// `unreachable`: the server could not say who is signed in (API build only).
+export type SessionStatus = 'checking' | 'signedOut' | 'signedIn' | 'unreachable'
 
 // A neutral message shown on the home or the list after the app moved the person there.
 export type NoticeKey = 'signedOut' | 'signedOutByYou' | 'projectGone'
@@ -530,11 +531,15 @@ export interface Store {
   projects: ProjectCard[] | null
   // Set when the list could not be loaded, so the screen does not claim there are no projects.
   projectsError: ErrorKey | null
+  // API build only: asks again who is signed in, and reads the project list again.
+  retryStart?: () => Promise<void>
+  reloadProjects?: () => Promise<void>
   // Kept until the next sign-in, sign-out or list reload.
   notice: NoticeKey | null
   // An action that failed and left the person where they were, such as a sign-out that did not go through.
   actionError: ErrorKey | null
-  // Never fails and never says whether the email is known.
+  // Never says whether the email is known. Throws an ApiError only when the request did not
+  // get through (no answer, too many tries, a server fault).
   requestLink: (email: string) => Promise<void>
   // Uses the link's token once. Throws an ApiError when the link does not work.
   // `chosenLanguage` is set only if the person changed the switch on the sign-in page.

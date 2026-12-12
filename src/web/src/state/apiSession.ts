@@ -1,7 +1,7 @@
 // The signed-in session against the API, as plain code so its rules can be tested:
 // who is signed in, the person's projects and language, and what happens after a
 // 401, a failed sign-out or a failed list. apiStore.tsx only connects it to React.
-import { ApiError, createApiClient, type ErrorKey } from '../api/client'
+import { ApiError, createApiClient, didNotGetThrough, type ErrorKey } from '../api/client'
 import { bilingualFrom, createConsultantApi } from '../api/consultant'
 import { createDraftApi } from '../api/drafts'
 import { createIdeaApi } from '../api/idea'
@@ -204,13 +204,16 @@ export function createApiSession(options: SessionOptions = {}) {
       }
     },
 
-    // Who is signed in, if anyone: the cookie decides.
+    // Who is signed in, if anyone: the cookie decides. Only a 401 means nobody; any other
+    // failure means we do not know yet, and the person can try again.
     async start() {
+      if (state.status === 'unreachable') set({ status: 'checking' })
       try {
         const me = toMe(await api.get<MeResponse>('/auth/me', { expectSignedOut: true }))
         set({ me, status: 'signedIn' })
-      } catch {
-        set(signedOutState(null))
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 401) set(signedOutState(null))
+        else set({ status: 'unreachable' })
         return
       }
       await loadProjects()
@@ -223,12 +226,15 @@ export function createApiSession(options: SessionOptions = {}) {
       const me = state.me
       if (!me) return
       // Saved to the account; the screen changes at once.
-      set({ me: { ...me, uiLanguage: lang } })
+      set({ me: { ...me, uiLanguage: lang }, actionError: null })
       // Only once the server has it do reads use the new language, so only then is this announced.
       api
         .put('/me/language', { language: lang })
         .then(() => set({ languageSaves: state.languageSaves + 1 }))
-        .catch(() => {})
+        // The screen keeps the language chosen; the person is told it was not saved.
+        .catch((failure: unknown) => {
+          if (state.me) set({ actionError: failure instanceof ApiError ? failure.key : 'generic' })
+        })
     },
 
     // Shown at once; if the server does not take it, the switch goes back and the person is told.
@@ -242,10 +248,15 @@ export function createApiSession(options: SessionOptions = {}) {
       })
     },
 
-    // The answer is the same whatever happened, so nothing is passed on.
+    // The server answers every address alike, and its limit counts by IP address alone. So a
+    // request that did not get through says nothing about the address and is passed on.
     async requestLink(email: string) {
       set({ notice: null })
-      await api.post('/auth/request-link', { email }).catch(() => {})
+      try {
+        await api.post('/auth/request-link', { email })
+      } catch (failure) {
+        if (didNotGetThrough(failure)) throw failure
+      }
     },
 
     async redeem(token: string | null, chosenLanguage: Lang | null) {

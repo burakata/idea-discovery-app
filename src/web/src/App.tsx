@@ -6,6 +6,7 @@ import { PrototypeBar } from './components/PrototypeBar'
 import { DemoRoomLayout, demoRoutes } from './DemoRoutes'
 import { RoomLayout } from './RoomLayout'
 import AskToJoin from './screens/AskToJoin'
+import CouldNotConnect from './screens/CouldNotConnect'
 import Activity from './screens/Activity'
 import Discussion from './screens/Discussion'
 import Home from './screens/Home'
@@ -61,13 +62,30 @@ function AppRoutes() {
     )
   }
 
-  return (
-    <Routes>
+  // The pages that need nobody signed in.
+  const openRoutes = (
+    <>
       <Route path="/sign-in" element={<SignIn />} />
       {/* The privacy notice is open to everyone, signed in or not. */}
       <Route path="/privacy" element={<Privacy />} />
       {/* Outside the signed-in shell: the person asking has no account yet. */}
       <Route path="/join/:code" element={<AskToJoin />} />
+    </>
+  )
+
+  // We do not know whether anyone is signed in. The address stays, so trying again lands there.
+  if (status === 'unreachable') {
+    return (
+      <Routes>
+        {openRoutes}
+        <Route path="*" element={<CouldNotConnect />} />
+      </Routes>
+    )
+  }
+
+  return (
+    <Routes>
+      {openRoutes}
       <Route
         path="/"
         element={
