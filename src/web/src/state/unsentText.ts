@@ -1,6 +1,8 @@
 // Text typed in the discussion's message box and not yet sent, kept on this device so an ended
 // session or a reload does not lose it. One entry per person, holding one text per project and
 // conversation, so nobody is shown another's. Storage may be unavailable: then nothing is kept.
+import type { ConversationSummary } from './context'
+
 const PREFIX = 'idea-discovery-rooms-unsent:'
 
 type Reading = Pick<Storage, 'getItem'>
@@ -31,6 +33,21 @@ export function readUnsent(place: Place, storage?: Reading): string {
   } catch {
     return ''
   }
+}
+
+// Text left in a conversation that was finished while its writer was away, for the active one
+// being shown: the newest finished conversation that has any.
+export function leftBehind(
+  shown: Place,
+  conversations: Pick<ConversationSummary, 'number' | 'state'>[],
+  storage?: Reading,
+): { number: number; text: string } | null {
+  if (!conversations.some((c) => c.number === shown.number && c.state === 'active')) return null
+  for (const { number, state } of [...conversations].sort((a, b) => b.number - a.number)) {
+    const text = state === 'finished' ? readUnsent({ ...shown, number }, storage) : ''
+    if (text) return { number, text }
+  }
+  return null
 }
 
 // An emptied box removes the text.

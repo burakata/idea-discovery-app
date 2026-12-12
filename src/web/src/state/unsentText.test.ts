@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createApiSession } from './apiSession'
-import { forgetSent, forgetUnsent, readUnsent, saveUnsent } from './unsentText'
+import { forgetSent, forgetUnsent, leftBehind, readUnsent, saveUnsent } from './unsentText'
 
 function fakeStorage() {
   const items = new Map<string, string>()
@@ -26,6 +26,24 @@ describe('unsent text', () => {
     expect(readUnsent({ ...here, userId: 'u2' }, storage)).toBe('')
     expect(readUnsent({ ...here, projectId: 'p2' }, storage)).toBe('')
     expect(readUnsent({ ...here, number: 2 }, storage)).toBe('')
+  })
+
+  it('is found, in the active conversation only, where it was left in the newest finished one', () => {
+    const storage = fakeStorage()
+    const list = [
+      { number: 1, state: 'finished' as const },
+      { number: 3, state: 'active' as const },
+      { number: 2, state: 'finished' as const },
+    ]
+    const active = { ...here, number: 3 }
+    expect(leftBehind(active, list, storage)).toBeNull()
+    saveUnsent(here, 'Older', storage)
+    saveUnsent({ ...here, number: 2 }, 'Newer', storage)
+    expect(leftBehind(active, list, storage)).toEqual({ number: 2, text: 'Newer' })
+    expect(leftBehind({ ...here, number: 2 }, list, storage)).toBeNull()
+    expect(leftBehind(active, [], storage)).toBeNull()
+    expect(leftBehind({ ...active, userId: 'u2' }, list, storage)).toBeNull()
+    expect(leftBehind({ ...active, projectId: 'p2' }, list, storage)).toBeNull()
   })
 
   it('goes when the box is emptied, leaving nothing behind', () => {

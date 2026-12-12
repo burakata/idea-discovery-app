@@ -29,7 +29,7 @@ import {
 } from '../state/roomRules'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
-import { forgetSent, readUnsent, saveUnsent } from '../state/unsentText'
+import { forgetSent, leftBehind, readUnsent, saveUnsent } from '../state/unsentText'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
 import { useDrafts } from '../state/useDraftFeed'
@@ -121,14 +121,21 @@ function Thread({ room }: { room: Room }) {
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
 
   // Text kept on this device comes back when its conversation is shown. With none kept, what is
-  // in the box stays, carried to this conversation.
+  // in the box stays, carried to this conversation; an empty box in the active one takes what
+  // was left in a finished one. The list, and so whether this one is active, may arrive later.
+  const shownActive = shown?.state === 'active'
   useEffect(() => {
     if (draftFromRef.current === number) return
     const saved = readUnsent(placeOf(number))
-    if (!saved) return
-    setDraft(saved)
-    setDraftFrom(number)
-  }, [userId, room.id, number])
+    const found = saved
+      ? { number, text: saved }
+      : draftRef.current.trim()
+        ? null
+        : leftBehind(placeOf(number), conversations)
+    if (!found) return
+    setDraft(found.text)
+    setDraftFrom(found.number)
+  }, [userId, room.id, number, shownActive])
 
   // Every change to the typed text goes through here, so what is kept follows the box.
   const keepDraft = (text: string, from: number) => {
