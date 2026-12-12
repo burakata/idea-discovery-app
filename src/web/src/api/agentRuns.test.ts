@@ -39,6 +39,14 @@ describe('the specialists’ runs from the API', () => {
     })
   })
 
+  it('reads a run the assistant asked for itself, keeping its reason as the purpose', () => {
+    expect(toAgentRun(run({ trigger: 'lead', purpose: 'find-gaps' }))).toMatchObject({
+      askedBy: 'lead',
+      purpose: 'find-gaps',
+      focus: null,
+    })
+  })
+
   it('reads a domain specialist run', () => {
     const read = toAgentRun(
       run({ role: 'domain_specialist', purpose: 'payments', result: { explanation: 'Plain.', question: 'How?', language: 'tr' } }),
@@ -50,7 +58,7 @@ describe('the specialists’ runs from the API', () => {
     ['no id', { id: '' }],
     ['unknown role', { role: 'lead' }],
     ['unknown state', { state: 'paused' }],
-    ['unknown trigger', { trigger: 'lead' }],
+    ['unknown trigger', { trigger: 'robot' }],
     ['finished with no result', { result: null }],
     ['unknown action kind', { result: { ...reviewer, nextAction: { ...reviewer.nextAction, kind: 'post' } } }],
     ['unknown ambiguity kind', { result: { ...reviewer, ambiguity: { kind: 'mood', text: 'x' } } }],

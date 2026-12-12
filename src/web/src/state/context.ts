@@ -33,6 +33,8 @@ export interface ProjectDraft {
   intro: Bilingual
   // Burak's instructions for the AI assistant. Left out = unchanged; Burak's screens only.
   instructions?: Bilingual
+  // The assistant may privately ask one specialist before it drafts (Review mode only). Left out = unchanged.
+  leadMayConsult?: boolean
 }
 
 export interface Member {
@@ -46,6 +48,7 @@ export interface Member {
 export interface ProjectDetails extends ProjectDraft {
   id: string
   instructions: Bilingual
+  leadMayConsult: boolean
   // Changes with every new image; null when the project has none.
   imageVersion: string | null
   members: Member[]
@@ -289,6 +292,8 @@ export interface Draft {
   failureReason: DraftFailure | null
   // Only the demo's scripted drafts carry the same text in the other language.
   translation: string | null
+  // The specialist the assistant privately consulted before writing this draft; its run is in the activity.
+  consult?: { runId: string; role: AgentRole }
   createdAt: string
 }
 
@@ -459,8 +464,8 @@ export interface AgentSource {
 export interface AgentRun {
   id: string
   role: AgentRole
-  // Who asked; always Burak for now.
-  askedBy: 'consultant'
+  // Who asked: Burak, or the assistant itself (its private consult before a draft).
+  askedBy: 'consultant' | 'lead'
   // The Domain Specialist's topic; null for the reviewer.
   purpose: string | null
   // What the Summary Editor was asked to draft, and for a guide which conversation.
@@ -577,6 +582,11 @@ export interface Store {
   listSessions: (userId: string) => Promise<SignInSession[]>
   endSession: (sessionId: string) => Promise<void>
   removeMember: (projectId: string, userId: string) => Promise<void>
+  // Burak deletes a person's account, or a project with everything in it. `confirmName` is the
+  // name he typed (the person's, or the project's title in any language). False when it is
+  // deleted but the server could not yet rewrite its database file.
+  deletePerson: (userId: string, confirmName: string, withMessages: boolean) => Promise<boolean>
+  deleteProject: (projectId: string, confirmName: string) => Promise<boolean>
 
   // Ask to join, the person's side (M1 PR 7c). All work signed out and throw an
   // ApiError when refused; the screens show text for its `key`. Nothing of the

@@ -45,7 +45,7 @@ import type { AppState, DemoOutputs, JobFlowProposal, Message, MessageDraft, Per
 
 const STORAGE_KEY = 'idea-discovery-rooms-demo'
 // Raise this when the saved shape or the seed changes, so old demo data is dropped.
-const VERSION = 20
+const VERSION = 23
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
@@ -95,6 +95,8 @@ type Action =
   | { type: 'revokeInvitation'; invitationId: string }
   | { type: 'endSession'; sessionId: string; now: string }
   | { type: 'removeMember'; projectId: string; userId: string; now: string }
+  | { type: 'deletePerson'; userId: string; confirmName: string; withMessages: boolean }
+  | { type: 'deleteProject'; projectId: string; confirmName: string }
   | { type: 'joinOn'; projectId: string }
   | { type: 'joinOff'; projectId: string }
   | { type: 'joinRenew'; projectId: string }
@@ -206,7 +208,7 @@ function loadState(): AppState {
   let state = createInitialState()
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as AppState | null
-    if (stored?.version === VERSION && projects.every((project) => stored.rooms[project.id])) {
+    if (stored?.version === VERSION && projects.every((project) => stored.rooms[project.id] || stored.deletedProjects.includes(project.id))) {
       state = stored
     }
   } catch {
@@ -346,7 +348,8 @@ export function reducer(state: AppState, action: Action): AppState {
             text: line[viewer.language],
             translation: line[otherLang(viewer.language)],
           }
-          return { ...next, queue: [...room.queue, draft], scriptIndex: room.scriptIndex + 1 }
+          const consulted = agentRules.consultFor(state, action.roomId, next, draft as MessageDraft)
+          return { ...consulted.room, queue: [...room.queue, consulted.draft], scriptIndex: room.scriptIndex + 1 }
         },
         2,
       )
@@ -409,7 +412,12 @@ export function reducer(state: AppState, action: Action): AppState {
             text: line[writer.language],
             translation: line[otherLang(writer.language)],
           }
-          return { ...room, queue: [...room.queue, draft], scriptIndex: room.scriptIndex + 1 }
+          // The consult is Review mode only, as in the API.
+          const consulted =
+            roomRules.activeOf(room)?.aiMode === 'review'
+              ? agentRules.consultFor(state, action.roomId, room, draft as MessageDraft)
+              : { room, draft: draft as MessageDraft }
+          return { ...consulted.room, queue: [...room.queue, consulted.draft], scriptIndex: room.scriptIndex + 1 }
         },
         1,
       )
@@ -626,6 +634,14 @@ export function reducer(state: AppState, action: Action): AppState {
         peopleRules.removeMember(state, action.projectId, action.userId, new Date(action.now)),
       )
 
+    case 'deletePerson':
+      return attempt(state, () =>
+        peopleRules.deletePerson(state, action.userId, action.confirmName, action.withMessages),
+      )
+
+    case 'deleteProject':
+      return attempt(state, () => peopleRules.deleteProject(state, action.projectId, action.confirmName))
+
     case 'joinOn':
       return attempt(state, () => joinRules.turnOn(state, action.projectId))
 
@@ -715,6 +731,8 @@ export function createConsultantActions(
     | 'listSessions'
     | 'endSession'
     | 'removeMember'
+    | 'deletePerson'
+    | 'deleteProject'
     | 'getOutput'
     | 'saveOutput'
     | 'privacyContact'
@@ -786,6 +804,17 @@ export function createConsultantActions(
       const now = new Date()
       peopleRules.removeMember(latest.current, projectId, userId, now)
       apply({ type: 'removeMember', projectId, userId, now: now.toISOString() })
+    },
+
+    deletePerson: async (userId, confirmName, withMessages) => {
+      peopleRules.deletePerson(latest.current, userId, confirmName, withMessages)
+      apply({ type: 'deletePerson', userId, confirmName, withMessages })
+      return true
+    },
+    deleteProject: async (projectId, confirmName) => {
+      peopleRules.deleteProject(latest.current, projectId, confirmName)
+      apply({ type: 'deleteProject', projectId, confirmName })
+      return true
     },
 
     getOutput: async (projectId, kind, conversation) =>

@@ -22,14 +22,16 @@ export function apiField(prefix: string, lang: Lang): string {
   return prefix + lang.charAt(0).toUpperCase() + lang.slice(1)
 }
 
-export function toApiProject(draft: ProjectDraft): Record<string, string> {
-  const body: Record<string, string> = {}
+export function toApiProject(draft: ProjectDraft): Record<string, string | boolean> {
+  const body: Record<string, string | boolean> = {}
   for (const lang of LANGS) {
     body[apiField('title', lang)] = draft.title[lang]
     body[apiField('intro', lang)] = draft.intro[lang]
     // Left out when the draft has none: the API then keeps the project's instructions.
     if (draft.instructions) body[apiField('instructions', lang)] = draft.instructions[lang]
   }
+  // Left out when the draft has none: the API then keeps the switch as it is.
+  if (draft.leadMayConsult !== undefined) body.leadMayConsult = draft.leadMayConsult
   return body
 }
 
@@ -74,6 +76,7 @@ export function toProject(body: Row): ProjectDetails {
     title: bilingualFrom(body, 'title'),
     intro: bilingualFrom(body, 'intro'),
     instructions: instructionsFrom(body.instructions),
+    leadMayConsult: body.leadMayConsult === true,
     members: Array.isArray(body.members) ? (body.members as Row[]).map(toMember) : [],
   }
 }
@@ -197,6 +200,25 @@ export function createConsultantApi(api: ApiClient) {
 
     async endSession(sessionId: string): Promise<void> {
       await api.post(`/consultant/sessions/${id(sessionId)}/revoke`, undefined, { expectMissing: true })
+    },
+
+    // Both answer whether the server could also rewrite its database file after the deletion.
+    async deletePerson(userId: string, confirmName: string, withMessages: boolean): Promise<boolean> {
+      const body = await api.post<Row>(
+        `/consultant/people/${id(userId)}/delete`,
+        { confirmName, withMessages },
+        { expectMissing: true },
+      )
+      return body.fileRewritten !== false
+    },
+
+    async deleteProject(projectId: string, confirmName: string): Promise<boolean> {
+      const body = await api.post<Row>(
+        `/consultant/projects/${id(projectId)}/delete`,
+        { confirmName },
+        { expectMissing: true },
+      )
+      return body.fileRewritten !== false
     },
 
     async removeMember(projectId: string, userId: string): Promise<void> {

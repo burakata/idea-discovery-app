@@ -227,7 +227,7 @@ public static class SpecialistEndpoints
             ? (text, Read(action, "language")) : null;
     }
 
-    private static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;
+    internal static string RoleName(AgentRole role) => Roles.Single(x => x.Value == role).Key;
 
     // The messages each run cites, as written, oldest first. Every run id gets a list. The caller
     // has already taken the runs from this project.

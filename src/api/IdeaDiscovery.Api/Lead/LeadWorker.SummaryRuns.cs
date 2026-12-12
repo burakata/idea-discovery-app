@@ -98,7 +98,8 @@ public sealed partial class LeadWorker
         {
             db.ChangeTracker.Clear(); // a retry must not add the proposals twice
             await using var tx = await db.Database.BeginTransactionAsync();
-            var run = await db.SummaryProposalRuns.AsNoTracking().SingleAsync(r => r.Id == id);
+            var run = await db.SummaryProposalRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id);
+            if (run is null) return false; // deleted with its project while the model worked
             var changed = await db.SummaryProposalRuns.Where(r => r.Id == id && r.State == SummaryProposalRunState.Drafting)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.State, state)

@@ -40,6 +40,9 @@ export function toDraft(row: unknown): Draft | null {
           ? (d.failureReason as DraftFailure)
           : 'error',
     translation: null,
+    ...(typeof d.consultRunId === 'string' && (d.consultRole === 'clarity_reviewer' || d.consultRole === 'domain_specialist')
+      ? { consult: { runId: d.consultRunId, role: d.consultRole } }
+      : {}),
     createdAt: typeof d.createdAt === 'string' ? d.createdAt : '',
     ...(options ? { options } : {}),
   }

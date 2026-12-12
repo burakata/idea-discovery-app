@@ -16,7 +16,7 @@ public static class ProjectEndpoints
     // InstructionsEn / InstructionsTr: left out = keep what the project has; empty = none.
     private sealed record ProjectRequest(
         string? TitleEn, string? TitleTr, string? IntroEn, string? IntroTr,
-        string? InstructionsEn = null, string? InstructionsTr = null);
+        string? InstructionsEn = null, string? InstructionsTr = null, bool? LeadMayConsult = null);
     private sealed record InstructionsView(string En, string Tr, int? Version);
     private sealed record LanguageRequest(string? Language);
     private sealed record NotificationsRequest(bool? Enabled);
@@ -28,7 +28,9 @@ public static class ProjectEndpoints
         AskToJoinView? AskToJoin,
         // Burak's reads only: no member's read, an owner's least of all, carries the instructions.
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        InstructionsView? Instructions);
+        InstructionsView? Instructions,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        bool? LeadMayConsult);
 
     public static void MapProjects(this IEndpointRouteBuilder app)
     {
@@ -110,6 +112,7 @@ public static class ProjectEndpoints
                 Status = "active",
                 CreatedAt = now,
                 CreatedById = actor,
+                LeadMayConsult = fields.LeadMayConsult ?? false,
             };
             db.Projects.Add(project);
             var instructionsVersion = AddInstructionsVersion(db, project.Id, null, fields, actor, now);
@@ -125,6 +128,8 @@ public static class ProjectEndpoints
             AuditLog.Add(db, clock, "project_created", actor, Ip(http), project.Id);
             if (instructionsVersion is not null)
                 AuditLog.Add(db, clock, "project_instructions_changed", actor, Ip(http), project.Id, $"version:{instructionsVersion}");
+            if (project.LeadMayConsult)
+                AuditLog.Add(db, clock, "lead_consult_changed", actor, Ip(http), project.Id, "on");
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Created($"/projects/{project.Id}", await Describe(db, project, true));
@@ -145,6 +150,12 @@ public static class ProjectEndpoints
             var instructionsVersion = AddInstructionsVersion(
                 db, project.Id, current, fields, actor, clock.GetUtcNow().UtcDateTime);
             AuditLog.Add(db, clock, "project_edited", actor, Ip(http), project.Id);
+            // Left out = keep; a real change is audited (the switch, never the text it affects).
+            if (fields.LeadMayConsult is { } consult && consult != project.LeadMayConsult)
+            {
+                project.LeadMayConsult = consult;
+                AuditLog.Add(db, clock, "lead_consult_changed", actor, Ip(http), project.Id, consult ? "on" : "off");
+            }
             if (instructionsVersion is not null)
                 AuditLog.Add(db, clock, "project_instructions_changed", actor, Ip(http), project.Id, $"version:{instructionsVersion}");
             await db.SaveChangesAsync();
@@ -231,7 +242,8 @@ public static class ProjectEndpoints
         }
         return new ProjectView(
             project.Id, project.TitleEn, project.TitleTr, project.IntroEn, project.IntroTr,
-            project.Status, project.CreatedAt, imageVersion, members, askToJoin, instructions);
+            project.Status, project.CreatedAt, imageVersion, members, askToJoin, instructions,
+            withEmail ? project.LeadMayConsult : null);
     }
 
     // Adds the next version when the saved text differs from the current one; returns its number,
@@ -267,7 +279,7 @@ public static class ProjectEndpoints
             || instructionsEn is null || instructionsTr is null
             ? null
             : new ProjectRequest(titleEn, titleTr, introEn, introTr,
-                body.InstructionsEn is null ? null : instructionsEn, body.InstructionsTr is null ? null : instructionsTr);
+                body.InstructionsEn is null ? null : instructionsEn, body.InstructionsTr is null ? null : instructionsTr, body.LeadMayConsult);
     }
 
     // Free text with line breaks; empty is allowed. Null when too long or with control characters.

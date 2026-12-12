@@ -18,6 +18,8 @@ $DeployFiles = @(
   'deploy/update.sh',
   'deploy/rollback.sh',
   'deploy/cleanup.sh',
+  'deploy/delete-person.sql',
+  'deploy/delete-project.sql',
   'deploy/lib.sh',
   'deploy/docker-compose.yml',
   'deploy/.env.example'

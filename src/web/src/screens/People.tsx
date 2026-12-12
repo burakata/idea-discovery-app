@@ -15,7 +15,7 @@ import { consultant as c } from '../strings/consultant'
 import { demoPeople } from '../strings/demo'
 import { canCopySignInLink, canRemove, copiedMessage, inviteMessage } from './peopleRules'
 import { AskingToJoin } from './AskingToJoin'
-import { LinkDialog, RemoveDialog, SessionsDialog } from './PeopleDialogs'
+import { LinkDialog, RemoveDialog, SessionsDialog, TypeNameDialog } from './PeopleDialogs'
 import styles from './People.module.css'
 
 const p = c.people
@@ -43,6 +43,12 @@ export default function People() {
   const [sessionsOf, setSessionsOf] = useState<Member | null>(null)
   const [removing, setRemoving] = useState<{
     member: Member
+    busy: boolean
+    error: ConsultantErrorKey | null
+  } | null>(null)
+  const [deleting, setDeleting] = useState<{
+    member: Member
+    withMessages: boolean
     busy: boolean
     error: ConsultantErrorKey | null
   } | null>(null)
@@ -119,6 +125,20 @@ export default function People() {
     }
   }
 
+  const deleteAccount = async (typed: string) => {
+    if (!deleting) return
+    setDeleting({ ...deleting, busy: true, error: null })
+    try {
+      const rewritten = await store.deletePerson(deleting.member.userId, typed, deleting.withMessages)
+      const done = fill(p.deleted, { name: deleting.member.displayName })
+      setMemberNote(rewritten ? { tone: 'info', text: done } : { tone: 'amber', text: `${done} ${c.fileNotRewritten}` })
+      setDeleting(null)
+      await reload()
+    } catch (failure) {
+      setDeleting({ ...deleting, busy: false, error: keyOf(failure) })
+    }
+  }
+
   const myId = store.me?.id
 
   return (
@@ -184,6 +204,17 @@ export default function People() {
                           {p.remove}
                         </Button>
                       )}
+                      {/* Offered for the same people as removal: never Burak himself. */}
+                      {canRemove(member, myId) && (
+                        <Button
+                          size="sm"
+                          icon="remove"
+                          className={styles.danger}
+                          onClick={() => setDeleting({ member, withMessages: false, busy: false, error: null })}
+                        >
+                          {p.deleteAccount}
+                        </Button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -239,6 +270,29 @@ export default function People() {
           onConfirm={() => void remove()}
           onClose={() => setRemoving(null)}
         />
+      )}
+      {deleting && (
+        <TypeNameDialog
+          title={fill(p.deleteTitle, { name: deleting.member.displayName })}
+          body={fill(p.deleteBody, { name: deleting.member.displayName })}
+          typeLabel={fill(p.deleteTypeLabel, { name: deleting.member.displayName })}
+          names={[deleting.member.displayName]}
+          confirmLabel={deleting.busy ? p.deleting : p.deleteConfirm}
+          busy={deleting.busy}
+          error={deleting.error}
+          onConfirm={(typed) => void deleteAccount(typed)}
+          onClose={() => setDeleting(null)}
+        >
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={deleting.withMessages}
+              onChange={(event) => setDeleting({ ...deleting, withMessages: event.target.checked })}
+            />
+            {p.deleteMessagesLabel}
+          </label>
+          <p className={styles.hint}>{p.deleteMessagesNote}</p>
+        </TypeNameDialog>
       )}
       {fallback && (
         <LinkDialog

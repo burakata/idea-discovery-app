@@ -54,6 +54,8 @@ const consultantCodeKeys: Record<string, ConsultantErrorKey> = {
   cannot_invite_consultant: 'ownEmail',
   invitation_not_open: 'invitationNotOpen',
   cannot_remove_consultant: 'cannotRemoveConsultant',
+  cannot_delete_consultant: 'cannotDeleteConsultant',
+  name_mismatch: 'nameMismatch',
   try_later: 'tryLater',
   output_changed: 'outputChanged',
   request_not_waiting: 'requestNotWaiting',

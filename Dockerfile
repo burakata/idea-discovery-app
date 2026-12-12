@@ -15,7 +15,9 @@ COPY src/api/IdeaDiscovery.Api/ IdeaDiscovery.Api/
 # (the summary suggestions' prompt), clarity-reviewer.md, domain-specialist.md and
 # summary-editor.md, visual-mapper.md, comparison.md (the specialists' prompts) and translate.md (the translation prompt) into the
 # output; here that path is /prompts, one level above /src.
-COPY prompts/interviewer.md prompts/summary.md prompts/clarity-reviewer.md prompts/domain-specialist.md prompts/summary-editor.md prompts/visual-mapper.md prompts/comparison.md prompts/facilitator.md prompts/translate.md /prompts/
+COPY prompts/interviewer.md prompts/summary.md prompts/clarity-reviewer.md prompts/domain-specialist.md prompts/summary-editor.md prompts/visual-mapper.md prompts/comparison.md prompts/facilitator.md prompts/consult.md prompts/translate.md /prompts/
+# The deletion statements, shared with deploy/cleanup.sh (../../../deploy from the project).
+COPY deploy/delete-person.sql deploy/delete-project.sql /deploy/
 RUN dotnet publish IdeaDiscovery.Api/IdeaDiscovery.Api.csproj -c Release --no-restore -o /app
 
 # Ubuntu 24.04 (noble) based, not Alpine: SkiaSharp's native library needs glibc.

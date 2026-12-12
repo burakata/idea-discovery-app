@@ -49,7 +49,11 @@ What works against the real API:
 - **The specialists:** Burak asks the Clarity Reviewer or the Domain Specialist
   from his queue page, reads the answer with the messages it cites, and can
   send a suggested question to his queue as an ordinary draft. Every run is
-  listed on his "AI activity" screen; owners never see any of it.
+  listed on his "AI activity" screen; owners never see any of it. With the
+  project's switch "The assistant may consult the specialists privately" on,
+  the Lead may also ask one specialist itself before it drafts (Review mode
+  only); the queue says so and the run shows in the activity as asked by the
+  assistant.
 - **The facilitator controls:** Burak's "Ask the AI assistant" menu in the
   discussion holds the Playbook's ten controls. Clarify, Real example, Pause
   questions and Correct ask the Lead for a draft that follows that
@@ -192,7 +196,7 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 |---|---|
 | `src/web/` | The client: React, Vite and TypeScript, built as the demo or against the API |
 | `src/api/` | The API: ASP.NET Core on .NET 10, with its tests |
-| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example`, the update and rollback scripts, and `cleanup.sh` for removing a person |
+| `deploy/` | What the server runs: the compose file, the Caddyfile, `.env.example`, the update and rollback scripts, and `cleanup.sh` with the `delete-*.sql` files for deletions on the server and after a restore (Burak deletes people and projects in the app) |
 | `prompts/` | The AI assistant's prompts, read from these files |
 | `docs/prd/` | The Phase 1 PRD, the single source of scope, with its milestones (§11) and future feature register (§12) |
 | `docs/playbook/` | The AI Discovery Playbook v1.1, which the Lead's prompts are written from |

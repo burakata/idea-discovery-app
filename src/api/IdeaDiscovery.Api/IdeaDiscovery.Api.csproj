@@ -28,7 +28,11 @@
     <Content Include="..\..\..\prompts\visual-mapper.md" Link="Prompts\visual-mapper.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\comparison.md" Link="Prompts\comparison.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\facilitator.md" Link="Prompts\facilitator.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\prompts\consult.md" Link="Prompts\consult.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\translate.md" Link="Prompts\translate.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The deletion statements, shared with deploy/cleanup.sh. -->
+    <Content Include="..\..\..\deploy\delete-person.sql" Link="Sql\delete-person.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\deploy\delete-project.sql" Link="Sql\delete-project.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

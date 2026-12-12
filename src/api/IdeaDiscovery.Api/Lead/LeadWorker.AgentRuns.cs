@@ -61,7 +61,7 @@ public sealed partial class LeadWorker
             : await ApprovedOutputs.LatestNumberAsync(db, run.ProjectId, task.Kind, task.Conversation, stop);
         var built = await SpecialistContext.BuildAsync(
             db, run.Role, run.ProjectId, run.ConversationId, run.Purpose, stop,
-            run.Role == AgentRole.ClarityReviewer && run.Purpose is { } focus ? facilitatorPrompts.Block(focus) : null);
+            run.Trigger == AgentRunTrigger.Consultant && run.Role == AgentRole.ClarityReviewer && run.Purpose is { } focus ? facilitatorPrompts.Block(focus) : null);
         if (built is null)
         {
             await FinishAgentRunAsync(db, id, AgentRunState.Failed, "error", null, null, []);
@@ -117,7 +117,8 @@ public sealed partial class LeadWorker
         {
             db.ChangeTracker.Clear(); // a retry must not add the sources twice
             await using var tx = await db.Database.BeginTransactionAsync();
-            var run = await db.AgentRuns.AsNoTracking().SingleAsync(r => r.Id == id);
+            var run = await db.AgentRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id);
+            if (run is null) return false; // deleted with its project or a person while the model worked
             var changed = await db.AgentRuns.Where(r => r.Id == id && r.State == AgentRunState.Drafting)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.State, state)
