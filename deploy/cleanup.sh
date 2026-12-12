@@ -161,6 +161,8 @@ cmd_delete_person() {
   local status=0
   {
     echo ".bail on"
+    # The probes in standin_sql and project_sql open the database while this runs: wait, not fail.
+    echo ".timeout 10000"
     echo "PRAGMA foreign_keys = ON;"
     standin_sql "$db"
     echo "BEGIN IMMEDIATE;"
@@ -211,6 +213,8 @@ SELECT a.CreatedAt || '  ' || a.Action || '  ' || COALESCE(a.Details, '') FROM o
   local status=0
   {
     echo ".bail on"
+    # The probes in standin_sql and project_sql open the database while this runs: wait, not fail.
+    echo ".timeout 10000"
     echo "PRAGMA foreign_keys = ON;"
     echo "ATTACH DATABASE '$replaced' AS old;"
     standin_sql "$restored"
