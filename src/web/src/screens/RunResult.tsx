@@ -2,6 +2,7 @@ import { NoticeBox } from '../components/Card'
 import { Pill } from '../components/Pill'
 import { LANGS } from '../languages'
 import type { AgentRun, AgentSource, DraftBasis, ReviewerResult, SpecialistResult } from '../state/context'
+import { outputLines } from '../state/outputRules'
 import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import styles from './Specialists.module.css'
@@ -13,7 +14,7 @@ const s = c.specialists
 export function RunResult({ run }: { run: AgentRun }) {
   const { result } = run
   if (!result) return null
-  if (result.role === 'summary_editor') return <EditorDraft run={run} />
+  if (result.role === 'draft') return <RunDraft run={run} />
   return result.role === 'clarity_reviewer' ? (
     <Reviewer result={result} run={run} />
   ) : (
@@ -42,7 +43,7 @@ function Evidence({ lines, sources }: { lines: ReviewerResult['evidence']; sourc
   )
 }
 
-// What a Summary Editor draft rests on: said, inferred and still open, kept apart.
+// What a draft of an output rests on: said, inferred and still open, kept apart.
 export function Basis({ basis, sources }: { basis: DraftBasis; sources: AgentSource[] }) {
   const notes = [
     [c.outputDrafts.inferred, basis.inferred],
@@ -73,15 +74,14 @@ export function Basis({ basis, sources }: { basis: DraftBasis; sources: AgentSou
   )
 }
 
-// A Summary Editor run on the activity log: what it drafted, as the model wrote it, and on what.
-function EditorDraft({ run }: { run: AgentRun }) {
+// A drafting run on the activity log: what it drafted, as the model wrote it, and on what.
+function RunDraft({ run }: { run: AgentRun }) {
   const { result } = run
-  if (result?.role !== 'summary_editor') return null
-  const { content } = result
-  const texts = 'text' in content ? [content.text] : [content.topic, ...content.questions]
+  if (result?.role !== 'draft') return null
   return (
     <div className={styles.result}>
-      {texts.flatMap((text, index) =>
+      {result.output === 'similarBusinesses' && <p className={styles.note}>{c.outputDrafts.unchecked}</p>}
+      {outputLines(result.content).flatMap((text, index) =>
         LANGS.map((lang) => (
           <p key={`${index}-${lang}`} lang={lang}>
             {text[lang]}

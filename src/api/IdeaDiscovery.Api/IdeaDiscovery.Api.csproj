@@ -25,6 +25,8 @@
     <Content Include="..\..\..\prompts\clarity-reviewer.md" Link="Prompts\clarity-reviewer.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\domain-specialist.md" Link="Prompts\domain-specialist.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\summary-editor.md" Link="Prompts\summary-editor.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\prompts\visual-mapper.md" Link="Prompts\visual-mapper.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\prompts\comparison.md" Link="Prompts\comparison.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\facilitator.md" Link="Prompts\facilitator.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\prompts\translate.md" Link="Prompts\translate.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

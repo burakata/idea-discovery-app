@@ -9,7 +9,7 @@ import { demoConsultant } from '../strings/demo'
 import type { AgentResult, AgentRole, AgentRun, AgentSource } from './context'
 import { isReviewerFocus, splitPurpose, type ReviewerFocus } from './facilitator'
 import { MAX_TOPIC_LENGTH, suggestedText as suggestedTextOf } from './specialistRules'
-import { citedSources, finishEditorRun } from './demoOutputDrafts'
+import { citedSources, finishDraftRun } from './demoOutputDrafts'
 import { activeOf, messageDrafts } from './demoRoom'
 import type { AppState, DemoAgentRun, DemoConversation, MessageDraft, Room } from './types'
 
@@ -51,7 +51,7 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
       role: run.role,
       askedBy: 'consultant',
       ...splitPurpose(run.role, run.purpose),
-      ...(run.role === 'summary_editor'
+      ...(run.output
         ? { output: run.output ?? null, outputConversation: run.outputConversation ?? null }
         : {}),
       conversationNumber: run.conversationNumber,
@@ -67,7 +67,7 @@ export function readRuns(state: AppState, projectId: string): AgentRun[] {
       },
       result: run.result,
       sources:
-        run.result?.role === 'summary_editor'
+        run.result?.role === 'draft'
           ? citedSources(state, room, run.conversationNumber, run.result.said)
           : sourcesOf(state, conversation, run.result),
       createdAt: run.createdAt,
@@ -87,8 +87,8 @@ export function startRun(
   focus?: ReviewerFocus,
 ): AppState {
   const room = consultantRoom(state, projectId)
-  // The Summary Editor is asked for through startEditorRun, with the output it drafts.
-  if (role === 'summary_editor') throw new ApiError(400, 'invalid')
+  // Drafts of outputs are asked for through startDraftRun.
+  if (role === 'summary_editor' || role === 'visual_mapper') throw new ApiError(400, 'invalid')
   let purpose: string | null = null
   if (role === 'domain_specialist') {
     purpose = topic?.trim() ?? ''
@@ -158,12 +158,12 @@ export function finishRun(state: AppState, projectId: string, runId: string): Ap
   const room = state.rooms[projectId]
   const run = room?.agentRuns.find((entry) => entry.id === runId)
   if (!room || !run || !isOpen(run)) return state
-  const editor = run.role === 'summary_editor' ? finishEditorRun(state, room, run) : null
-  const done: DemoAgentRun = { ...run, state: 'done', result: editor ? editor.result : sampleResult(state, run, room) }
+  const drafted = run.output ? finishDraftRun(state, room, run) : null
+  const done: DemoAgentRun = { ...run, state: 'done', result: drafted ? drafted.result : sampleResult(state, run, room) }
   const changed = {
     ...room,
     agentRuns: room.agentRuns.map((entry) => (entry === run ? done : entry)),
-    ...(editor ? { outputDrafts: editor.drafts } : {}),
+    ...(drafted ? { outputDrafts: drafted.drafts } : {}),
   }
   return { ...state, rooms: { ...state.rooms, [projectId]: changed } }
 }
@@ -181,7 +181,7 @@ export function finishAllRuns(state: AppState): AppState {
 export function suggestedText(run: DemoAgentRun): { text: string; language: Lang } | null {
   const text = suggestedTextOf(run)
   const result = run.result
-  if (!text || !result || result.role === 'summary_editor') return null
+  if (!text || !result || result.role === 'draft') return null
   const language = result.role === 'domain_specialist' ? result.language : result.nextAction.language
   return { text, language: language ?? DEFAULT_LANG }
 }

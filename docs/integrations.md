@@ -165,7 +165,9 @@ are written by Claude. Only the server calls it; the key never reaches a browser
   background on a topic (the Domain Specialist), the conversation and the topic
   he types go. When he asks for a draft of the idea snapshot or the
   next-conversation guide (the Summary Editor), the shared summary, the approved
-  outputs, the project's background and instructions and the discussion go.
+  outputs, the project's background and instructions and the discussion go. The
+  same goes for a draft of the job flow (the Visual Mapper) or of the similar
+  businesses comparison (the Domain Specialist), with the focus he types.
 - **Privacy notice:** yes, and it already says the following (checked
   2026-12-02; status stays planned until the Lead is switched on in M2a).
   The contracting party is Anthropic Ireland. Data may be processed outside the

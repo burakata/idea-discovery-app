@@ -10,7 +10,7 @@ using static IdeaDiscovery.Api.Summary.SummaryEndpoints;
 
 namespace IdeaDiscovery.Api.Outputs;
 
-// Burak's review of the Summary Editor's drafts: read the ones that wait, approve one (as he
+// Burak's review of the AI's drafts of the idea page and the next guide (see DraftTask): read the ones that wait, approve one (as he
 // edited it) or reject it. Every route is under /consultant (the consultant policy), then
 // ProjectAccess for the project, and every query is scoped by that project's id. A draft is
 // private: the members' reads take Approved versions only.
@@ -104,7 +104,7 @@ public static class OutputDraftEndpoints
         });
     }
 
-    // A version the Summary Editor drafted in this project; what Burak typed himself is not one.
+    // A version a run drafted in this project; what Burak typed himself is not one.
     private static Task<OutputVersion?> Find(AppDbContext db, Guid projectId, Guid draftId) =>
         db.OutputVersions.AsNoTracking()
             .Where(v => v.Id == draftId && v.ProjectId == projectId && v.AgentRunId != null).SingleOrDefaultAsync();
@@ -112,7 +112,7 @@ public static class OutputDraftEndpoints
     // Approving never empties an output, and never moves a guide to another conversation.
     private static bool FitsDraft(OutputVersion draft, string content)
     {
-        if (draft.Kind != OutputKind.NextGuide) return !OutputContent.Read<OutputContent.Snapshot>(content).IsEmpty;
+        if (draft.Kind != OutputKind.NextGuide) return SpecialistOutput.SaysSomething(draft.Kind, content);
         var guide = OutputContent.Read<OutputContent.Guide>(content);
         return !guide.IsEmpty && guide.ConversationNumber == draft.ConversationNumber;
     }

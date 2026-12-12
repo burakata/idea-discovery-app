@@ -274,3 +274,21 @@ export function moved<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
   ;[next[index], next[to]] = [next[to], next[index]]
   return next
 }
+
+// Content with nothing in it: saving it removes the output, so a draft like that is never approved.
+export function blankOutput(content: OutputContents[OutputKind]): boolean {
+  if ('steps' in content) return content.steps.length === 0
+  if ('cards' in content) return content.cards.length === 0
+  return snapshotOf({ text: 'text' in content ? content.text : content.topic }) === null
+}
+
+// What a content says, a line at a time in every language, for showing it as plain text.
+export function outputLines(content: OutputContents[OutputKind]): Bilingual[] {
+  if ('text' in content) return [content.text]
+  if ('topic' in content) return [content.topic, ...content.questions]
+  const pairs: [Bilingual, Bilingual][] =
+    'steps' in content ? content.steps.map((s) => [s.who, s.what]) : content.cards.map((c) => [c.label, c.how])
+  return pairs.map(
+    ([name, said]) => Object.fromEntries(LANGS.map((lang) => [lang, `${name[lang]}: ${said[lang]}`])) as Bilingual,
+  )
+}

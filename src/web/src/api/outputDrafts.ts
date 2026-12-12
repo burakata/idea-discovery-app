@@ -1,7 +1,8 @@
-// The Summary Editor's calls, all Burak's: ask for a draft, read the drafts that wait, approve one
+// The calls for the AI's drafts of outputs, all Burak's: ask for a draft, read the drafts that wait, approve one
 // as he edited it, or reject it. What comes back is checked where it comes in; a draft that cannot
 // be read is left out. The routes are in OutputDraftEndpoints.cs and SpecialistEndpoints.cs.
-import type { AgentSource, DraftableKind, IdeaSnapshotContent, NextGuideContent, OutputDraft } from '../state/context'
+import type { AgentSource, DraftableKind, DraftContent, OutputDraft } from '../state/context'
+import { draftRoles } from '../state/specialistRules'
 import { toDraftableKind, toDraftBasis, toSource } from './agentRuns'
 import { ApiError, type ApiClient } from './client'
 import { outputReaders, outputSlugs } from './outputs'
@@ -42,16 +43,17 @@ export function createOutputDraftApi(api: ApiClient) {
     },
 
     // The 202 answer is not read: the run list shows it.
-    async ask(projectId: string, output: DraftableKind, conversation?: number): Promise<void> {
+    async ask(projectId: string, output: DraftableKind, conversation?: number, focus?: string): Promise<void> {
       await api.post(`${base(projectId)}/agent-runs`, {
-        role: 'summary_editor',
+        role: draftRoles[output],
         output: outputSlugs[output],
+        ...(focus ? { focus } : {}),
         ...(conversation === undefined ? {} : { conversation }),
       })
     },
 
     // A 404 on a draft says the draft is gone, not the project: Burak stays.
-    async approve(projectId: string, draftId: string, content: IdeaSnapshotContent | NextGuideContent): Promise<void> {
+    async approve(projectId: string, draftId: string, content: DraftContent): Promise<void> {
       await api.post(`${base(projectId)}/output-drafts/${id(draftId)}/approve`, content, { expectMissing: true })
     },
 

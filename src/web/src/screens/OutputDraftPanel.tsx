@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { Button } from '../components/Button'
+import { TextInput } from '../components/Field'
 import { NoticeBox } from '../components/Card'
 import { Pill } from '../components/Pill'
 import type { DraftableKind, OutputContents, OutputDraft, SavedOutput } from '../state/context'
-import { cleanOutput, snapshotOf, validateOutput } from '../state/outputRules'
-import { runWorking } from '../state/specialistRules'
+import { blankOutput, cleanOutput, outputLines, validateOutput } from '../state/outputRules'
+import { draftRoles, MAX_FOCUS_LENGTH, runWorking } from '../state/specialistRules'
 import { useStore } from '../state/store'
 import type { DraftsView } from '../state/useDraftFeed'
+import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { demoConsultant } from '../strings/demo'
 import { draftError } from './draftErrors'
@@ -29,7 +31,7 @@ interface Props<K extends DraftableKind> {
   editor: (props: EditorProps<K>) => ReactNode
 }
 
-// "Draft with AI" for one output, and the Summary Editor's draft that waits, beside what owners see
+// "Draft with AI" for one output, and the AI's draft that waits, beside what owners see
 // now. Nothing here reaches owners until Burak approves.
 export function DraftWithAi<K extends DraftableKind>(props: Props<K>) {
   const { projectId, kind, conversation, drafts } = props
@@ -37,14 +39,16 @@ export function DraftWithAi<K extends DraftableKind>(props: Props<K>) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [approved, setApproved] = useState(false)
+  const [focus, setFocus] = useState('')
+  const role = draftRoles[kind]
 
   // The feed is made again by every page visit; until it has read, nothing is known.
   const run = drafts?.agentRuns.find(
     (entry) =>
-      entry.role === 'summary_editor' && entry.output === kind && (entry.outputConversation ?? undefined) === conversation,
+      entry.output === kind && (entry.outputConversation ?? undefined) === conversation,
   )
-  // One draft is written at a time, whichever output it is for.
-  const writing = drafts?.agentRuns.some((entry) => entry.role === 'summary_editor' && runWorking(entry)) ?? false
+  // Each role writes one thing at a time.
+  const writing = drafts?.agentRuns.some((entry) => entry.role === role && runWorking(entry)) ?? false
   const draft = drafts?.outputDrafts.find(
     (entry) => entry.output === kind && (entry.conversationNumber ?? undefined) === conversation,
   )
@@ -55,7 +59,7 @@ export function DraftWithAi<K extends DraftableKind>(props: Props<K>) {
     setProblem(null)
     setApproved(false)
     try {
-      await store.askSummaryEditor(projectId, kind, conversation)
+      await store.askSummaryEditor(projectId, kind, conversation, focus.trim() || undefined)
     } catch (failure) {
       setProblem(draftError(failure))
     } finally {
@@ -66,6 +70,17 @@ export function DraftWithAi<K extends DraftableKind>(props: Props<K>) {
 
   return (
     <>
+      {kind === 'similarBusinesses' && (
+        <div className={styles.language}>
+          <label htmlFor="comparison-focus">{d.focus}</label>
+          <TextInput
+            id="comparison-focus"
+            value={focus}
+            maxLength={MAX_FOCUS_LENGTH}
+            onChange={(event) => setFocus(event.target.value)}
+          />
+        </div>
+      )}
       <div className={styles.actions}>
         <Button variant="secondary" icon="assistant" disabled={!drafts?.loaded || busy || writing} onClick={ask}>
           {d.ask}
@@ -119,7 +134,7 @@ function DraftReview<K extends DraftableKind>({
   // The action went through; the list has not caught up yet, so nothing is pressed twice.
   const [sent, setSent] = useState(false)
   const errors = validateOutput(kind, content)
-  const empty = blank(content)
+  const empty = blankOutput(content)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     // The queue's "Review" link lands here.
@@ -146,23 +161,26 @@ function DraftReview<K extends DraftableKind>({
   return (
     <div className={styles.item}>
       <h3 ref={heading} className={styles.draftHeading}>
-        {d.heading}
+        {fill(d.heading, {
+          role: { jobFlow: c.specialists.mapper, similarBusinesses: c.specialists.domain.name, ideaSnapshot: c.specialists.editor, nextGuide: c.specialists.editor }[kind],
+        })}
       </h3>
       <div className={styles.actions}>
         <Pill tone="amber">{c.specialists.private}</Pill>
         {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
       </div>
       <p className={styles.hint}>{d.hint}</p>
+      {kind === 'similarBusinesses' && <NoticeBox tone="amber">{d.unchecked}</NoticeBox>}
       {draft.newMessages && <NoticeBox tone="amber">{d.newMessages}</NoticeBox>}
       {draft.newerVersion && <NoticeBox tone="amber">{d.newerVersion}</NoticeBox>}
 
       <p className={styles.draftLabel}>{d.now}</p>
-      {current && !blank(current) ? (
+      {current && !blankOutput(current) ? (
         <div className={styles.languages}>
           {formGroups().map(({ lang, label }) => (
             <div key={lang} className={styles.language}>
               <h3>{label}</h3>
-              {('text' in current ? [current.text] : [current.topic, ...current.questions]).map((text, index) => (
+              {outputLines(current).map((text, index) => (
                 <p key={index} lang={lang} className={styles.hint}>
                   {text[lang]}
                 </p>
@@ -207,9 +225,4 @@ function DraftReview<K extends DraftableKind>({
       </div>
     </div>
   )
-}
-
-// A snapshot or guide with nothing in it: saving that removes it, so it is never approved.
-function blank(content: OutputContents[DraftableKind]): boolean {
-  return 'text' in content ? snapshotOf(content) === null : snapshotOf({ text: content.topic }) === null
 }

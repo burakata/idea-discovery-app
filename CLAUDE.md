@@ -146,6 +146,9 @@ or the Domain Specialist reads the active conversation, the reviewer with an opt
 and the Summary Editor's drafts of the snapshot and guide, all Burak's (`agent-runs` with role `summary_editor`, `output` and
 for a guide `conversation`; `GET /consultant/projects/{id}/output-drafts` and `.../{draftId}/approve` and `reject`; allowed in
 every AI mode, prompt `prompts/summary-editor.md`; owners read nothing of a draft until he approves it),
+and in the same way the job flow (role `visual_mapper`, `output` `job-flow`, `prompts/visual-mapper.md`) and the similar
+businesses comparison (role `domain_specialist`, `output` `similar-businesses`, optional `focus`,
+`prompts/comparison.md`; a draft card never carries a link from the model),
 and the idea snapshot and next-conversation guide (outputs `idea-snapshot` and `next-guide`; owners read the snapshot and
 each conversation's topic, never the questions), a conversation's stage (Burak's `.../conversations/{number}/stage`) and the
 members' print version of the idea and summary,

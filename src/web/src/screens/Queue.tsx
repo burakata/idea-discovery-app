@@ -8,6 +8,7 @@ import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
 import { LANGS } from '../languages'
 import type { Bilingual } from '../projects/types'
+import { draftRoles } from '../state/specialistRules'
 import { useDemoStore } from '../state/demoStore'
 import type { Draft, Room } from '../state/context'
 import { isOff } from '../state/aiMode'
@@ -91,13 +92,26 @@ export default function Queue() {
         {outputDrafts.map((draft) => (
           <Card key={draft.id}>
             <div className={styles.pills}>
-              <Pill tone="info">{c.specialists.editor}</Pill>
+              <Pill tone="info">
+                {
+                  {
+                    visual_mapper: c.specialists.mapper,
+                    domain_specialist: c.specialists.domain.name,
+                    summary_editor: c.specialists.editor,
+                    clarity_reviewer: c.specialists.reviewer.name,
+                  }[draftRoles[draft.output]]
+                }
+              </Pill>
               {__DEMO__ && <Pill tone="amber">{demoConsultant.scripted}</Pill>}
             </div>
             <p>
-              {draft.output === 'ideaSnapshot'
-                ? c.outputDrafts.snapshotWaiting
-                : fill(c.outputDrafts.guideWaiting, { number: String(draft.conversationNumber) })}
+              {draft.output === 'nextGuide'
+                ? fill(c.outputDrafts.guideWaiting, { number: String(draft.conversationNumber) })
+                : {
+                    jobFlow: c.outputDrafts.jobFlowWaiting,
+                    similarBusinesses: c.outputDrafts.similarWaiting,
+                    ideaSnapshot: c.outputDrafts.snapshotWaiting,
+                  }[draft.output]}
             </p>
             <div className={styles.actions}>
               <Button variant="primary" size="sm" to={roomPath(room.id, 'idea-page')}>

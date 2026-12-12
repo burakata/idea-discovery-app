@@ -74,6 +74,8 @@ public static class OutputContent
         public bool IsEmpty => Topic.Values.All(string.IsNullOrEmpty);
     }
 
+    public static bool HasCards(string json) => Read<CardsOut>(json).Cards.Count > 0;
+
     // Reads stored content, which Normalise wrote.
     public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Json)!;
 

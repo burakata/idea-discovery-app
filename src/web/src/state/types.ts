@@ -5,9 +5,8 @@ import type {
   AgentRole,
   AgentRunState,
   DraftableKind,
+  DraftContent,
   DraftBasis,
-  IdeaSnapshotContent,
-  NextGuideContent,
   AiMode,
   ConversationStage,
   DraftFailure,
@@ -161,17 +160,17 @@ export interface DemoAgentRun {
   result: AgentResult | null
   createdAt: string
   updatedAt: string
-  // The Summary Editor's: which output, and for a guide which conversation.
+  // A drafting run's: which output, and for a guide which conversation.
   output?: DraftableKind
   outputConversation?: number
 }
 
-// A Summary Editor draft in the demo, until it is approved or rejected.
+// A draft of an output in the demo, until it is approved or rejected.
 export interface DemoOutputDraft extends DraftBasis {
   id: string
   output: DraftableKind
   conversationNumber: number | null
-  content: IdeaSnapshotContent | NextGuideContent
+  content: DraftContent
   // The conversation its run read, how many messages that held, and the version it started from.
   readConversation: number
   readUpTo: number

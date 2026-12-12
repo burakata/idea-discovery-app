@@ -92,6 +92,7 @@ export const consultant = {
   specialists: {
     heading: 'Specialists',
     editor: 'Summary Editor',
+    mapper: 'Visual Mapper',
     private: 'Only you see this',
     hint: 'Ask a specialist to look at the discussion. The answer is for you. Nothing reaches the owners unless you send it to your queue and approve it there.',
     reviewer: {
@@ -352,11 +353,13 @@ export const consultant = {
     badCharacter: 'Use plain text on one line, without line breaks.',
     urlNotValid: 'Write a full address that starts with https://',
   },
-  // The Summary Editor's drafts of the snapshot and the next guide, on the idea page and the queue.
+  // The AI's drafts of the idea page's parts and the next guide, on the idea page and the queue.
   outputDrafts: {
     ask: 'Draft with AI',
-    writing: 'The Summary Editor is writing a draft…',
-    heading: 'Summary Editor draft',
+    writing: 'A draft is being written…',
+    heading: '{role} draft',
+    focus: 'What should the comparison look at? (optional)',
+    unchecked: 'General knowledge, not checked',
     hint: 'Only you see this. Owners see nothing until you approve it. Edit it first if you like. Asking again replaces it.',
     now: 'Owners see now',
     nothingNow: 'Nothing yet.',
@@ -371,6 +374,8 @@ export const consultant = {
     approved: 'Approved. Owners now see it.',
     dealtWith: 'This draft has already been dealt with.',
     snapshotWaiting: 'A draft of the idea snapshot is waiting for you.',
+    jobFlowWaiting: 'A draft of the job flow is waiting for you.',
+    similarWaiting: 'A draft of the similar businesses is waiting for you.',
     guideWaiting: 'A draft guide for conversation {number} is waiting for you.',
     review: 'Review',
     pastConversation: 'Conversation {number}',

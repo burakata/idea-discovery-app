@@ -29,8 +29,8 @@ public static class SpecialistOutput
     private static readonly Result Invalid = new(false, null, []);
 
     // `messages`: the numbers of the messages a result may cite. `task`: the output the
-    // Summary Editor was asked to draft.
-    public static Result Parse(AgentRole role, string? output, IReadOnlySet<int> messages, SummaryEditorTask? task = null)
+    // run was asked to draft, if any.
+    public static Result Parse(AgentRole role, string? output, IReadOnlySet<int> messages, DraftTask? task = null)
     {
         JsonElement root;
         try
@@ -41,17 +41,18 @@ public static class SpecialistOutput
         }
         catch (JsonException) { return Invalid; }
 
+        if (task is not null) return ParseDraft(root, messages, task);
         return role switch
         {
             AgentRole.ClarityReviewer => ParseReviewer(root, messages),
-            AgentRole.SummaryEditor => task is null ? Invalid : ParseEditor(root, messages, task),
-            _ => ParseDomain(root),
+            AgentRole.DomainSpecialist => ParseDomain(root),
+            _ => Invalid, // a drafting role with no output to draft
         };
     }
 
     // A draft of one output (checked and normalised exactly as Burak's own save is) and, for him
     // only, what it rests on: what was said (with message numbers), inferred and still open.
-    private static Result ParseEditor(JsonElement root, IReadOnlySet<int> messages, SummaryEditorTask task)
+    private static Result ParseDraft(JsonElement root, IReadOnlySet<int> messages, DraftTask task)
     {
         if (!root.TryGetProperty("said", out var saidList) || saidList.ValueKind != JsonValueKind.Array
             || saidList.GetArrayLength() > MaxSaid) return Invalid;
@@ -70,22 +71,20 @@ public static class SpecialistOutput
         }
         if (Notes(root, "inferred") is not { } inferred || Notes(root, "open") is not { } open) return Invalid;
 
-        var draft = task.Kind == OutputKind.IdeaSnapshot
-            ? JsonSerializer.SerializeToElement(new { text = Property(root, "text") })
-            : JsonSerializer.SerializeToElement(new
+        object? draft = task.Kind switch
+        {
+            OutputKind.IdeaSnapshot => new { text = Property(root, "text") },
+            OutputKind.NextGuide => new
             {
                 conversationNumber = task.Conversation,
                 topic = Property(root, "topic"),
                 questions = Property(root, "questions"),
-            });
-        if (OutputContent.Normalise(task.Kind, draft) is not { } content) return Invalid;
-        // An empty text or topic means "removed" when Burak saves it; a draft must say something.
-        if (task.Kind == OutputKind.IdeaSnapshot)
-        {
-            if (OutputContent.Read<OutputContent.Snapshot>(content).IsEmpty) return Invalid;
-        }
-        else if (OutputContent.Read<OutputContent.Guide>(content) is var guide && (guide.IsEmpty || guide.Questions.Count == 0))
-            return Invalid;
+            },
+            OutputKind.JobFlow => new { steps = Property(root, "steps") },
+            _ => Cards(root),
+        };
+        if (draft is null || OutputContent.Normalise(task.Kind, JsonSerializer.SerializeToElement(draft)) is not { } content
+            || !SaysSomething(task.Kind, content)) return Invalid;
 
         return new Result(true, JsonSerializer.Serialize(new
         {
@@ -95,6 +94,23 @@ public static class SpecialistOutput
             said, inferred, open,
         }), cited);
     }
+
+    // A comparison's cards without any link the model sent: only Burak adds one.
+    private static object? Cards(JsonElement root)
+    {
+        if (!root.TryGetProperty("cards", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.EnumerateArray().Any(card => card.ValueKind != JsonValueKind.Object)) return null;
+        return new { cards = list.EnumerateArray().Select(c => new { label = Property(c, "label"), how = Property(c, "how") }) };
+    }
+
+    // Empty content means "removed" when Burak saves it; a draft must say something.
+    public static bool SaysSomething(OutputKind kind, string content) => kind switch
+    {
+        OutputKind.IdeaSnapshot => !OutputContent.Read<OutputContent.Snapshot>(content).IsEmpty,
+        OutputKind.NextGuide => OutputContent.Read<OutputContent.Guide>(content) is { IsEmpty: false, Questions.Count: > 0 },
+        OutputKind.JobFlow => OutputContent.Read<OutputContent.JobFlowOut>(content).Steps.Count > 0,
+        _ => OutputContent.HasCards(content),
+    };
 
     private static JsonElement? Property(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) ? value : null;

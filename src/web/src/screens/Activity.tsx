@@ -54,6 +54,7 @@ function RunCard({ run }: { run: AgentRun }) {
     clarity_reviewer: c.specialists.reviewer.name,
     domain_specialist: c.specialists.domain.name,
     summary_editor: c.specialists.editor,
+    visual_mapper: c.specialists.mapper,
   }[run.role]
   const { context } = run
   const read =
@@ -87,9 +88,13 @@ function RunCard({ run }: { run: AgentRun }) {
         {run.output && (
           <p>
             <strong>{a.about}</strong>{' '}
-            {run.output === 'ideaSnapshot'
-              ? c.ideaPage.snapshotTitle
-              : `${c.ideaPage.nextTitle} (${fill(c.outputDrafts.pastConversation, { number: String(run.outputConversation) })})`}
+            {run.output === 'nextGuide'
+              ? `${c.ideaPage.nextTitle} (${fill(c.outputDrafts.pastConversation, { number: String(run.outputConversation) })})`
+              : {
+                  jobFlow: c.ideaPage.flowTitle,
+                  similarBusinesses: c.ideaPage.similarTitle,
+                  ideaSnapshot: c.ideaPage.snapshotTitle,
+                }[run.output]}
           </p>
         )}
         <p>{fill(a.discussion, { number: String(run.conversationNumber) })}</p>
