@@ -131,7 +131,7 @@ describe('the join api: error codes for the person asking', () => {
 
   it('says plainly that the link is not open, and what to do', () => {
     expect(en.errors.joinClosed).toContain('Ask the person who sent it to you')
-    expect(en.errors.cannotClaim).toContain('Ask your consultant to accept you again')
+    expect(en.errors.cannotClaim).toContain('Ask your consultant to send you a sign-in link')
   })
 })
 

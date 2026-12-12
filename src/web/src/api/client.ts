@@ -93,6 +93,11 @@ export function consultantErrorKey(status: number, code: string | null): Consult
   return 'generic'
 }
 
+// No answer, too many tries or a server fault: the request was never judged, so it is worth sending again.
+export function didNotGetThrough(failure: unknown): failure is ApiError {
+  return failure instanceof ApiError && (failure.status === 0 || failure.status === 429 || failure.status >= 500)
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
@@ -137,6 +142,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
   async function csrfToken(fresh = false): Promise<string> {
     if (csrf && !fresh) return csrf
     const response = await call('GET', '/auth/csrf')
+    if (!response.ok) throw new ApiError(response.status, await codeOf(response))
     const body = (await response.json()) as { token?: unknown }
     if (typeof body.token !== 'string') throw new ApiError(response.status, null)
     csrf = body.token

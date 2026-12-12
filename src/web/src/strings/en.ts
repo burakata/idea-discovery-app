@@ -10,6 +10,7 @@ export interface PrivacySection {
 const en = {
   app: {
     loading: 'Loading…',
+    tryAgain: 'Try again',
     name: 'Idea Discovery Rooms',
     tagline: 'Understanding an idea together',
   },
@@ -95,13 +96,19 @@ const en = {
     approved: 'Your consultant accepted your request. Press Continue to go in.',
     continue: 'Continue',
     continuing: 'Opening…',
-    tryAgain: 'Try again',
+    claimDeadTitle: 'Ask your consultant',
+  },
+  // Shown when the app opens and cannot reach the server.
+  connect: {
+    title: 'We could not connect',
+    help: 'Check your internet connection and try again. If it still does not work, try again a little later. If it keeps happening, tell your consultant.',
   },
   errors: {
     linkNotValid: 'This link no longer works. It may have been used already or be too old.',
-    tooManyTries: 'Too many tries. Wait a little, then try again.',
+    tooManyTries: 'Too many tries. Wait up to an hour, then try again.',
     network: 'Connection lost. Check your internet and try again.',
     generic: 'Something went wrong. Try again.',
+    languageNotSaved: 'Your language choice was not saved. Press EN or TR again when your internet is back.',
     nameNotValid:
       'We could not use that name. Use only letters, spaces, apostrophes (\'), hyphens (-) and full stops (.), with no numbers or other signs.',
     joinTryLater:
@@ -109,7 +116,7 @@ const en = {
     joinClosed:
       'It may have been switched off, or copied incorrectly. Ask the person who sent it to you for a new way in.',
     cannotClaim:
-      'This acceptance can no longer be used. It may already have been used, or be more than two days old. Ask your consultant to accept you again.',
+      'You could not be let in with this acceptance. Ask your consultant to send you a sign-in link.',
     conversationFinished: 'This conversation has already been finished.',
     conversationActive: 'A conversation is already open. It is shown on this page now.',
     summaryChanged: 'That statement has changed, so your answer was not saved. Read the new wording and answer again.',

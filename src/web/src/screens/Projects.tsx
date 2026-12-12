@@ -12,7 +12,7 @@ import styles from './Projects.module.css'
 // The signed-in home: the projects this person belongs to, even if there is one.
 // Every project opens its room. Burak's cards also lead to the project's People and its edit form.
 export default function Projects() {
-  const { me, projects, projectsError, notice } = useStore()
+  const { me, projects, projectsError, notice, reloadProjects } = useStore()
   const { t, pick } = useT()
   // Burak's list is in English, with his own wording.
   const consultant = me?.isConsultant === true
@@ -42,7 +42,15 @@ export default function Projects() {
           <NoticeBox tone="amber">{c.fileNotRewritten}</NoticeBox>
         </div>
       )}
-      {projectsError && <NoticeBox tone="amber">{t.errors[projectsError]}</NoticeBox>}
+      {projectsError && (
+        <>
+          <div className={styles.notice}>
+            <NoticeBox tone="amber">{t.errors[projectsError]}</NoticeBox>
+          </div>
+          <Button onClick={() => void reloadProjects?.()}>{t.app.tryAgain}</Button>
+        </>
+      )}
+      {projects === null && !projectsError && <p role="status">{t.app.loading}</p>}
       {projects?.length === 0 && <Empty>{consultant ? c.projects.empty : t.projects.empty}</Empty>}
       <ul className={styles.list}>
         {projects?.map((project) => {

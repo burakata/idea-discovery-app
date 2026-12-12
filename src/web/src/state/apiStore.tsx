@@ -31,6 +31,8 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     languageSaves: state.languageSaves,
     projects: state.projects,
     projectsError: state.projectsError,
+    retryStart: session.start,
+    reloadProjects: session.loadProjects,
     notice: state.notice,
     actionError: state.actionError,
     requestLink: session.requestLink,

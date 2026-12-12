@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { ApiError, type ErrorKey } from '../api/client'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
 import { TextInput } from '../components/Field'
@@ -17,6 +18,8 @@ export function RequestLinkForm() {
   const [sentTo, setSentTo] = useState('')
   const [phase, setPhase] = useState<'form' | 'sending' | 'sent'>('form')
   const [missing, setMissing] = useState(false)
+  // The request did not get through; the address stays in the box.
+  const [failed, setFailed] = useState<ErrorKey | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -24,7 +27,14 @@ export function RequestLinkForm() {
     setMissing(trimmed === '')
     if (trimmed === '') return
     setPhase('sending')
-    await requestLink(trimmed)
+    setFailed(null)
+    try {
+      await requestLink(trimmed)
+    } catch (failure) {
+      setFailed(failure instanceof ApiError ? failure.key : 'generic')
+      setPhase('form')
+      return
+    }
     setSentTo(trimmed)
     setPhase('sent')
   }
@@ -68,6 +78,11 @@ export function RequestLinkForm() {
       {missing && (
         <p id="sign-in-email-error" className={styles.error}>
           {t.auth.home.emailMissing}
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className={styles.error}>
+          {t.errors[failed]}
         </p>
       )}
       <Button variant="primary" icon="send" type="submit" disabled={phase === 'sending'}>

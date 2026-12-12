@@ -81,11 +81,13 @@ interface ShellProps {
   room?: Room
   // How many drafts wait for Burak in this room.
   queueCount?: number
+  // Shown above the page, which stays as it is underneath.
+  alert?: ReactNode
   children: ReactNode
 }
 
 // Navy sidebar on desktop; compact header and bottom navigation on phones.
-export function AppShell({ room, queueCount = 0, children }: ShellProps) {
+export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) {
   const store = useStore()
   const { me, setLanguage, signOut, actionError } = store
   const { t, lang, englishOnly, pick } = useT()
@@ -274,6 +276,8 @@ export function AppShell({ room, queueCount = 0, children }: ShellProps) {
             <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>
           </div>
         )}
+
+        {alert && <div className={styles.alert}>{alert}</div>}
 
         <div className={styles.content}>{children}</div>
 
