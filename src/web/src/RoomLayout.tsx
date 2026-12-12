@@ -81,23 +81,27 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   // A 401 signs the person out, and the signed-in route above sends them home.
   if (problem instanceof ApiError && problem.status === 404) return <Navigate to="/" replace />
 
+  const failureNotice = problem ? (
+    <>
+      <NoticeBox tone="amber">{t.errors[problem instanceof ApiError ? problem.key : 'generic']}</NoticeBox>
+      <div>
+        <Button
+          onClick={() => {
+            setProblem(null)
+            setAttempt(attempt + 1)
+          }}
+        >
+          {t.app.tryAgain}
+        </Button>
+      </div>
+    </>
+  ) : null
+
   // A room already on screen stays when loading it again fails: what was typed in it is kept.
   if (problem && !keepsRoom(room?.id, projectId, problem)) {
     return (
       <AppShell>
-        <Page>
-          <NoticeBox tone="amber">{t.errors[problem instanceof ApiError ? problem.key : 'generic']}</NoticeBox>
-          <div>
-            <Button
-              onClick={() => {
-                setProblem(null)
-                setAttempt(attempt + 1)
-              }}
-            >
-              {t.app.tryAgain}
-            </Button>
-          </div>
-        </Page>
+        <Page>{failureNotice}</Page>
       </AppShell>
     )
   }
@@ -111,7 +115,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   }
 
   return (
-    <AppShell room={room} queueCount={queueCount ?? waitingTotal(drafts?.drafts ?? [], drafts?.proposals ?? noProposals, drafts?.outputDrafts.length)}>
+    <AppShell room={room} alert={failureNotice} queueCount={queueCount ?? waitingTotal(drafts?.drafts ?? [], drafts?.proposals ?? noProposals, drafts?.outputDrafts.length)}>
       <RoomSyncContext.Provider value={syncConversations}>
         <DraftsContext.Provider value={drafts}>
           <Outlet context={room} />

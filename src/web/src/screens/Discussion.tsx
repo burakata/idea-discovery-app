@@ -209,7 +209,8 @@ function Thread({ room }: { room: Room }) {
       if (failure instanceof ApiError && failure.status === 409) {
         // Finished meanwhile: the answer is kept like any unsent message, with the notice.
         setDraft((typed) => (typed.trim() ? `${typed}\n${text}` : text))
-        setDraftFrom(number)
+        // Text already waiting for another conversation stays that conversation's.
+        setDraftFrom((from) => (from !== null && draft.trim() ? from : number))
         setRefused(number)
         feed.refresh()
         return null

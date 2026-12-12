@@ -164,6 +164,8 @@ export function createApiSession(options: SessionOptions = {}) {
   // Loads can overlap (right after start, or during createProject). Only the newest
   // one may write: an older one that finishes last must not overwrite the list.
   let loadCount = 0
+  // Likewise for language saves: only the newest press says whether the choice is saved.
+  let languageCount = 0
 
   async function loadProjects() {
     const mine = ++loadCount
@@ -226,14 +228,18 @@ export function createApiSession(options: SessionOptions = {}) {
       const me = state.me
       if (!me) return
       // Saved to the account; the screen changes at once.
-      set({ me: { ...me, uiLanguage: lang }, actionError: null })
+      set({ me: { ...me, uiLanguage: lang } })
+      const mine = ++languageCount
       // Only once the server has it do reads use the new language, so only then is this announced.
       api
         .put('/me/language', { language: lang })
-        .then(() => set({ languageSaves: state.languageSaves + 1 }))
+        .then(() => {
+          const saved = mine === languageCount && state.actionError === 'languageNotSaved'
+          set({ languageSaves: state.languageSaves + 1, ...(saved ? { actionError: null } : {}) })
+        })
         // The screen keeps the language chosen; the person is told it was not saved.
-        .catch((failure: unknown) => {
-          if (state.me) set({ actionError: failure instanceof ApiError ? failure.key : 'generic' })
+        .catch(() => {
+          if (mine === languageCount && state.me) set({ actionError: 'languageNotSaved' })
         })
     },
 

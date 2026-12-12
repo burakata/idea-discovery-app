@@ -87,16 +87,18 @@ const tr: Strings = {
     approved: 'Danışmanınız isteğinizi kabul etti. Girmek için Devam’a basın.',
     continue: 'Devam',
     continuing: 'Açılıyor…',
+    claimDeadTitle: 'Danışmanınıza haber verin',
   },
   connect: {
     title: 'Bağlanamadık',
-    help: 'İnternet bağlantınızı kontrol edip tekrar deneyin. Yine olmazsa biraz sonra yeniden deneyin.',
+    help: 'İnternet bağlantınızı kontrol edip tekrar deneyin. Yine olmazsa biraz sonra yeniden deneyin. Sürekli oluyorsa danışmanınıza haber verin.',
   },
   errors: {
     linkNotValid: 'Bu bağlantı artık çalışmıyor. Daha önce kullanılmış ya da süresi dolmuş olabilir.',
-    tooManyTries: 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin.',
+    tooManyTries: 'Çok fazla deneme yapıldı. En fazla bir saat bekleyip tekrar deneyin.',
     network: 'İnternet bağlantınız kesildi. Kontrol edip tekrar deneyin.',
     generic: 'Bir şeyler ters gitti. Tekrar deneyin.',
+    languageNotSaved: 'Dil seçiminiz kaydedilmedi. İnternet bağlantınız gelince EN ya da TR’ye yeniden basın.',
     nameNotValid:
       'Bu adı kullanamadık. Yalnızca harf, boşluk, kesme işareti (\'), tire (-) ve nokta (.) kullanın; rakam ya da başka işaret olmasın.',
     joinTryLater:
@@ -109,7 +111,7 @@ const tr: Strings = {
     messageNotValid: 'Bu mesaj gönderilemedi. Boş olmadığından emin olup tekrar deneyin.',
     messageTooLong: 'Bu mesaj gönderilemedi. Çok uzun olabilir; kısaltın ya da ikiye bölün.',
     cannotClaim:
-      'Bu onay artık kullanılamıyor. Daha önce kullanılmış ya da iki günden eski olabilir. Danışmanınızdan sizi yeniden kabul etmesini isteyin.',
+      'Bu onayla giriş yapılamadı. Danışmanınızdan size bir giriş bağlantısı göndermesini isteyin.',
   },
   notices: {
     signedOut: 'Oturumunuz kapandı. Devam etmek için aşağıdan yeni bir bağlantı isteyin.',

@@ -86,7 +86,7 @@ describe('a language change that is not saved', () => {
     })
     await s.start()
     s.setLanguage('en')
-    await expect.poll(() => s.getState().actionError).toBe('network')
+    await expect.poll(() => s.getState().actionError).toBe('languageNotSaved')
     expect(s.getState().me?.uiLanguage).toBe('en')
 
     saves = true

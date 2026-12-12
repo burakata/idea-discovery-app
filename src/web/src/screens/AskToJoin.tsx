@@ -37,6 +37,8 @@ export default function AskToJoin() {
   const [error, setError] = useState<string | null>(null)
   // After a refused claim the request is dead: Continue goes, so it cannot be pressed again.
   const [claimDead, setClaimDead] = useState(false)
+  // Counts the presses of "Try again" after the link could not be checked.
+  const [attempt, setAttempt] = useState(0)
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
 
   // The store's functions change identity as the demo state changes; this runs once per link.
@@ -54,7 +56,7 @@ export default function AskToJoin() {
       current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code])
+  }, [code, attempt])
 
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState !== 'hidden')
@@ -115,8 +117,8 @@ export default function AskToJoin() {
     } catch (failure) {
       // A refused claim is final for this request; one that did not get through is worth another try.
       const retry = didNotGetThrough(failure)
-      setError(t.errors[retry ? failure.key : 'cannotClaim'])
-      setClaimDead(!retry)
+      if (retry) setError(t.errors[failure.key])
+      else setClaimDead(true)
       setBusy(false)
     }
   }
@@ -130,11 +132,18 @@ export default function AskToJoin() {
             {loadError}
           </p>
           <div>
-            <Button onClick={() => navigate(0)}>{t.app.tryAgain}</Button>
+            <Button onClick={() => setAttempt(attempt + 1)}>{t.app.tryAgain}</Button>
           </div>
         </Card>
       ) : view === 'loading' ? (
         <p role="status">{a.checking}</p>
+      ) : claimDead ? (
+        <Card className={styles.card}>
+          <div role="alert" className={styles.card}>
+            <h1>{a.claimDeadTitle}</h1>
+            <p className={styles.lead}>{t.errors.cannotClaim}</p>
+          </div>
+        </Card>
       ) : view === 'closed' ? (
         <Card className={styles.card}>
           <h1>{a.closedTitle}</h1>
@@ -196,7 +205,7 @@ export default function AskToJoin() {
               {error}
             </p>
           )}
-          {view === 'approved' && !claimDead && (
+          {view === 'approved' && (
             <div>
               <Button variant="primary" iconRight="arrowRight" disabled={busy} onClick={() => void proceed()}>
                 {busy ? a.continuing : a.continue}

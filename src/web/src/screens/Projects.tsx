@@ -50,6 +50,7 @@ export default function Projects() {
           <Button onClick={() => void reloadProjects?.()}>{t.app.tryAgain}</Button>
         </>
       )}
+      {projects === null && !projectsError && <p role="status">{t.app.loading}</p>}
       {projects?.length === 0 && <Empty>{consultant ? c.projects.empty : t.projects.empty}</Empty>}
       <ul className={styles.list}>
         {projects?.map((project) => {
