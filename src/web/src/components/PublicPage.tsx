@@ -20,7 +20,7 @@ export function PublicPage({ children, onLanguageChange }: Props) {
   const { t } = useT()
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} lang={language}>
       <header className={styles.header}>
         <div className={styles.brand}>
           <span className={styles.mark}>
