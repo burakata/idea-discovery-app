@@ -379,6 +379,49 @@ public class RequestLinkTests
         Assert.NotNull((await AskAgain(h)).Code);
     }
 
+    // The newest code has guesses of its own left; the person's day does not.
+    [Fact]
+    public async Task At_ten_wrong_codes_in_a_day_an_unused_code_is_refused_even_in_parallel()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var hasher = h.F.Services.GetRequiredService<TokenHasher>();
+        h.F.WithDb(db =>
+        {
+            db.SignInTokens.Add(new SignInToken
+            {
+                Id = Guid.NewGuid(), Purpose = TokenPurpose.SignIn, UserId = db.SignInTokens.Single().UserId,
+                TokenHash = hasher.Hash("older"), CreatedAt = h.F.Now.AddHours(-23),
+                ExpiresAt = h.F.Now.AddHours(-22), RevokedAt = h.F.Now.AddHours(-22), FailedCodeAttempts = 9,
+            });
+            db.SaveChanges();
+            return 0;
+        });
+
+        var people = Enumerable.Range(0, 6).Select(_ => h.NewPerson()).ToList();
+        foreach (var response in await Task.WhenAll(people.Select(p => Task.Run(() => RedeemCode(p, sent, sent.WrongCode)))))
+            await AssertInvalid(response);
+
+        Assert.Equal(10, h.F.WithDb(db => db.SignInTokens.Sum(t => t.FailedCodeAttempts)));
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
+        Assert.Equal(7, h.F.WithDb(db => db.AuditEvents.Count(a => a.Action == "sign_in_failed")));
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    // One commit for the count and the audit entry: if one cannot be written, neither is.
+    [Fact]
+    public async Task A_wrong_code_saves_its_count_and_its_audit_entry_together()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        h.F.WithDb(db => db.Database.ExecuteSqlRaw(
+            "CREATE TRIGGER no_audit BEFORE INSERT ON AuditEvents BEGIN SELECT RAISE(ABORT, 'no'); END"));
+
+        await Record.ExceptionAsync(() => RedeemCode(h.NewPerson(), sent, sent.WrongCode));
+
+        Assert.Equal(0, h.F.WithDb(db => db.SignInTokens.Single().FailedCodeAttempts));
+    }
+
     [Fact]
     public async Task The_link_only_email_still_signs_in()
     {

@@ -93,9 +93,10 @@ public static class AuthEndpoints
         catch (BadHttpRequestException) { }
 
         UserSession? session = null;
+        var recorded = false; // a wrong code writes its own audit entry
         if (request is not null)
         {
-            try { session = await TryRedeemAsync(db, hasher, clock, request, http, ip); }
+            try { (session, recorded) = await TryRedeemAsync(db, hasher, clock, request, http, ip); }
             catch (Exception ex) when (ex is DbUpdateException or SqliteException)
             {
                 // Typically the loser of two parallel uses of one link.
@@ -105,9 +106,12 @@ public static class AuthEndpoints
 
         if (session is null)
         {
-            db.ChangeTracker.Clear();
-            AuditLog.Add(db, clock, "sign_in_failed", null, ip);
-            await db.SaveChangesAsync();
+            if (!recorded)
+            {
+                db.ChangeTracker.Clear();
+                AuditLog.Add(db, clock, "sign_in_failed", null, ip);
+                await db.SaveChangesAsync();
+            }
             return LinkNotValid();
         }
 
@@ -146,14 +150,15 @@ public static class AuthEndpoints
             });
 
     // Both credentials spend the same row. Only a wrong code commits a change
-    // without also creating a session.
-    private static async Task<UserSession?> TryRedeemAsync(
+    // without also creating a session: its count and audit entry, together, so it
+    // costs one commit, as an address nobody has does.
+    private static async Task<(UserSession? Session, bool Recorded)> TryRedeemAsync(
         AppDbContext db, TokenHasher hasher, TimeProvider clock, RedeemRequest request, HttpContext http, string? ip)
     {
         var byLink = request is { Email: null, Code: null } && TokenHasher.LooksLikeToken(request.Token);
         var email = ValidEmail(request.Email);
         if (!byLink && (request.Token != null || email is null
-            || request.Code is not { Length: 6 } || !request.Code.All(char.IsAsciiDigit))) return null;
+            || request.Code is not { Length: 6 } || !request.Code.All(char.IsAsciiDigit))) return default;
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var now = clock.GetUtcNow().UtcDateTime;
@@ -169,23 +174,27 @@ public static class AuthEndpoints
             available = available.Where(t => t.Purpose == TokenPurpose.SignIn && t.CodeHash != null
                 && t.CreatedAt > since && t.FailedCodeAttempts < SignInLinks.MaxCodeFailures
                 && db.Users.Any(u => u.Id == t.UserId && u.Email != null && u.Email == email));
+            var off = SignInLinks.OverDailyCodeLimit(db, now);
+            available = available.Where(t => !off.Contains(t.UserId));
         }
 
         // Only one live code should exist; if two ever do, the newest counts.
         var row = await available.AsNoTracking().OrderByDescending(t => t.CreatedAt).FirstOrDefaultAsync();
-        if (row is null) return null;
+        if (row is null) return default;
         if (!byLink && !hasher.MatchesCode(row.Id, request.Code!, row.CodeHash!))
         {
             await available.Where(t => t.Id == row.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.FailedCodeAttempts, t => t.FailedCodeAttempts + 1));
+            AuditLog.Add(db, clock, "sign_in_failed", null, ip);
+            await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return null;
+            return (null, true);
         }
 
         // Recheck eligibility in the update itself, including the code's attempt limit.
         var spent = await available.Where(t => t.Id == row.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, (DateTime?)now));
-        if (spent != 1) return null;
+        if (spent != 1) return default;
 
         User? user;
         Guid? projectId = null;
@@ -193,19 +202,19 @@ public static class AuthEndpoints
         if (row.Purpose == TokenPurpose.SignIn)
         {
             user = await db.Users.SingleOrDefaultAsync(u => u.Id == row.UserId);
-            if (user is null) return null;
+            if (user is null) return default;
         }
         else
         {
             var invitation = await db.Invitations.AsNoTracking().SingleOrDefaultAsync(i => i.Id == row.InvitationId);
             if (invitation is null || invitation.RevokedAt is not null || invitation.AcceptedAt is not null
                 || invitation.ExpiresAt <= now)
-                return null;
+                return default;
 
             user = await db.Users.SingleOrDefaultAsync(u => u.Email != null && u.Email == invitation.Email);
             // An invitation must never sign anyone in as the consultant. Nothing
             // has been committed, so leaving here rolls the spent token back.
-            if (user is { IsConsultant: true }) return null;
+            if (user is { IsConsultant: true }) return default;
             if (user is null)
             {
                 user = new User
@@ -258,7 +267,7 @@ public static class AuthEndpoints
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(i => i.AcceptedAt, (DateTime?)now)
                     .SetProperty(i => i.AcceptedUserId, (Guid?)user.Id));
-            if (accepted != 1) return null;
+            if (accepted != 1) return default;
 
             projectId = invitation.ProjectId;
             details = $"invitation:{invitation.Id}";
@@ -269,7 +278,7 @@ public static class AuthEndpoints
         AuditLog.Add(db, clock, "sign_in", user.Id, ip, projectId, $"session:{session.Id}");
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return session;
+        return (session, false);
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext http, AppDbContext db, TimeProvider clock)

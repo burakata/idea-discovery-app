@@ -14,19 +14,28 @@ public sealed class SignInLinks(AppDbContext db, TokenHasher hasher, AuthSetting
     public const int MaxCodeFailures = 5;
     public const int MaxDailyCodeFailures = 10;
 
+    // The people whose codes are off: too many wrong guesses in the last day. A query, so
+    // the redeem can check it inside its own update. Revoked and expired rows count too,
+    // so asking again does not start afresh.
+    internal static IQueryable<Guid?> OverDailyCodeLimit(AppDbContext db, DateTime now)
+    {
+        var day = now - TimeSpan.FromHours(24);
+        return db.SignInTokens
+            .Where(t => t.UserId != null && t.CreatedAt > day)
+            .GroupBy(t => t.UserId)
+            .Where(g => g.Sum(t => t.FailedCodeAttempts) >= MaxDailyCodeFailures)
+            .Select(g => g.Key);
+    }
+
     // Only the email requested by the person themselves offers a code, and none
-    // once too many codes were guessed wrongly in the last day.
+    // once that person is over the daily limit.
     public async Task<(string Link, string? Code)> ForRequestAsync(Guid userId)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var row = new SignInToken { Purpose = TokenPurpose.SignIn, UserId = userId };
 
-        // Revoked and expired rows count too, so asking again does not start afresh.
-        var day = now - TimeSpan.FromHours(24);
-        var failures = await db.SignInTokens
-            .Where(t => t.UserId == userId && t.CreatedAt > day)
-            .SumAsync(t => t.FailedCodeAttempts);
-        if (failures >= MaxDailyCodeFailures) return (await IssueAsync(row, SignInLifetime), null);
+        if (await OverDailyCodeLimit(db, now).ContainsAsync(userId))
+            return (await IssueAsync(row, SignInLifetime), null);
 
         var since = now - CodeLifetime;
         var previous = await db.SignInTokens
