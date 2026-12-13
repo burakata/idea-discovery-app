@@ -20,8 +20,8 @@ and the Lead's suggestions for it are built, with their screens. See the
 What works against the real API:
 - **Sign-in and projects:** the consultant invites people by personal link,
   and people can ask to join. Returning members who request an email can use
-  its link or enter a six-digit code on the device where they started.
-  Either works once. Owners with one project go straight into it. A bookmark
+  its link or enter a six-digit code, with their email address, in any
+  browser. Either works once. Owners with one project go straight into it. A bookmark
   or notification opens the requested room after sign-in and a membership check.
 - **The room:** the idea page (with an optional project image), the shared
   discussion and the shared summary.

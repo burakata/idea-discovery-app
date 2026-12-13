@@ -171,7 +171,8 @@ public static class AuthEndpoints
                 && db.Users.Any(u => u.Id == t.UserId && u.Email != null && u.Email == email));
         }
 
-        var row = await available.AsNoTracking().SingleOrDefaultAsync();
+        // Only one live code should exist; if two ever do, the newest counts.
+        var row = await available.AsNoTracking().OrderByDescending(t => t.CreatedAt).FirstOrDefaultAsync();
         if (row is null) return null;
         if (!byLink && !hasher.MatchesCode(row.Id, request.Code!, row.CodeHash!))
         {

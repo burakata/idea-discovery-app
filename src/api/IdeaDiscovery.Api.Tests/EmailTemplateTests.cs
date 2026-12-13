@@ -74,6 +74,30 @@ public sealed class EmailTemplateTests
             Plain(Render.Added("tr")));
     }
 
+    [Fact]
+    public void The_link_only_sign_in_email_offers_no_code()
+    {
+        var en = Templates.RenderSignIn("en", Link, null);
+        Assert.Equal(
+            ("Your sign-in link for Idea Discovery Rooms",
+             "Welcome back\n\n"
+             + "Use your personal link to sign in to Idea Discovery Rooms. It works once and expires in 30 minutes.\n\n"
+             + "Sign in\nhttps://example.test/sign-in#token\n\n"
+             + "Do not forward this email: anyone who opens the link can sign in as you. If you asked more than once, only the newest link works.\n\n"
+             + "If you didn’t request this, you can ignore this email.\n"),
+            Plain(en));
+        var tr = Templates.RenderSignIn("tr", Link, null);
+        Assert.Equal(
+            ("Idea Discovery Rooms giriş bağlantınız",
+             "Tekrar hoş geldiniz\n\n"
+             + "Idea Discovery Rooms’a giriş yapmak için size özel bağlantıyı kullanın. Bağlantı yalnızca bir kez çalışır ve 30 dakika sonra geçerliliğini yitirir.\n\n"
+             + "Giriş yap\nhttps://example.test/sign-in#token\n\n"
+             + "Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir. Birden fazla kez istediyseniz yalnızca en son bağlantı çalışır.\n\n"
+             + "Bu e-postayı siz istemediyseniz yok sayabilirsiniz.\n"),
+            Plain(tr));
+        Assert.All(new[] { en, tr }, mail => Assert.Contains($"href=\"{Link}\"", mail.Body.Html));
+    }
+
     private static (string, string) Plain((string Subject, EmailBody Body) mail) => (mail.Subject, mail.Body.Text);
 
     private static readonly EmailTemplates Templates = EmailTemplates.LoadFromBuildOutput();

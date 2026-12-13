@@ -12,11 +12,23 @@ public sealed class SignInLinks(AppDbContext db, TokenHasher hasher, AuthSetting
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     public const int MaxCodeFailures = 5;
+    public const int MaxDailyCodeFailures = 10;
 
-    // Only the email requested by the person themselves offers a code.
-    public async Task<(string Link, string Code)> ForRequestAsync(Guid userId)
+    // Only the email requested by the person themselves offers a code, and none
+    // once too many codes were guessed wrongly in the last day.
+    public async Task<(string Link, string? Code)> ForRequestAsync(Guid userId)
     {
-        var since = clock.GetUtcNow().UtcDateTime - CodeLifetime;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var row = new SignInToken { Purpose = TokenPurpose.SignIn, UserId = userId };
+
+        // Revoked and expired rows count too, so asking again does not start afresh.
+        var day = now - TimeSpan.FromHours(24);
+        var failures = await db.SignInTokens
+            .Where(t => t.UserId == userId && t.CreatedAt > day)
+            .SumAsync(t => t.FailedCodeAttempts);
+        if (failures >= MaxDailyCodeFailures) return (await IssueAsync(row, SignInLifetime), null);
+
+        var since = now - CodeLifetime;
         var previous = await db.SignInTokens
             .Where(t => t.UserId == userId && t.CreatedAt > since && t.CodeHash != null)
             .Select(t => new { t.Id, t.CodeHash }).ToListAsync();
@@ -26,7 +38,6 @@ public sealed class SignInLinks(AppDbContext db, TokenHasher hasher, AuthSetting
             code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         } while (previous.Any(t => hasher.MatchesCode(t.Id, code, t.CodeHash!)));
 
-        var row = new SignInToken { Purpose = TokenPurpose.SignIn, UserId = userId };
         return (await IssueAsync(row, SignInLifetime, code), code);
     }
 

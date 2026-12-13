@@ -192,7 +192,8 @@ public sealed class EmailDispatcher(
 
     private async Task HandleAsync(SignInLinkRequest job, CancellationToken cancellationToken)
     {
-        string to, language, link, code;
+        string to, language, link;
+        string? code;
         Guid userId;
         await using (var scope = scopes.CreateAsyncScope())
         {

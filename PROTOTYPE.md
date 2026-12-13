@@ -151,7 +151,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | Rooms come from config files in the code. The job flow and similar businesses are only seeded from config (version 1); Burak edits them in the app | The consultant creates projects in the app (PRD R01) |
 | The idea snapshot and a next-conversation guide are seeded from the sample; Burak edits them and sets each conversation's stage, kept in this browser | The same, saved on the server; owners are only ever sent the snapshot, the topic and the stage |
 | **Print version** is made in the browser from the demo's data | The same page, from the server's data, in the reader's language |
-| "Try the demo" signs in as Burak. The email form sends nothing and the sign-in page is a labelled sample | A returning member can enter the code in the same browser or follow the link. Using either invalidates both. |
+| "Try the demo" signs in as Burak. The email form sends nothing and the sign-in page is a labelled sample | A returning member can enter their address and the code in any browser, or follow the link. Using either invalidates both. |
 
 ## What the real build needs
 

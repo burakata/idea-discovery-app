@@ -180,9 +180,16 @@ export function createApiSession(options: SessionOptions = {}) {
     openedAt.clear()
   }
 
-  // A tab signal carries no data. Hide the old account immediately, then read the cookie.
-  // A focus check covers missed signals without remounting a room that still belongs to us.
+  // The account the page last showed. A recheck clears the screen before it knows the answer,
+  // and a 401 then must still say that this person has been signed out.
+  let leaving: Me | null = null
+  // Focus, pageshow and visibilitychange arrive together: they share one check.
+  let checking: Promise<void> | undefined
+
+  // `changed`: the server says another account holds the cookie, so clear the screen first.
+  // `quiet`: only reset if the cookie's account differs, so a room that is still ours stays.
   async function start(changed = false, quiet = false) {
+    leaving = state.me ?? (state.status === 'signedOut' ? null : leaving)
     if (changed || state.status === 'unreachable') {
       resetIdentity()
       set({ ...signedOutState(null), status: 'checking' })
@@ -198,7 +205,7 @@ export function createApiSession(options: SessionOptions = {}) {
       if (failure instanceof ApiError && failure.status === 401) {
         if (quiet && !state.me) return
         resetIdentity()
-        set(signedOutState(state.me ? 'signedOut' : null))
+        set(signedOutState(leaving ? 'signedOut' : null))
       } else if (!quiet) set({ status: 'unreachable' })
       return
     }
@@ -257,9 +264,12 @@ export function createApiSession(options: SessionOptions = {}) {
     },
 
     start: () => start(),
-    sessionChanged: () => start(true),
+    // Another tab's signal carries no data: read whose cookie it is now.
+    sessionChanged: () => start(false, true),
     checkSession() {
-      if (state.me || state.status === 'signedOut') return start(false, true)
+      if (state.me || state.status === 'signedOut') {
+        return (checking ??= start(false, true).finally(() => (checking = undefined)))
+      }
     },
 
     loadProjects,

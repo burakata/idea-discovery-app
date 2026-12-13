@@ -6,7 +6,7 @@ namespace IdeaDiscovery.Api.Mail;
 
 // The email texts, loaded from Mail/Templates at startup. One file per email and
 // language, named <email>.<language>.txt. Owner-facing, so follow .claude/skills/ui-copy.
-// The sign-in email holds no names; the invitation emails name the person, Burak
+// The sign-in emails hold no names; the invitation emails name the person, Burak
 // and the project. The names and the project title are Burak's own entries and
 // none of them can hold a line break.
 //
@@ -17,12 +17,13 @@ namespace IdeaDiscovery.Api.Mail;
 public sealed partial class EmailTemplates
 {
     public const string SignIn = "sign-in";
+    public const string SignInLinkOnly = "sign-in-link";
     public const string Invitation = "invitation";
     public const string Added = "added";
     public const string NotifyOwner = "notify-owner";
     public const string NotifySummary = "notify-summary";
     public const string NotifyConsultant = "notify-consultant";
-    public static readonly IReadOnlyList<string> Names = [SignIn, Invitation, Added, NotifyOwner, NotifySummary, NotifyConsultant];
+    public static readonly IReadOnlyList<string> Names = [SignIn, SignInLinkOnly, Invitation, Added, NotifyOwner, NotifySummary, NotifyConsultant];
 
     private const string SubjectPrefix = "Subject: ";
 
@@ -77,11 +78,12 @@ public sealed partial class EmailTemplates
         return (subject, new EmailBody(text, html));
     }
 
-    public (string Subject, EmailBody Body) RenderSignIn(string? language, string link, string code) =>
-        Render(SignIn, language, new Dictionary<string, string>
+    // Without a code, the email that offers the link alone.
+    public (string Subject, EmailBody Body) RenderSignIn(string? language, string link, string? code) =>
+        Render(code is null ? SignInLinkOnly : SignIn, language, new Dictionary<string, string>
         {
             ["link"] = link,
-            ["code"] = code,
+            ["code"] = code ?? "",
             ["codeMinutes"] = ((int)SignInLinks.CodeLifetime.TotalMinutes).ToString(),
             ["minutes"] = Minutes,
         });

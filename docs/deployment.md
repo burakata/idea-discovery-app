@@ -211,7 +211,7 @@ a minute. Then:
    the image library works.)
 2. Open `https://rooms.<your domain>` and request a sign-in email for
    `Consultant__Email`. Verify that Resend delivers the button and six-digit
-   code. Enter the code in the requesting browser within ten minutes.
+   code. Enter the address and the code in any browser within ten minutes.
    The link in the same email should now be spent. Test the link separately
    with a fresh email. A browser stays signed in for up to 30 days. Bookmark
    the ordinary project address. One address gets at most

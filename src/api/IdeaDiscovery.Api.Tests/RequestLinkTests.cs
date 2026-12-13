@@ -296,6 +296,29 @@ public class RequestLinkTests
         Assert.Single(h.F.WithDb(db => db.AuditEvents.Where(a => a.Action == "sign_in").ToList()));
     }
 
+    // A new request revokes the older row, so this state should not arise. It must not break sign-in.
+    [Fact]
+    public async Task Two_live_codes_for_one_person_leave_the_newest_working()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var hasher = h.F.Services.GetRequiredService<TokenHasher>();
+        h.F.WithDb(db =>
+        {
+            var older = new SignInToken
+            {
+                Id = Guid.NewGuid(), Purpose = TokenPurpose.SignIn, UserId = db.SignInTokens.Single().UserId,
+                TokenHash = hasher.Hash("older"), CreatedAt = h.F.Now.AddMinutes(-1), ExpiresAt = h.F.Now.AddMinutes(29),
+            };
+            older.CodeHash = hasher.HashCodeFor(older.Id, sent.WrongCode);
+            db.SignInTokens.Add(older);
+            db.SaveChanges();
+            return 0;
+        });
+
+        Assert.Equal(HttpStatusCode.OK, (await RedeemCode(h.NewPerson(), sent, sent.Code)).StatusCode);
+    }
+
     [Fact]
     public async Task At_ten_minutes_the_code_expires_but_the_link_still_works()
     {
@@ -318,6 +341,56 @@ public class RequestLinkTests
         await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
         Assert.Equal(0, h.F.WithDb(db => db.UserSessions.Count()));
         Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    // The newest email after asking once more. Its code is null when the email offers the link alone.
+    private static async Task<(Sent Email, string? Code)> AskAgain(Harness h)
+    {
+        await AssertEmptyAccepted(await h.Ask(h.NewPerson(), "owner@example.com"));
+        var email = (await h.Settled())[^1];
+        var code = email.Body.Split('\n', StringSplitOptions.TrimEntries)
+            .SingleOrDefault(l => l.Length == 6 && l.All(char.IsAsciiDigit));
+        return (email, code);
+    }
+
+    // Each new request revokes the row before it, whose failures must still count.
+    [Fact]
+    public async Task Ten_wrong_codes_in_a_day_stop_the_codes_until_they_are_a_day_old()
+    {
+        using var h = new Harness();
+        h.Member();
+        async Task Guess(Sent email, int times)
+        {
+            for (var i = 0; i < times; i++) await AssertInvalid(await RedeemCode(h.NewPerson(), email, email.WrongCode));
+        }
+
+        await Guess((await AskAgain(h)).Email, 5);
+        await Guess((await AskAgain(h)).Email, 4);
+        var afterNine = await AskAgain(h);
+        Assert.NotNull(afterNine.Code);
+        await Guess(afterNine.Email, 1);
+
+        h.F.Clock.Advance(TimeSpan.FromMinutes(61)); // past the hourly limit on requests
+        var afterTen = await AskAgain(h);
+        Assert.Null(afterTen.Code);
+        Assert.Null(h.F.WithDb(db => db.SignInTokens.OrderByDescending(t => t.CreatedAt).First().CodeHash));
+
+        h.F.Clock.Advance(TimeSpan.FromHours(24));
+        Assert.NotNull((await AskAgain(h)).Code);
+    }
+
+    [Fact]
+    public async Task The_link_only_email_still_signs_in()
+    {
+        using var h = new Harness();
+        await Requested(h);
+        h.F.WithDb(db => db.SignInTokens.ExecuteUpdate(s => s.SetProperty(t => t.FailedCodeAttempts, 10)));
+
+        var (email, code) = await AskAgain(h);
+
+        Assert.Null(code);
+        Assert.DoesNotContain("code", email.Body);
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(email.Token)).StatusCode);
     }
 
     [Fact]

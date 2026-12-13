@@ -1,0 +1,12 @@
+Subject: Idea Discovery Rooms giriş bağlantınız
+
+Tekrar hoş geldiniz
+
+Idea Discovery Rooms’a giriş yapmak için size özel bağlantıyı kullanın. Bağlantı yalnızca bir kez çalışır ve {minutes} dakika sonra geçerliliğini yitirir.
+
+Giriş yap
+{link}
+
+Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir. Birden fazla kez istediyseniz yalnızca en son bağlantı çalışır.
+
+Bu e-postayı siz istemediyseniz yok sayabilirsiniz.
