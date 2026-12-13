@@ -95,7 +95,7 @@ function SignInPage({ chosen, onLanguageChange, continueCurrent }: {
           {phase === 'invalid' ? (
             <>
               <p role="status" className={styles.small}>{t.auth.signIn.keepSession}</p>
-              <RequestLinkForm destination={destination} chosen={chosen} />
+              <RequestLinkForm destination={destination} chosen={chosen} onSignedIn={proceed} />
             </>
           ) : (
             <>
@@ -114,7 +114,7 @@ function SignInPage({ chosen, onLanguageChange, continueCurrent }: {
             {t.errors.linkNotValid}
           </p>
           <p className={styles.lead}>{t.auth.signIn.invalidHelp}</p>
-          <RequestLinkForm destination={destination} chosen={chosen} />
+          <RequestLinkForm destination={destination} chosen={chosen} onSignedIn={proceed} />
         </Card>
       ) : (
         <Card className={styles.card}>

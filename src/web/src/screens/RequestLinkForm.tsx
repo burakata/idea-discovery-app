@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
 import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
@@ -9,15 +8,17 @@ import { validSignInEmail } from '../state/sessionRules'
 import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
 import { DemoNoEmail } from './DemoNoEmail'
-import { forgetSignInToken } from './signInLink'
 import styles from './Public.module.css'
 
 // The same confirmation and countdown for every address, including a silent rate limit.
-export function RequestLinkForm({ destination, chosen }: { destination?: string; chosen: Lang | null }) {
+export function RequestLinkForm({ destination, chosen, onSignedIn }: {
+  destination?: string
+  chosen: Lang | null
+  onSignedIn?: () => void
+}) {
   const { requestLink, redeem } = useStore()
   const { t } = useT()
   const copy = t.auth.home
-  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState('')
   const [retryAt, setRetryAt] = useState(0)
@@ -75,8 +76,9 @@ export function RequestLinkForm({ destination, chosen }: { destination?: string;
     setFailed(null)
     try {
       await redeem({ email: sentTo, code }, chosen)
-      forgetSignInToken()
-      navigate('/', { replace: true, state: { destination } })
+      // Home already routes the signed-in person to their project. Only a form
+      // on the expired link page needs to leave that page first.
+      onSignedIn?.()
     } catch (failure) {
       setFailed(failure instanceof ApiError ? failure.key : 'generic')
       setBusy(false)
