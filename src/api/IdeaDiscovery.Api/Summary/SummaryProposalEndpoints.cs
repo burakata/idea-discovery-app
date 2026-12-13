@@ -114,7 +114,7 @@ public static class SummaryProposalEndpoints
                 catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return Invalid(); }
                 if (body is null) return Invalid();
             }
-            else if (http.Request.ContentLength > 0) return Invalid();
+            else if (LeadEndpoints.HasBody(http.Request)) return Invalid();
             else body = new ApproveRequest(null, null);
 
             // Early or Open only: nothing the AI wrote moves to Confirmed.

@@ -3,6 +3,7 @@ using System.Text.Json;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Lead;
 using Microsoft.Extensions.DependencyInjection;
+using static IdeaDiscovery.Api.Tests.AiModesTestSupport;
 using static IdeaDiscovery.Api.Tests.LeadHelpers;
 using static IdeaDiscovery.Api.Tests.LeadTestSupport;
 using static IdeaDiscovery.Api.Tests.SummaryProposalsTestSupport;
@@ -162,6 +163,43 @@ public class ProjectInstructionsTests
         Assert.Equal(1, context.Split("<message number=").Length - 1);
         Assert.True(context.IndexOf("</project>", StringComparison.Ordinal) < context.IndexOf("<project_instructions>", StringComparison.Ordinal));
         Assert.Equal(2, r.Host.Db(db => db.LeadDrafts.Single(d => d.Id == draft.Id).InstructionsVersion));
+    }
+
+    [Fact]
+    public async Task Automatic_receives_only_public_context_and_switching_modes_cannot_release_a_private_draft()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        Assert.Equal(HttpStatusCode.OK, (await Save(r.Burak, r.ProjectId, "PRIVATE-INSTRUCTIONS", "PRIVATE-TR")).StatusCode);
+        var guide = new
+        {
+            conversationNumber = r.Number, topic = new { en = "Public topic", tr = "Acik konu" },
+            questions = new[] { new { en = "PRIVATE-QUESTION?", tr = "PRIVATE-SORU?" } },
+        };
+        Assert.Equal(HttpStatusCode.OK, (await r.Burak.Put($"/consultant/projects/{r.ProjectId}/outputs/next-guide", guide)).StatusCode);
+
+        await r.SetModeOk("automatic");
+        f.QueueAnswer("A public answer.");
+        await r.OwnerSays("@Lead What should we discuss?");
+        var posted = await r.Burak.WaitForState(r.ProjectId, "published");
+        var context = Assert.Single(FakeOf(f).Calls).Context;
+        Assert.Contains("Public topic", context);
+        Assert.DoesNotContain("PRIVATE-", context);
+        Assert.Null(f.WithDb(db => db.LeadDrafts.Single(d => d.Id == posted.Id).InstructionsVersion));
+
+        await r.SetModeOk("review");
+        var gate = r.HoldNextAnswer();
+        await r.OwnerSays("Review this instead.");
+        await r.WaitForModelCalls(2);
+        var reviewed = FakeOf(f).Calls.Last().Context;
+        Assert.Contains("PRIVATE-INSTRUCTIONS", reviewed);
+        Assert.Contains("PRIVATE-QUESTION", reviewed);
+        await r.SetModeOk("automatic");
+        gate.Release("PRIVATE-INSTRUCTIONS");
+        await r.Burak.WaitForState(r.ProjectId, "ready");
+        await r.AssertOwnersSeeAssistantMessages(1);
+        foreach (var owner in new[] { r.Owner1, r.Owner2 })
+            Assert.DoesNotContain("PRIVATE-", await owner.EverythingRead(r.ProjectId, r.Number));
     }
 
     [Fact]

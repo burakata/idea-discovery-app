@@ -7,7 +7,7 @@ namespace IdeaDiscovery.Api.Lead;
 
 // What the model is shown for one draft (PRD section 10, minimum context; decision R11):
 // the project's title and introduction in every language, then Burak's instructions for
-// the project (its current version, when it has text), what he has approved for it
+// the project (only when review is required), what he has approved for it
 // (ApprovedOutputs: the snapshot, the job flow, this discussion's guide), which discussion this is,
 // then the current conversation's newest messages in order (each in its own marked
 // block, so a message can never pass for another speaker or for an instruction), then
@@ -48,7 +48,7 @@ public static class LeadContext
 
     public static async Task<Built?> BuildAsync(
         AppDbContext db, Guid projectId, Guid conversationId, string language, CancellationToken ct,
-        Guid? calledByMessageId = null, IReadOnlyList<string>? facilitator = null)
+        Guid? calledByMessageId = null, IReadOnlyList<string>? facilitator = null, bool requiresReview = true)
     {
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
@@ -56,9 +56,10 @@ public static class LeadContext
         if (window is null) return null;
 
         var text = new StringBuilder();
-        var instructions = await LoadInstructionsAsync(db, projectId, ct);
+        // A model whose words can go straight to owners must never receive private project text.
+        var instructions = requiresReview ? await LoadInstructionsAsync(db, projectId, ct) : null;
         AppendProject(text, project, instructions);
-        text.Append(await ApprovedOutputs.BlockAsync(db, projectId, window.Number, ct));
+        text.Append(await ApprovedOutputs.BlockAsync(db, projectId, window.Number, ct, includeQuestions: requiresReview));
         AppendMessages(text, window);
         // A member called the Lead with @Lead: say who, so the reply goes to them. The name is
         // escaped like every other name.
