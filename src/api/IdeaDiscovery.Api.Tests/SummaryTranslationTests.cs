@@ -150,7 +150,7 @@ public class SummaryTranslationTests
         await WaitUntil(() => Rows(f).Count == 1, "the translation");
 
         if (how == "right") await r.Owner2.ReactOk(r.ProjectId, statement, "right");
-        else Assert.Equal(System.Net.HttpStatusCode.OK, (await r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true))).StatusCode);
+        else Assert.Equal(System.Net.HttpStatusCode.OK, (await r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true), new { version = 1 })).StatusCode);
 
         Assert.Empty(Rows(f));
         await Task.Delay(Quiet);

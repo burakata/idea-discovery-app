@@ -18,7 +18,7 @@ public static class SummaryEndpoints
 {
     public const int MaxTextLength = 1000;
 
-    private sealed record ReactionRequest(string? Kind, string? Correction);
+    private sealed record ReactionRequest(int Version, string? Kind, string? Correction);
 
     private sealed record StatementRequest(
         Dictionary<string, string?>? Text, string? Group, string? Source, List<Guid>? SaidBy);
@@ -43,12 +43,12 @@ public static class SummaryEndpoints
             if (ProjectAccess.IsConsultant(http.User)) return Refused("consultant_cannot_react");
 
             var body = await ReadBody<ReactionRequest>(http);
-            if (body is null || !TryParse<SummaryReactionKind>(body.Kind, out var kind)) return Invalid();
+            if (body is null || body.Version < 1 || !TryParse<SummaryReactionKind>(body.Kind, out var kind)) return Invalid();
             var correction = string.IsNullOrWhiteSpace(body.Correction)
                 ? null : ConversationEndpoints.Clean(body.Correction, MaxTextLength);
             if (!string.IsNullOrWhiteSpace(body.Correction) && (correction is null || kind != SummaryReactionKind.NotRight))
                 return Invalid();
-            return await React(db, http, clock, translations, project.Id, statementId, kind, correction);
+            return await React(db, http, clock, translations, project.Id, statementId, body.Version, kind, correction);
         }).RequireRateLimiting(ConversationEndpoints.PostRateLimit)
           .WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
@@ -59,8 +59,11 @@ public static class SummaryEndpoints
             var project = await ProjectAccess.FindAsync(db, http.User, projectId);
             if (project is null) return Results.NotFound();
             if (ProjectAccess.IsConsultant(http.User)) return Refused("consultant_cannot_react");
-            return await React(db, http, clock, translations, project.Id, statementId, null, null);
-        }).RequireRateLimiting(ConversationEndpoints.PostRateLimit);
+            var body = await ReadBody<ReactionRequest>(http);
+            if (body is null || body.Version < 1) return Invalid();
+            return await React(db, http, clock, translations, project.Id, statementId, body.Version, null, null);
+        }).RequireRateLimiting(ConversationEndpoints.PostRateLimit)
+          .WithMetadata(new RequestSizeLimitAttribute(ConversationEndpoints.MaxBodyBytes));
 
         var consultant = app.MapGroup("/consultant").RequireAuthorization(SessionValidation.ConsultantPolicy);
 
@@ -185,7 +188,7 @@ public static class SummaryEndpoints
     // An owner's reaction (kind) or its removal (kind null) on an Early statement of this project.
     private static async Task<IResult> React(
         AppDbContext db, HttpContext http, TimeProvider clock, TranslationQueue translations, Guid projectId,
-        Guid statementId, SummaryReactionKind? kind, string? correction)
+        Guid statementId, int version, SummaryReactionKind? kind, string? correction)
     {
         var reactor = SessionValidation.UserId(http.User)!.Value;
         var now = clock.GetUtcNow().UtcDateTime;
@@ -203,6 +206,8 @@ public static class SummaryEndpoints
                 .SingleOrDefaultAsync();
             if (statement is null) return Results.NotFound();
             if (statement.Group != SummaryGroup.Early) return Conflict("not_early");
+            // An answer belongs to the wording the owner saw. Check it under the write lock.
+            if (statement.Version != version) return Conflict("statement_changed");
 
             var reaction = await db.SummaryReactions
                 .SingleOrDefaultAsync(r => r.StatementId == statementId && r.UserId == reactor);
