@@ -10,9 +10,11 @@ TestResults/
 *.db-wal
 emails/
 
-# Server settings and secrets (only .env.example is committed)
-.env
-deploy/.env
+# Local settings at any depth. Only the server template and public Vite modes ship.
+.env*
+!deploy/.env.example
+!src/web/.env.api
+!src/web/.env.demo
 tools/deploy.local.psd1
 
 *.tsbuildinfo
