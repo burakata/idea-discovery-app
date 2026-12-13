@@ -28,6 +28,137 @@ const json = (body: unknown, status = 200) =>
 const empty = (status: number) => new Response(null, { status })
 const owner = { id: 'u1', displayName: 'Elif Yıldız', uiLanguage: 'tr', isConsultant: false }
 
+describe('sign-in in this browser', () => {
+  const email = 'elif@example.test'
+  const path = '/projects/fe57dffd-12de-47a8-8cc7-a1a7b9987c7d/summary'
+  const other = { ...owner, id: 'u2', displayName: 'Ayşe' }
+
+  it('sends only an ordinary room path and submits a code with leading zeroes without storing it', async () => {
+    const requests: unknown[] = []
+    const events: unknown[][] = []
+    const saved: Record<string, string> = {}
+    const s = createApiSession({
+      announceChange: (...args) => events.push(args),
+      storage: { getItem: () => null, setItem: (key, value) => void (saved[key] = value) },
+      fetch: async (input, init) => {
+        if (input === '/api/auth/csrf') return json({ token: 'csrf' })
+        if (input === '/api/projects') return json([])
+        requests.push([input, JSON.parse(String(init?.body)), new Headers(init?.headers).get('X-Expected-User')])
+        if (input === '/api/auth/redeem') return json(owner)
+        return empty(202)
+      },
+    })
+    await s.requestLink(email, '//somewhere.example')
+    await s.requestLink(email, path)
+    await s.redeem({ email, code: '001234' }, null)
+    expect(requests).toEqual([
+      ['/api/auth/request-link', { email }, 'guest'],
+      ['/api/auth/request-link', { email, destination: path }, 'guest'],
+      ['/api/auth/redeem', { email, code: '001234' }, 'guest'],
+    ])
+    expect(s.getState().me?.id).toBe(owner.id)
+    expect(events).toEqual([[]])
+    expect(Object.values(saved)).toEqual(['tr'])
+    await s.signOut()
+    expect(events).toEqual([[], []])
+  })
+
+  it('keeps the current account and projects when the link or code is refused', async () => {
+    const s = session((url) => {
+      if (url === '/api/auth/me') return json(owner)
+      if (url === '/api/auth/redeem') return json({ error: 'link_not_valid' }, 400)
+      return json([{ id: 'p1', titleEn: 'Shop' }])
+    })
+    await s.start()
+    for (const credential of ['used-link', { email, code: '000000' }]) {
+      await expect(s.redeem(credential, null)).rejects.toMatchObject({ code: 'link_not_valid' })
+      expect(s.getState().me?.id).toBe(owner.id)
+      expect(s.getState().projects?.[0].id).toBe('p1')
+    }
+    expect(s.calls).not.toContain('POST /api/auth/sign-out')
+  })
+
+  it('announces a successful claim', async () => {
+    let changes = 0
+    const s = createApiSession({
+      announceChange: () => { changes++ },
+      fetch: async input => {
+        if (input === '/api/auth/csrf') return json({ token: 'csrf' })
+        if (input === '/api/join/claim') return json({ ...owner, uiLanguage: 'en' })
+        return json([])
+      },
+    })
+    await s.joinContinue()
+    expect(changes).toBe(1)
+  })
+
+  it('switches to the other account on a signal and rechecks on focus after a missed sign-out', async () => {
+    let current: typeof owner | null = owner
+    const s = session(url => {
+      if (!current) return empty(401)
+      return url === '/api/auth/me' ? json(current) : json([{ id: current.id, titleEn: 'Title' }])
+    })
+    await s.start()
+    current = other
+    await s.sessionChanged()
+    expect(s.getState().me?.id).toBe(other.id)
+    expect(s.getState().projects?.[0].id).toBe(other.id)
+    current = null
+    await s.checkSession()
+    expect(s.getState()).toMatchObject({ me: null, projects: null, status: 'signedOut' })
+  })
+
+  it('leaves the page alone on a signal or focus when the account is the same', async () => {
+    const s = session(url => (url === '/api/auth/me' ? json(owner) : json([{ id: 'p1', titleEn: 'Shop' }])))
+    await s.start()
+    const before = s.getState()
+    let changes = 0
+    s.subscribe(() => changes++)
+    s.calls.length = 0
+    await s.sessionChanged()
+    // Focus, pageshow and visibilitychange together ask only once.
+    await Promise.all([s.checkSession(), s.checkSession(), s.checkSession()])
+    expect(changes).toBe(0)
+    expect(s.getState()).toBe(before)
+    expect(s.calls).toEqual(['GET /api/auth/me', 'GET /api/auth/me'])
+  })
+
+  it('says the person was signed out when the server reports a changed session and then nobody', async () => {
+    let ended = false
+    const s = session(url => {
+      if (ended) return url === '/api/auth/me' ? empty(401) : json({ error: 'session_changed' }, 409)
+      return url === '/api/auth/me' ? json(owner) : json([])
+    })
+    await s.start()
+    ended = true
+    await s.loadProjects()
+    await expect.poll(() => s.getState().status).toBe('signedOut')
+    expect(s.getState()).toMatchObject({ me: null, projects: null, notice: 'signedOut' })
+  })
+
+  it('recovers from a missed signal when a read would use a different identity', async () => {
+    let current = owner
+    const reads: unknown[] = []
+    const s = createApiSession({
+      fetch: async (input, init) => {
+        const expected = new Headers(init?.headers).get('X-Expected-User')
+        reads.push([input, expected])
+        if (input === '/api/auth/me') return json(current)
+        if (expected !== current.id) return json({ error: 'session_changed' }, 409)
+        return json([{ id: current.id, titleEn: 'Title' }])
+      },
+    })
+    await s.start()
+    current = other
+    await s.loadProjects()
+    await expect.poll(() => s.getState().projects?.[0].id).toBe(other.id)
+    expect(reads).toEqual([
+      ['/api/auth/me', null], ['/api/projects', owner.id], ['/api/projects', owner.id],
+      ['/api/auth/me', null], ['/api/projects', other.id],
+    ])
+  })
+})
+
 describe('a 401 on the project list', () => {
   it('signs the person out and keeps the "signed out" notice', async () => {
     const s = session((url) => (url === '/api/auth/me' ? json(owner) : json({}, 401)))

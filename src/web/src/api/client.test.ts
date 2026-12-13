@@ -90,6 +90,33 @@ describe('error codes', () => {
 })
 
 describe('CSRF token', () => {
+  it('keeps the original identity on a retry and refreshes on mismatch without replaying the change', async () => {
+    const { send, calls } = fakeFetch([
+      json({ token: 'OLD' }), json({ error: 'request_refused' }, 403),
+      json({ token: 'NEW' }), json({ error: 'session_changed' }, 409),
+    ])
+    let refreshes = 0
+    let viewer = 'one'
+    const api = createApiClient({
+      fetch: send,
+      expectedUser: () => viewer,
+      onSessionChanged: () => { refreshes++ },
+    })
+    const write = api.put('/me/language', { language: 'tr' })
+    viewer = 'two'
+    await expect(write).rejects.toMatchObject({ status: 409, code: 'session_changed' })
+    expect(calls.map((call) => call.headers['X-Expected-User'])).toEqual([undefined, 'one', undefined, 'one'])
+    expect(refreshes).toBe(1)
+  })
+
+  it('cancels an in-flight change when a tab signal arrives during token acquisition', async () => {
+    const { send, calls } = fakeFetch([json({ token: 'OLD' })])
+    const api = createApiClient({ fetch: send })
+    const change = api.post('/auth/sign-out')
+    api.forgetCsrfToken()
+    await expect(change).rejects.toMatchObject({ code: 'session_changed' })
+    expect(calls.map((call) => call.url)).toEqual(['/api/auth/csrf'])
+  })
   it('is not asked for on a GET', async () => {
     const { send, calls } = fakeFetch([json([])])
     await createApiClient({ fetch: send }).get('/projects')

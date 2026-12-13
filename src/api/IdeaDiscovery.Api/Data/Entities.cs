@@ -191,6 +191,9 @@ public class SignInToken
     public Guid Id { get; set; }
     // Hash of the token. The raw token is never stored.
     public string TokenHash { get; set; } = "";
+    // Only a requested sign-in email also offers a short code. Both spend this row.
+    public string? CodeHash { get; set; }
+    public int FailedCodeAttempts { get; set; }
     public TokenPurpose Purpose { get; set; }
     public Guid? InvitationId { get; set; }
     public Guid? UserId { get; set; }

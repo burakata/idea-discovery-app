@@ -64,6 +64,7 @@ public class ProductionReadinessTests
     private const string To = "owner.person@example.com";
     private const string Subject = "Your sign-in link";
     private const string Body = "Open https://rooms.test/sign-in#t=secret-token-value";
+    private const string Html = "<p>Do not log 001234</p>";
     private const string ApiKey = "re_test_key_not_real";
 
     private sealed class Resend
@@ -84,17 +85,18 @@ public class ProductionReadinessTests
             });
         }
 
-        public Task Send() => Sender.SendAsync(To, Subject, Body, CancellationToken.None);
+        public Task Send() => Sender.SendAsync(To, Subject, new EmailBody(Body, Html), CancellationToken.None);
 
         public string KeyOf(int call) => Handler.Calls[call].Request.Headers.GetValues("Idempotency-Key").Single();
 
         public void AssertNothingSensitiveLogged() =>
             Assert.DoesNotContain(Log.Lines, l =>
-                l.Contains(To) || l.Contains(Subject) || l.Contains("secret-token-value") || l.Contains("/sign-in") || l.Contains(ApiKey));
+                l.Contains(To) || l.Contains(Subject) || l.Contains("secret-token-value") || l.Contains("/sign-in")
+                || l.Contains("001234") || l.Contains(ApiKey));
     }
 
     [Fact]
-    public async Task Resend_gets_the_bearer_key_sender_recipient_subject_and_text()
+    public async Task Resend_gets_the_bearer_key_sender_recipient_subject_text_and_html()
     {
         var r = new Resend();
         r.Handler.Then(HttpStatusCode.OK);
@@ -111,6 +113,7 @@ public class ProductionReadinessTests
         Assert.Equal(To, json.RootElement.GetProperty("to").EnumerateArray().Single().GetString());
         Assert.Equal(Subject, json.RootElement.GetProperty("subject").GetString());
         Assert.Equal(Body, json.RootElement.GetProperty("text").GetString());
+        Assert.Equal(Html, json.RootElement.GetProperty("html").GetString());
         Assert.Empty(r.Delays);
     }
 
@@ -249,7 +252,7 @@ public class ProductionReadinessTests
         r.Handler.ThenTimeout();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            r.Sender.SendAsync(To, Subject, Body, cancel.Token));
+            r.Sender.SendAsync(To, Subject, new EmailBody(Body, Html), cancel.Token));
 
         Assert.Single(r.Handler.Calls);
     }

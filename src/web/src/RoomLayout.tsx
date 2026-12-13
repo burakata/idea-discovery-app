@@ -79,7 +79,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
 
   // The project is gone, or this person is not in it. The api client has set the notice.
   // A 401 signs the person out, and the signed-in route above sends them home.
-  if (problem instanceof ApiError && problem.status === 404) return <Navigate to="/" replace />
+  if (problem instanceof ApiError && problem.status === 404) return <Navigate to="/projects" replace />
 
   const failureNotice = problem ? (
     <>

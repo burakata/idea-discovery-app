@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using IdeaDiscovery.Api.Auth;
 using IdeaDiscovery.Api.Data;
 using IdeaDiscovery.Api.Mail;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +21,9 @@ public class RequestLinkTests
     {
         public string Link => Body.Split('\n').Single(l => l.StartsWith(RoomsFactory.BaseUrl)).Trim();
         public string Token => RoomsFactory.TokenOf(Link);
+        public string Code => Body.Split('\n', StringSplitOptions.TrimEntries)
+            .Single(l => l.Length == 6 && l.All(char.IsAsciiDigit));
+        public string WrongCode => Code == "000000" ? "000001" : "000000";
     }
 
     private sealed class CapturingSender : IEmailSender
@@ -28,15 +32,15 @@ public class RequestLinkTests
         public int FailNext;
         public string? LastFailedBody;
 
-        public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+        public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
         {
             if (Interlocked.Exchange(ref FailNext, 0) == 1)
             {
-                LastFailedBody = body;
+                LastFailedBody = body.Text;
                 // Deliberately holds the body, and so the link: logging the message would leak it.
-                throw new IOException("disk full: " + body);
+                throw new IOException("disk full: " + body.Text);
             }
-            Messages.Enqueue(new Sent(to, subject, body));
+            Messages.Enqueue(new Sent(to, subject, body.Text));
             return Task.CompletedTask;
         }
     }
@@ -135,6 +139,7 @@ public class RequestLinkTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(id, (await person.Json(first)).GetProperty("id").GetGuid());
         Assert.Equal(HttpStatusCode.BadRequest, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
     }
 
     [Fact]
@@ -244,10 +249,277 @@ public class RequestLinkTests
         var sent = await h.Settled();
 
         Assert.Equal(2, sent.Count);
+        Assert.NotEqual(sent[0].Code, sent[1].Code);
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent[0], sent[0].Code));
         Assert.Equal(HttpStatusCode.BadRequest, (await h.NewPerson().Redeem(sent[0].Token)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent[1].Token)).StatusCode);
         Assert.Null(h.F.WithDb(db => db.SignInTokens.Single(t => t.InvitationId == invitation).RevokedAt));
     }
+
+    private static Task<HttpResponseMessage> RedeemCode(Person person, Sent sent, string code) =>
+        person.Post("/auth/redeem", new { email = sent.To, code });
+
+    private static async Task AssertInvalid(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("""{"error":"link_not_valid"}""", await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<Sent> Requested(Harness h)
+    {
+        h.Member();
+        await AssertEmptyAccepted(await h.Ask(h.NewPerson(), "owner@example.com"));
+        return Assert.Single(await h.Settled());
+    }
+
+    [Fact]
+    public async Task A_code_creates_the_same_session_once_and_spends_the_link_too()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var row = h.F.WithDb(db => db.SignInTokens.Single());
+        var hasher = h.F.Services.GetRequiredService<TokenHasher>();
+        Assert.Equal(hasher.HashCodeFor(row.Id, sent.Code), row.CodeHash);
+        Assert.NotEqual(hasher.HashCodeFor(Guid.NewGuid(), sent.Code), row.CodeHash);
+        Assert.DoesNotContain(sent.Code, sent.Subject);
+        h.F.Clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
+        var person = h.NewPerson();
+        for (var i = 0; i < 4; i++) await AssertInvalid(await RedeemCode(person, sent, sent.WrongCode));
+        var response = await person.Post("/auth/redeem", new { email = "  Owner@Example.COM ", code = sent.Code });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(row.UserId, (await person.Json(response)).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await person.Me()).StatusCode);
+        Assert.Equal(h.F.Now.AddDays(30), h.F.WithDb(db => db.UserSessions.Single().ExpiresAt));
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
+        await AssertInvalid(await h.NewPerson().Redeem(sent.Token));
+        Assert.Single(h.F.WithDb(db => db.AuditEvents.Where(a => a.Action == "sign_in").ToList()));
+    }
+
+    // A new request revokes the older row, so this state should not arise. It must not break sign-in.
+    [Fact]
+    public async Task Two_live_codes_for_one_person_leave_the_newest_working()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var hasher = h.F.Services.GetRequiredService<TokenHasher>();
+        h.F.WithDb(db =>
+        {
+            var older = new SignInToken
+            {
+                Id = Guid.NewGuid(), Purpose = TokenPurpose.SignIn, UserId = db.SignInTokens.Single().UserId,
+                TokenHash = hasher.Hash("older"), CreatedAt = h.F.Now.AddMinutes(-1), ExpiresAt = h.F.Now.AddMinutes(29),
+            };
+            older.CodeHash = hasher.HashCodeFor(older.Id, sent.WrongCode);
+            db.SignInTokens.Add(older);
+            db.SaveChanges();
+            return 0;
+        });
+
+        Assert.Equal(HttpStatusCode.OK, (await RedeemCode(h.NewPerson(), sent, sent.Code)).StatusCode);
+    }
+
+    [Fact]
+    public async Task At_ten_minutes_the_code_expires_but_the_link_still_works()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        h.F.Clock.Advance(TimeSpan.FromMinutes(10));
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Five_wrong_codes_across_browsers_disable_only_the_code_even_in_parallel()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var people = Enumerable.Range(0, 7).Select(_ => h.NewPerson()).ToList();
+        var responses = await Task.WhenAll(people.Select(p => Task.Run(() => RedeemCode(p, sent, sent.WrongCode))));
+        foreach (var response in responses) await AssertInvalid(response);
+        Assert.Equal(5, h.F.WithDb(db => db.SignInTokens.Single().FailedCodeAttempts));
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
+        Assert.Equal(0, h.F.WithDb(db => db.UserSessions.Count()));
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    // The newest email after asking once more. Its code is null when the email offers the link alone.
+    private static async Task<(Sent Email, string? Code)> AskAgain(Harness h)
+    {
+        await AssertEmptyAccepted(await h.Ask(h.NewPerson(), "owner@example.com"));
+        var email = (await h.Settled())[^1];
+        var code = email.Body.Split('\n', StringSplitOptions.TrimEntries)
+            .SingleOrDefault(l => l.Length == 6 && l.All(char.IsAsciiDigit));
+        return (email, code);
+    }
+
+    // Each new request revokes the row before it, whose failures must still count.
+    [Fact]
+    public async Task Ten_wrong_codes_in_a_day_stop_the_codes_until_they_are_a_day_old()
+    {
+        using var h = new Harness();
+        h.Member();
+        async Task Guess(Sent email, int times)
+        {
+            for (var i = 0; i < times; i++) await AssertInvalid(await RedeemCode(h.NewPerson(), email, email.WrongCode));
+        }
+
+        await Guess((await AskAgain(h)).Email, 5);
+        await Guess((await AskAgain(h)).Email, 4);
+        var afterNine = await AskAgain(h);
+        Assert.NotNull(afterNine.Code);
+        await Guess(afterNine.Email, 1);
+
+        h.F.Clock.Advance(TimeSpan.FromMinutes(61)); // past the hourly limit on requests
+        var afterTen = await AskAgain(h);
+        Assert.Null(afterTen.Code);
+        Assert.Null(h.F.WithDb(db => db.SignInTokens.OrderByDescending(t => t.CreatedAt).First().CodeHash));
+
+        h.F.Clock.Advance(TimeSpan.FromHours(24));
+        Assert.NotNull((await AskAgain(h)).Code);
+    }
+
+    // The newest code has guesses of its own left; the person's day does not.
+    [Fact]
+    public async Task At_ten_wrong_codes_in_a_day_an_unused_code_is_refused_even_in_parallel()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var hasher = h.F.Services.GetRequiredService<TokenHasher>();
+        h.F.WithDb(db =>
+        {
+            db.SignInTokens.Add(new SignInToken
+            {
+                Id = Guid.NewGuid(), Purpose = TokenPurpose.SignIn, UserId = db.SignInTokens.Single().UserId,
+                TokenHash = hasher.Hash("older"), CreatedAt = h.F.Now.AddHours(-23),
+                ExpiresAt = h.F.Now.AddHours(-22), RevokedAt = h.F.Now.AddHours(-22), FailedCodeAttempts = 9,
+            });
+            db.SaveChanges();
+            return 0;
+        });
+
+        var people = Enumerable.Range(0, 6).Select(_ => h.NewPerson()).ToList();
+        foreach (var response in await Task.WhenAll(people.Select(p => Task.Run(() => RedeemCode(p, sent, sent.WrongCode)))))
+            await AssertInvalid(response);
+
+        Assert.Equal(10, h.F.WithDb(db => db.SignInTokens.Sum(t => t.FailedCodeAttempts)));
+        await AssertInvalid(await RedeemCode(h.NewPerson(), sent, sent.Code));
+        Assert.Equal(7, h.F.WithDb(db => db.AuditEvents.Count(a => a.Action == "sign_in_failed")));
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    // One commit for the count and the audit entry: if one cannot be written, neither is.
+    [Fact]
+    public async Task A_wrong_code_saves_its_count_and_its_audit_entry_together()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        h.F.WithDb(db => db.Database.ExecuteSqlRaw(
+            "CREATE TRIGGER no_audit BEFORE INSERT ON AuditEvents BEGIN SELECT RAISE(ABORT, 'no'); END"));
+
+        await Record.ExceptionAsync(() => RedeemCode(h.NewPerson(), sent, sent.WrongCode));
+
+        Assert.Equal(0, h.F.WithDb(db => db.SignInTokens.Single().FailedCodeAttempts));
+    }
+
+    [Fact]
+    public async Task The_link_only_email_still_signs_in()
+    {
+        using var h = new Harness();
+        await Requested(h);
+        h.F.WithDb(db => db.SignInTokens.ExecuteUpdate(s => s.SetProperty(t => t.FailedCodeAttempts, 10)));
+
+        var (email, code) = await AskAgain(h);
+
+        Assert.Null(code);
+        Assert.DoesNotContain("code", email.Body);
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(email.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Parallel_use_of_a_link_and_its_code_creates_exactly_one_session()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var people = Enumerable.Range(0, 6).Select(_ => h.NewPerson()).ToList();
+        var responses = await Task.WhenAll(people.Select((p, i) => Task.Run(() =>
+            i % 2 == 0 ? p.Redeem(sent.Token) : RedeemCode(p, sent, sent.Code))));
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        foreach (var response in responses.Where(r => r.StatusCode != HttpStatusCode.OK)) await AssertInvalid(response);
+        Assert.Equal(1, h.F.WithDb(db => db.UserSessions.Count()));
+    }
+
+    [Fact]
+    public async Task A_code_requires_its_address_exactly_six_digits_and_the_usual_request_protections()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var person = h.NewPerson();
+        var email = sent.To;
+        var valid = new { email, code = sent.Code };
+        Assert.Equal(HttpStatusCode.Forbidden, (await person.Post("/auth/redeem", valid, csrf: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await person.Post("/auth/redeem", valid, origin: "https://evil.test")).StatusCode);
+        await AssertInvalid(await person.Post("/auth/redeem", new { email = "nobody@example.com", code = sent.Code }));
+        await AssertInvalid(await person.Post("/auth/redeem", new { email, code = "１２３４５６" }));
+        await AssertInvalid(await person.Post("/auth/redeem", new { email, code = "12345" }));
+        await AssertInvalid(await person.Post("/auth/redeem", new { email, code = 123456 }));
+        await AssertInvalid(await person.Post("/auth/redeem", new { email, code = sent.Code, token = sent.Token }));
+        Assert.Equal(0, h.F.WithDb(db => db.SignInTokens.Single().FailedCodeAttempts));
+        Assert.Equal(HttpStatusCode.OK, (await person.Post("/auth/redeem", valid)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Codes_and_links_share_the_same_IP_limit()
+    {
+        using var h = new Harness();
+        var sent = await Requested(h);
+        var person = h.NewPerson();
+        for (var i = 0; i < 10; i++) await AssertInvalid(await person.Redeem("guess"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await RedeemCode(person, sent, sent.Code)).StatusCode);
+        Assert.Null(h.F.WithDb(db => db.SignInTokens.Single().UsedAt));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/discussion")]
+    [InlineData("/discussion?c=23")]
+    [InlineData("/summary")]
+    public async Task A_member_can_return_to_a_room_from_the_email_fragment(string suffix)
+    {
+        using var h = new Harness();
+        h.Member();
+        var id = h.F.WithDb(db => db.ProjectMembers.Single().ProjectId);
+        var destination = $"/projects/{id}{suffix}";
+        await AssertEmptyAccepted(await h.NewPerson().Post("/auth/request-link", new { email = "owner@example.com", destination }));
+        var sent = Assert.Single(await h.Settled());
+        Assert.Equal($"{RoomsFactory.BaseUrl}/sign-in#t={sent.Token}&next={Uri.EscapeDataString(destination)}", sent.Link);
+        Assert.Equal(HttpStatusCode.OK, (await h.NewPerson().Redeem(sent.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_untrusted_or_non_member_destination_is_dropped_before_sending()
+    {
+        using var h = new Harness();
+        h.Member();
+        var project = h.F.WithDb(db => db.ProjectMembers.Single().ProjectId);
+        foreach (var destination in new[] { $"/projects/{h.F.SeedProject()}", "https://evil.test", $"/projects/{project}/summary?c=1" })
+            await AssertEmptyAccepted(await h.NewPerson().Post("/auth/request-link", new { email = "owner@example.com", destination }));
+        var sent = await h.Settled();
+        Assert.Equal(3, sent.Count);
+        Assert.All(sent, m => Assert.Equal($"{RoomsFactory.BaseUrl}/sign-in#t={m.Token}", m.Link));
+    }
+
+    [Theory]
+    [InlineData("/discussion?c=0")]
+    [InlineData("/discussion?c=-1")]
+    [InlineData("/discussion?c=1&next=evil")]
+    [InlineData("/discussion?c=2147483648")]
+    [InlineData("/discussion#token")]
+    [InlineData("/discussion%3Fc=1")]
+    [InlineData("/../consultant")]
+    [InlineData("/summary\n")]
+    public void Only_exact_room_routes_can_be_queued(string suffix) =>
+        Assert.Null(SignInDestination.Parse($"/projects/{Guid.NewGuid()}{suffix}"));
 
     // ---- Limits ----
     [Fact]
@@ -382,6 +654,8 @@ public class RequestLinkTests
         Assert.Contains(h.Log.Lines, l => l.Contains("could not be sent"));
         var failed = Assert.IsType<string>(h.Sender.LastFailedBody);
         var token = new Sent("a@example.com", "", failed).Token;
+        var code = new Sent("a@example.com", "", failed).Code;
+        Assert.DoesNotContain(h.Log.Lines, line => line.Contains(code));
         AssertNothingSecretLogged(h, token, "a@example.com");
     }
 
@@ -437,6 +711,8 @@ public class RequestLinkTests
             Assert.Contains("To: owner@example.com", text);
             Assert.Contains("From: Idea Discovery Rooms <no-reply@example.test>", text);
             Assert.Contains(RoomsFactory.BaseUrl + "/sign-in#t=", text);
+            Assert.Contains("multipart/alternative", text);
+            Assert.Contains("text/html", text);
         }
         finally
         {

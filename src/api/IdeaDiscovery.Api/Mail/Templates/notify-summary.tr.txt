@@ -1,0 +1,12 @@
+Subject: "{project}" projesinde yanıtınız bekleniyor
+
+Merhaba {name},
+
+"{project}" projesinin ortak özetinde gözden geçirmenizi istediğimiz bir güncelleme var. Fikrinizi doğru anlayıp anlamadığımızı bize bildirebilirsiniz.
+
+Özeti incele
+{link}
+
+Bu e-postayı Idea Discovery Rooms’ta bu projede yer aldığınız için alıyorsunuz. Giriş yapmanız istenirse e-posta adresinizi kullanın.
+
+Bu proje için günde en fazla bir e-posta gönderiyoruz. Projeyi açana kadar yeni bir e-posta göndermiyoruz. Dilerseniz uygulamada "Beni bekleyen bir şey olduğunda bana e-posta gönder" seçeneğini kapatabilirsiniz.

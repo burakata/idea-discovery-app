@@ -85,9 +85,10 @@ Read before planning: the Phase 1 PRD,
   committed.
 - Read the model ID, the AI provider and the email service from
   configuration.
-- People sign in with one-time, expiring links (emailed or copied by Burak),
-  and see only the projects they are members of. The API has no way to sign
-  in without a link; only the browser demo simulates sign-in.
+- Invitations and links copied by Burak stay single-use and time-limited.
+  A returning member who requests an email can use its link or six-digit
+  code. Using either spends both. Only the browser demo simulates sign-in.
+  A bookmarked project path never grants access. Check membership on the server.
 
 ## Stack
 - Client: React + Vite + TypeScript in `src/web`. One client, two data
@@ -123,7 +124,7 @@ does Burak's queue of the Lead's drafts (approve, edit, reject, regenerate, and 
 Lead for one), and the Lead's summary suggestions on the same queue (ask, read with their sources,
 approve with or without an edit, reject); only Burak's private notes are demo-only. The API in `src/api` answers under `/api` (and
 at its root) and has deny-by-default access, a health endpoint, the M1 database, sign-in
-with one-time links and server-side sessions (`/auth/*`, `/consultant/*`),
+with one-time links, optional emailed codes and server-side sessions (`/auth/*`, `/consultant/*`),
 asking to join (`/join/*`), projects and members (`/projects`,
 `/consultant/projects`, `/me/language`), and invitations
 (`/consultant/projects/{id}/invitations`, `/consultant/invitations/{id}/revoke`),

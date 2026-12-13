@@ -46,10 +46,10 @@ public sealed class ResendEmailSender : IEmailSender
         _delay = delay;
     }
 
-    public async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+    public async Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
     {
         var idempotencyKey = Guid.NewGuid().ToString("N");
-        var payload = new { from = _settings.From, to = new[] { to }, subject, text = body };
+        var payload = new { from = _settings.From, to = new[] { to }, subject, text = body.Text, html = body.Html };
         var client = _clients.CreateClient(ClientName);
 
         for (var attempt = 1; ; attempt++)

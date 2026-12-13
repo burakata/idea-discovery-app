@@ -1,13 +1,18 @@
-Subject: Idea Discovery Rooms'a davet edildiniz
+Subject: {inviter} sizi iş fikrinizi konuşmaya davet etti
 
 Merhaba {name},
 
-{inviter}, sizi Idea Discovery Rooms'ta "{project}" hakkında konuşmaya davet etti. Fikrinizi kendi sözlerinizle anlatabileceğiniz ortak bir alan.
+İş fikrinizi birlikte değerlendirebilmemiz için "{project}" projesine özel bir alan oluşturdum.
 
-Katılmak için bu bağlantıyı kullanın:
+Size uygun bir zamanda düşüncelerinizi paylaşabilir, birkaç soruyu yanıtlayabilir ve ne kadar ilerlediğimize göz atabilirsiniz.
 
+{inviter}
+
+Projemi aç
 {link}
 
-Bağlantı yalnızca bir kez çalışır ve {days} gün sonra geçerliliğini yitirir. Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir.
+Şifre oluşturmanıza veya bir şey yüklemenize gerek yok.
+
+Bu davet size özel. Bağlantı yalnızca bir kez çalışır ve {days} gün sonra geçerliliğini yitirir. Lütfen bu e-postayı paylaşmayın. Bağlantıyı açan herkes sizin adınıza giriş yapabilir.
 
 Bu daveti beklemiyorsanız bu e-postayı yok sayabilirsiniz.

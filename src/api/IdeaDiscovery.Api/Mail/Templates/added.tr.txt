@@ -1,11 +1,12 @@
-Subject: Idea Discovery Rooms'ta bir projeye eklendiniz
+Subject: {inviter} sizi Idea Discovery Rooms’ta bir projeye ekledi
 
 Merhaba {name},
 
-{inviter}, sizi Idea Discovery Rooms'ta "{project}" projesine ekledi.
+{inviter} sizi "{project}" projesine ekledi. Artık sohbete katılabilir ve ortak özeti inceleyebilirsiniz.
 
-Giriş yapmak için bu bağlantıyı kullanın:
-
+Projemi aç
 {link}
 
-Bağlantı yalnızca bir kez çalışır ve {minutes} dakika sonra geçerliliğini yitirir. Süresi dolarsa giriş sayfasından yeni bir bağlantı isteyebilirsiniz. Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir.
+Size özel bu bağlantı yalnızca bir kez çalışır ve {minutes} dakika sonra geçerliliğini yitirir. Süresi dolarsa giriş sayfasından yeni bir bağlantı isteyebilirsiniz.
+
+Lütfen bu e-postayı paylaşmayın. Bağlantıyı açan herkes sizin adınıza giriş yapabilir.

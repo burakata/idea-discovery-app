@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IdeaDiscovery.Api.Tests;
 
-public sealed record SentMail(string To, string Subject, string Body)
+public sealed record SentMail(string To, string Subject, string Body, string Html = "")
 {
     public IReadOnlyList<string> Links =>
         Regex.Matches(Body, Regex.Escape(RoomsFactory.BaseUrl) + @"/sign-in#t=\S+").Select(m => m.Value).ToList();
@@ -24,9 +24,9 @@ public sealed class InviteHarness : IDisposable
     {
         public ConcurrentQueue<SentMail> Messages { get; } = new();
 
-        public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+        public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
         {
-            Messages.Enqueue(new SentMail(to, subject, body));
+            Messages.Enqueue(new SentMail(to, subject, body.Text, body.Html));
             return Task.CompletedTask;
         }
     }

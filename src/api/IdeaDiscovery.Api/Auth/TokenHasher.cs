@@ -18,6 +18,13 @@ public sealed class TokenHasher(AuthSettings settings)
     public string Hash(string token) =>
         Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(token)));
 
+    // A separate HMAC input for each email, even when two codes happen to match.
+    public string HashCodeFor(Guid id, string code) => Hash($"sign-in-code:{id:N}:{code}");
+
+    public bool MatchesCode(Guid id, string code, string hash) =>
+        CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(HashCodeFor(id, code)), Encoding.ASCII.GetBytes(hash));
+
     public static string NewToken() =>
         System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 }

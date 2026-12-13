@@ -32,6 +32,8 @@ public class InvitationsA15Tests
         Assert.Equal("invited", (await burak.Json(response)).GetProperty("kind").GetString());
         var mail = Assert.Single(await h.Settled());
         Assert.Equal("new.owner@example.com", mail.To);
+        Assert.EndsWith($"&next=%2Fprojects%2F{project}", Assert.Single(mail.Links));
+        Assert.Null(h.F.WithDb(db => db.SignInTokens.Single(t => t.InvitationId != null).CodeHash));
 
         var invitee = h.NewPerson();
         Assert.Equal(HttpStatusCode.OK, (await invitee.Redeem(mail.Token)).StatusCode);
@@ -129,6 +131,8 @@ public class InvitationsA15Tests
         var mail = Assert.Single(await h.Settled());
         Assert.Equal("existing@example.com", mail.To);
         Assert.Single(mail.Links); // one link only, and never a second, 7-day one
+        Assert.EndsWith($"&next=%2Fprojects%2F{project}", mail.Links[0]);
+        Assert.Null(h.F.WithDb(db => db.SignInTokens.Single(t => t.UserId == userId).CodeHash));
 
         h.F.Clock.Advance(TimeSpan.FromMinutes(31));
 

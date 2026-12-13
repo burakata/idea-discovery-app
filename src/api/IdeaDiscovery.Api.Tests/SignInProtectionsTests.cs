@@ -68,6 +68,42 @@ public class SignInProtectionsTests
     }
 
     [Fact]
+    public async Task A_stale_tab_cannot_redeem_as_guest_or_sign_out_a_different_person()
+    {
+        using var f = new RoomsFactory();
+        var ownerId = f.SeedOwner();
+        var token = await f.UserToken(ownerId);
+        var tab = f.NewPerson();
+        void Expect(string identity)
+        {
+            tab.Http.DefaultRequestHeaders.Remove("X-Expected-User");
+            tab.Http.DefaultRequestHeaders.Add("X-Expected-User", identity);
+        }
+        async Task Changed(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("session_changed", (await tab.Json(response)).GetProperty("error").GetString());
+        }
+
+        Expect(ownerId.ToString());
+        await Changed(await tab.Redeem(token));
+        Assert.Null(f.WithDb(db => db.SignInTokens.Single().UsedAt));
+        Expect("guest");
+        Assert.Equal(HttpStatusCode.OK, (await tab.Redeem(token)).StatusCode);
+        await Changed(await tab.Post("/auth/sign-out"));
+        Expect(f.ConsultantId().ToString());
+        await Changed(await tab.Post("/auth/sign-out"));
+        await Changed(await tab.Http.GetAsync("/api/projects"));
+        var current = await tab.Me();
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        Assert.Equal(ownerId, (await tab.Json(current)).GetProperty("id").GetGuid());
+        Assert.NotEmpty(await tab.CsrfToken());
+        Expect(ownerId.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await tab.Http.GetAsync("/api/projects")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await tab.Post("/auth/sign-out")).StatusCode);
+    }
+
+    [Fact]
     public async Task Of_several_parallel_uses_of_one_invitation_link_exactly_one_joins()
     {
         using var f = new RoomsFactory();
@@ -93,6 +129,7 @@ public class SignInProtectionsTests
         Assert.Equal(HttpStatusCode.OK, (await person.Redeem(token)).StatusCode);
 
         var row = f.WithDb(db => db.SignInTokens.Single());
+        Assert.Null(row.CodeHash);
         Assert.NotEqual(token, row.TokenHash);
         Assert.DoesNotContain(token, row.TokenHash);
         Assert.Equal(64, row.TokenHash.Length); // hex of 32 bytes

@@ -15,7 +15,7 @@ import { createSummaryProposalApi } from '../api/summaryProposals'
 import { createConversationApi, emptyContent, toConversations } from '../api/room'
 import { browserLang, DEFAULT_LANG, isLang, type Lang } from '../languages'
 import { browserClipboard, copyLink, type Clipboard } from './copyLink'
-import { languageToSave } from './sessionRules'
+import { languageToSave, projectDestination } from './sessionRules'
 import { openQuestionsOf } from './roomRules'
 import { forgetUnsent } from './unsentText'
 import type {
@@ -73,6 +73,7 @@ function toCard(project: ProjectResponse): ProjectCard {
 
 export interface SessionOptions {
   fetch?: typeof fetch
+  announceChange?: () => void
   storage?: Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
   // navigator.languages: used when the visitor has not chosen a language yet.
   browserLanguages?: readonly string[]
@@ -118,10 +119,12 @@ export function createApiSession(options: SessionOptions = {}) {
 
   const api = createApiClient({
     fetch: options.fetch,
+    expectedUser: () => state.me?.id ?? 'guest',
+    onSessionChanged: () => void start(true),
     // A 401 anywhere returns the person to the home; a 404 sends them to their list.
     onStatus: (effect) => {
       if (effect === 'signedOut') {
-        api.forgetCsrfToken()
+        resetIdentity()
         set(signedOutState('signedOut'))
       } else set({ notice: 'projectGone' })
     },
@@ -167,6 +170,59 @@ export function createApiSession(options: SessionOptions = {}) {
   let loadCount = 0
   // Likewise for language saves: only the newest press says whether the choice is saved.
   let languageCount = 0
+  let identity = 0
+
+  function resetIdentity() {
+    api.forgetCsrfToken()
+    identity++
+    languageCount++
+    loadCount++
+    openedAt.clear()
+  }
+
+  // The account the page last showed. A recheck clears the screen before it knows the answer,
+  // and a 401 then must still say that this person has been signed out.
+  let leaving: Me | null = null
+  // Focus, pageshow and visibilitychange arrive together: they share one check.
+  let checking: Promise<void> | undefined
+
+  // `changed`: the server says another account holds the cookie, so clear the screen first.
+  // `quiet`: only reset if the cookie's account differs, so a room that is still ours stays.
+  async function start(changed = false, quiet = false) {
+    leaving = state.me ?? (state.status === 'signedOut' ? null : leaving)
+    if (changed || state.status === 'unreachable') {
+      resetIdentity()
+      set({ ...signedOutState(null), status: 'checking' })
+    }
+    const before = identity
+    try {
+      const me = toMe(await api.get<MeResponse>('/auth/me', { expectSignedOut: true }))
+      if (before !== identity || (quiet && me.id === state.me?.id)) return
+      resetIdentity()
+      set({ ...signedOutState(null), me, status: 'signedIn' })
+    } catch (failure) {
+      if (before !== identity) return
+      if (failure instanceof ApiError && failure.status === 401) {
+        if (quiet && !state.me) return
+        resetIdentity()
+        set(signedOutState(leaving ? 'signedOut' : null))
+      } else if (!quiet) set({ status: 'unreachable' })
+      return
+    }
+    await loadProjects()
+  }
+
+  async function signedIn(me: Me, chosenLanguage: Lang | null) {
+    resetIdentity()
+    const toSave = languageToSave(chosenLanguage, me.uiLanguage)
+    if (toSave) me.uiLanguage = toSave
+    set({ ...signedOutState(null), me, status: 'signedIn' })
+    rememberLanguage(me.uiLanguage)
+    options.announceChange?.()
+    const before = identity
+    if (toSave) await api.put('/me/language', { language: toSave }).catch(() => {})
+    if (before === identity) void loadProjects()
+  }
 
   async function loadProjects() {
     const mine = ++loadCount
@@ -207,19 +263,13 @@ export function createApiSession(options: SessionOptions = {}) {
       }
     },
 
-    // Who is signed in, if anyone: the cookie decides. Only a 401 means nobody; any other
-    // failure means we do not know yet, and the person can try again.
-    async start() {
-      if (state.status === 'unreachable') set({ status: 'checking' })
-      try {
-        const me = toMe(await api.get<MeResponse>('/auth/me', { expectSignedOut: true }))
-        set({ me, status: 'signedIn' })
-      } catch (failure) {
-        if (failure instanceof ApiError && failure.status === 401) set(signedOutState(null))
-        else set({ status: 'unreachable' })
-        return
+    start: () => start(),
+    // Another tab's signal carries no data: read whose cookie it is now.
+    sessionChanged: () => start(false, true),
+    checkSession() {
+      if (state.me || state.status === 'signedOut') {
+        return (checking ??= start(false, true).finally(() => (checking = undefined)))
       }
-      await loadProjects()
     },
 
     loadProjects,
@@ -251,35 +301,26 @@ export function createApiSession(options: SessionOptions = {}) {
       set({ me: { ...me, emailNotifications: enabled } })
       api.put('/me/notifications', { enabled }).catch(() => {
         const current = state.me
-        if (current) set({ me: { ...current, emailNotifications: !enabled }, actionError: 'generic' })
+        if (current?.id === me.id) set({ me: { ...current, emailNotifications: !enabled }, actionError: 'generic' })
       })
     },
 
     // The server answers every address alike, and its limit counts by IP address alone. So a
     // request that did not get through says nothing about the address and is passed on.
-    async requestLink(email: string) {
+    async requestLink(email: string, destination?: string) {
       set({ notice: null })
       try {
-        await api.post('/auth/request-link', { email })
+        await api.post('/auth/request-link', { email, destination: projectDestination(destination) })
       } catch (failure) {
         if (didNotGetThrough(failure)) throw failure
       }
     },
 
-    async redeem(token: string | null, chosenLanguage: Lang | null) {
+    async redeem(credential: string | { email: string; code: string } | null, chosenLanguage: Lang | null) {
       set({ notice: null })
-      if (!token) throw new ApiError(400, 'link_not_valid')
-      const me = toMe(await api.post<MeResponse>('/auth/redeem', { token }))
-      api.forgetCsrfToken()
-      // Only a language chosen on the sign-in page changes the account.
-      const toSave = languageToSave(chosenLanguage, me.uiLanguage)
-      if (toSave) {
-        me.uiLanguage = toSave
-        await api.put('/me/language', { language: toSave }).catch(() => {})
-      }
-      rememberLanguage(me.uiLanguage)
-      set({ me, status: 'signedIn', actionError: null })
-      void loadProjects()
+      if (!credential) throw new ApiError(400, 'link_not_valid')
+      const body = typeof credential === 'string' ? { token: credential } : credential
+      await signedIn(toMe(await api.post<MeResponse>('/auth/redeem', body)), chosenLanguage)
     },
 
     // Burak's actions. Each goes through the api client; a change to the project list
@@ -407,16 +448,7 @@ export function createApiSession(options: SessionOptions = {}) {
     joinStatus: joinApi.status,
     async joinContinue() {
       const me = toMe(await joinApi.claim<MeResponse>())
-      api.forgetCsrfToken()
-      // The person's language on this page becomes the account's.
-      const toSave = languageToSave(state.guestLanguage, me.uiLanguage)
-      if (toSave) {
-        me.uiLanguage = toSave
-        await api.put('/me/language', { language: toSave }).catch(() => {})
-      }
-      rememberLanguage(me.uiLanguage)
-      set({ me, status: 'signedIn', actionError: null, notice: null })
-      void loadProjects()
+      await signedIn(me, state.guestLanguage)
     },
 
     joinAsking: joinApi.asking,
@@ -436,15 +468,17 @@ export function createApiSession(options: SessionOptions = {}) {
       try {
         await api.post('/auth/sign-out')
       } catch (failure) {
+        if (state.me && state.me.id !== userId) return
         if (!(failure instanceof ApiError && failure.status === 401)) {
           set({ actionError: failure instanceof ApiError ? failure.key : 'generic' })
           return
         }
       }
-      api.forgetCsrfToken()
+      resetIdentity()
       // Signing out on purpose also removes what was typed and not sent (a session that just ends keeps it).
       if (userId) forgetUnsent(userId, storage)
       set(signedOutState('signedOutByYou'))
+      options.announceChange?.()
     },
   }
 }

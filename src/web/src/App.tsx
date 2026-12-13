@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
-import { AppShell } from './components/AppShell'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { AppShell, BookmarkContext } from './components/AppShell'
 import { PublicPage } from './components/PublicPage'
 import { PrototypeBar } from './components/PrototypeBar'
 import { DemoRoomLayout, demoRoutes } from './DemoRoutes'
@@ -21,13 +21,29 @@ import Queue from './screens/Queue'
 import SignIn from './screens/SignIn'
 import Summary from './screens/Summary'
 import { roomPath } from './state/roomRules'
+import { landingRoom, projectDestination } from './state/sessionRules'
 import { StoreProvider, useStore } from './state/store'
 import { useT } from './strings'
 
 // Rooms are for signed-in people only; after a 401 the person goes home.
 function SignedInOnly() {
-  const { status } = useStore()
-  return status === 'signedIn' ? <Outlet /> : <Navigate to="/" replace />
+  const { status, notice } = useStore()
+  const { pathname, search } = useLocation()
+  const destination = notice === 'signedOutByYou' ? undefined : projectDestination(pathname + search)
+  return status === 'signedIn' ? <Outlet /> : <Navigate to="/" replace state={{ destination }} />
+}
+
+function StartPage({ list = false }: { list?: boolean }) {
+  const { me, projects, notice, projectsError } = useStore()
+  const { t } = useT()
+  const { state } = useLocation()
+  if (!me) return <Home destination={projectDestination(state?.destination)} />
+  if (!list && !notice && !projectsError) {
+    if (!projects) return <PublicPage><p role="status">{t.app.loading}</p></PublicPage>
+    const room = landingRoom(me.isConsultant, projects, state?.destination)
+    if (room) return <Navigate to={room} replace />
+  }
+  return <AppShell><Projects /></AppShell>
 }
 
 // Burak's screens: anyone else goes back to the list.
@@ -45,8 +61,14 @@ function QueueScreen({ activity }: { activity?: boolean }) {
 }
 
 function AppRoutes() {
-  const { status } = useStore()
+  const { status, me } = useStore()
   const { lang, t } = useT()
+  const { pathname } = useLocation()
+  const bookmark = useRef(false)
+
+  useEffect(() => {
+    if (status === 'signedOut' || pathname === '/sign-in' || pathname === '/sign-in/') bookmark.current = true
+  }, [status, pathname])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -84,20 +106,11 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
+    <BookmarkContext.Provider value={bookmark}>
+    <Routes key={me?.id ?? 'guest'}>
       {openRoutes}
-      <Route
-        path="/"
-        element={
-          status === 'signedIn' ? (
-            <AppShell>
-              <Projects />
-            </AppShell>
-          ) : (
-            <Home />
-          )
-        }
-      />
+      <Route path="/" element={<StartPage />} />
+      <Route path="/projects" element={status === 'signedIn' ? <StartPage list /> : <Navigate to="/" replace />} />
       <Route path="/projects/new" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
       <Route path="/projects/:projectId/edit" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
       <Route path="/projects/:projectId/idea-page" element={<ConsultantScreen><IdeaPageForm /></ConsultantScreen>} />
@@ -117,6 +130,7 @@ function AppRoutes() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </BookmarkContext.Provider>
   )
 }
 

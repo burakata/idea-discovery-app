@@ -544,10 +544,10 @@ export interface Store {
   actionError: ErrorKey | null
   // Never says whether the email is known. Throws an ApiError only when the request did not
   // get through (no answer, too many tries, a server fault).
-  requestLink: (email: string) => Promise<void>
-  // Uses the link's token once. Throws an ApiError when the link does not work.
+  requestLink: (email: string, destination?: string) => Promise<void>
+  // The link and its optional code may be used just once between them.
   // `chosenLanguage` is set only if the person changed the switch on the sign-in page.
-  redeem: (token: string | null, chosenLanguage: Lang | null) => Promise<void>
+  redeem: (credential: string | { email: string; code: string } | null, chosenLanguage: Lang | null) => Promise<void>
   signOut: () => Promise<void>
   // A project's room, for the idea page and the shared summary (M1 PR 8a). Throws an
   // ApiError: a 404 when the project is gone or the person is not in it.

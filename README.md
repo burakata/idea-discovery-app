@@ -18,8 +18,11 @@ and the Lead's suggestions for it are built, with their screens. See the
 [milestones](https://github.com/burakata/idea-discovery-app/milestones).
 
 What works against the real API:
-- **Sign-in and projects:** people sign in with email links; the consultant
-  creates projects and invites people, and people can ask to join.
+- **Sign-in and projects:** the consultant invites people by personal link,
+  and people can ask to join. Returning members who request an email can use
+  its link or enter a six-digit code, with their email address, in any
+  browser. Either works once. Owners with one project go straight into it. A bookmark
+  or notification opens the requested room after sign-in and a membership check.
 - **The room:** the idea page (with an optional project image), the shared
   discussion and the shared summary.
 - **The Lead:** in Review mode it writes drafts that only Burak sees, and
@@ -159,7 +162,7 @@ as**, in the strip at the top, switches between the owners and the
 consultant; **Reset demo** starts again. [PROTOTYPE.md](PROTOTYPE.md) lists
 what is simulated.
 
-**The API** needs the .NET 10 SDK. It has sign-in by email link, projects and
+**The API** needs the .NET 10 SDK. It has email links and codes, projects and
 their images (re-encoded on the server with SkiaSharp), invitations, asking
 to join, conversations, the Lead's drafts and AI modes, translations and the
 shared summary:
@@ -170,7 +173,7 @@ dotnet run --project src/api/IdeaDiscovery.Api --launch-profile http
 npm --prefix src/web run dev:api
 ```
 
-The last two run the real client against a local API; sign in with a link
+The last two run the real client against a local API. Use the link or code
 from the emails saved in `src/api/IdeaDiscovery.Api/emails/`. The room's
 idea page, shared summary, discussion and Burak's queue of the Lead's drafts use
 the API; only Burak's private notes are demo-only for now. The shared

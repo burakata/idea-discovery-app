@@ -3,12 +3,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace IdeaDiscovery.Api.Notifications;
 
-public enum NotificationAudience { Consultant, Owner }
+public enum NotificationAudience { Consultant, OwnerDiscussion, OwnerSummary }
 
 // One member who is due an email for one project. NotifiedAt is the value the claim compares against.
 public sealed record DueNotification(
     Guid MemberId, Guid UserId, Guid ProjectId, NotificationAudience Audience,
-    string Email, string DisplayName, string Language, DateTime? NotifiedAt);
+    string Email, string DisplayName, string Language, DateTime? NotifiedAt)
+{
+    // Only ordinary room addresses. The recipient still needs their own session.
+    public string Destination => Audience switch
+    {
+        NotificationAudience.OwnerDiscussion => $"/projects/{ProjectId}/discussion",
+        NotificationAudience.OwnerSummary => $"/projects/{ProjectId}/summary",
+        _ => $"/projects/{ProjectId}",
+    };
+}
 
 // When a member is due a "something is waiting for you" email (R21). Everything is derived from
 // the database, never from events, so a restart or a second run cannot lose or repeat one:
@@ -59,9 +68,10 @@ public static class NotificationRules
             }
             else if (m.Role == MemberRole.Owner)
             {
-                audience = NotificationAudience.Owner;
                 if (m.NotifiedAt is { } last && now - last < OwnerMinimumGap) continue;
-                if (!await WaitsForOwnerAsync(db, m.ProjectId, m.UserId, since, ct)) continue;
+                var owner = await WaitingForOwnerAsync(db, m.ProjectId, m.UserId, since, ct);
+                if (owner is null) continue;
+                audience = owner.Value;
             }
             else continue;
             due.Add(new DueNotification(m.Id, m.UserId, m.ProjectId, audience, m.Email!, m.DisplayName, m.UiLanguage, m.NotifiedAt));
@@ -75,7 +85,8 @@ public static class NotificationRules
     private static Task<bool> WaitsForConsultantAsync(AppDbContext db, Guid projectId, DateTime since, DateTime now, CancellationToken ct) =>
         WaitingForConsultant.Items(db, now).AnyAsync(i => i.ProjectId == projectId && i.At > since, ct);
 
-    private static async Task<bool> WaitsForOwnerAsync(AppDbContext db, Guid projectId, Guid userId, DateTime since, CancellationToken ct)
+    private static async Task<NotificationAudience?> WaitingForOwnerAsync(
+        AppDbContext db, Guid projectId, Guid userId, DateTime since, CancellationToken ct)
     {
         // Burak's or the AI assistant's message in the active conversation. Owners' messages never count.
         var message = await (from msg in db.Messages
@@ -84,11 +95,12 @@ public static class NotificationRules
                                  && (msg.AuthorKind == MessageAuthorKind.Assistant
                                      || db.Users.Any(u => u.Id == msg.AuthorId && u.IsConsultant))
                              select msg.Id).AnyAsync(ct);
-        if (message) return true;
+        if (message) return NotificationAudience.OwnerDiscussion;
 
-        return await db.SummaryStatements.AnyAsync(s =>
+        var summary = await db.SummaryStatements.AnyAsync(s =>
             s.ProjectId == projectId && s.Group == SummaryGroup.Early && s.RemovedAt == null && s.UpdatedAt > since
             && !db.SummaryReactions.Any(r => r.StatementId == s.Id && r.UserId == userId && r.StatementVersion == s.Version), ct);
+        return summary ? NotificationAudience.OwnerSummary : null;
     }
 
     // Called when a member reads the project's room. Throttled, except when an email has gone out

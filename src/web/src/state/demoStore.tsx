@@ -50,6 +50,7 @@ const VERSION = 23
 const AUTO_REPLY_DELAY_MS = 1500
 // The demo's own consultant persona, with an example address: the notice shows a sample, not a real contact.
 export const DEMO_PRIVACY_CONTACT = { name: burak.name, email: 'consultant@example.test' }
+export const sampleSignInCode = '048291'
 
 type Action =
   | { type: 'signIn'; language?: Lang }
@@ -1104,6 +1105,7 @@ export function createDraftActions(latest: { current: AppState }, dispatch: (act
 }
 
 export function DemoProvider({ children }: { children: ReactNode }) {
+  const codeRequest = useRef({ until: 0, tries: 0 })
   const [state, dispatch] = useReducer(reducer, undefined, loadState)
   // The one message the demo can leave on the list: a room that could not be opened.
   const [notice, setNotice] = useState<NoticeKey | null>(null)
@@ -1138,8 +1140,17 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     notice,
     actionError: null,
     // No email is sent in the demo; the screen says so.
-    requestLink: async () => {},
-    redeem: async (_token, chosenLanguage) => {
+    requestLink: async () => {
+      codeRequest.current = { until: Date.now() + 600_000, tries: 5 }
+    },
+    redeem: async (credential, chosenLanguage) => {
+      if (credential && typeof credential !== 'string') {
+        const request = codeRequest.current
+        if (request.until <= Date.now() || request.tries-- <= 0 || credential.code !== sampleSignInCode) {
+          throw new ApiError(400, 'link_not_valid')
+        }
+      }
+      codeRequest.current.until = 0
       setNotice(null)
       dispatch({ type: 'signIn', language: chosenLanguage ?? undefined })
     },

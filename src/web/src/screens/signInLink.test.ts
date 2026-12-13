@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { forgetSignInToken, startupSignInToken, takeSignInToken } from './signInLink'
+import { forgetSignInToken, signInDestination, startupSignInToken, takeSignInToken } from './signInLink'
 
 function fakeBrowser(hash: string) {
   const location = { hash, pathname: '/idea/sign-in', search: '?x=1' }
@@ -17,6 +17,24 @@ function fakeBrowser(hash: string) {
 afterEach(() => forgetSignInToken())
 
 describe('reading the sign-in link', () => {
+  it('keeps only a safe destination in memory and removes the entire fragment at startup', () => {
+    const path = '/projects/fe57dffd-12de-47a8-8cc7-a1a7b9987c7d/discussion?c=4'
+    const { location, history } = fakeBrowser('#t=once&next=' + encodeURIComponent(path))
+    startupSignInToken('/idea', location, history)
+    expect(location.hash).toBe('')
+    expect(history.replaced).toEqual(['/idea/sign-in?x=1'])
+    expect(takeSignInToken(location, history)).toBe('once')
+    expect(signInDestination()).toBe(path)
+    forgetSignInToken()
+    expect(signInDestination()).toBeUndefined()
+  })
+
+  it('drops an external destination without losing the sign-in token', () => {
+    const { location, history } = fakeBrowser('#t=once&next=%2F%2Fexample.test')
+    expect(takeSignInToken(location, history)).toBe('once')
+    expect(signInDestination()).toBeUndefined()
+  })
+
   it('takes the token from the fragment and clears the fragment at once', () => {
     const { location, history } = fakeBrowser('#t=abc-123_XYZ')
     expect(takeSignInToken(location, history)).toBe('abc-123_XYZ')

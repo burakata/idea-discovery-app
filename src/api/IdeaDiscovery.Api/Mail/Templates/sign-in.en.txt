@@ -1,13 +1,18 @@
 Subject: Your sign-in link for Idea Discovery Rooms
 
-Hello,
+Welcome back
 
-Here is your sign-in link for Idea Discovery Rooms:
+Use your personal link to sign in to Idea Discovery Rooms. It works once and expires in {minutes} minutes.
 
+Sign in
 {link}
 
-It works once and expires in {minutes} minutes.
+Or enter this code on the sign-in page within {codeMinutes} minutes.
 
-Do not forward this email: anyone who opens the link can sign in as you. If you asked more than once, only the newest link works.
+{code}
 
-If you did not ask for it, you can ignore this email.
+You can use either the link or the code once. If you asked more than once, only the newest email works.
+
+Please don’t share this email. Anyone with the link or code can sign in as you.
+
+If you didn’t request this, you can ignore this email.

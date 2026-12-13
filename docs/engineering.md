@@ -189,10 +189,12 @@ forbids cross-project references in AI tools; A16 tests it.
 Read from configuration what differs between deployments or providers: the
 email service, the AI provider and model, demo mode, hosting settings and
 secrets. A setting that switches off a safety rule (for example a
-development-only email sender) is refused outside Development. The API has
-no sign-in without a link; the join methods for real users are the personal
-sign-in link (emailed or copied) and Burak-approved join requests. Do not add a setting for behaviour that never varies; that
-is §1.
+development-only email sender) is refused outside Development. People join
+through personal invitation links or Burak-approved requests. Returning members
+can use a personal link or the short-lived code in their requested sign-in
+email. Both must consume the same one-time credential on the server. Never
+put a code in a URL or send credentials between tabs. Keep the demo's simulated
+sign-in out of the API build. See §1 for settings that never vary.
 
 **Why:** Burak asked for things to be configurable (decisions, 2026-11-20),
 so that providers can change and the demo can run without code changes. A

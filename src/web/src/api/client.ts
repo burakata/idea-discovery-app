@@ -121,6 +121,8 @@ export class ApiError extends Error {
 
 export interface ApiClientOptions {
   fetch?: typeof fetch
+  expectedUser?: () => string
+  onSessionChanged?: () => void
   // Called for a 401 or 404 from any call, before the error is thrown.
   onStatus?: (effect: Exclude<StatusEffect, null>) => void
 }
@@ -139,23 +141,27 @@ const url = (path: string) => `/api${path}`
 export function createApiClient(options: ApiClientOptions = {}) {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   let csrf: string | null = null
+  let generation = 0
 
   async function csrfToken(fresh = false): Promise<string> {
     if (csrf && !fresh) return csrf
+    const started = generation
     const response = await call('GET', '/auth/csrf')
     if (!response.ok) throw new ApiError(response.status, await codeOf(response))
     const body = (await response.json()) as { token?: unknown }
     if (typeof body.token !== 'string') throw new ApiError(response.status, null)
+    if (started !== generation) throw new ApiError(409, 'session_changed')
     csrf = body.token
     return csrf
   }
 
-  async function call(method: string, path: string, body?: unknown, token?: string): Promise<Response> {
+  async function call(method: string, path: string, body?: unknown, token?: string, expected?: string): Promise<Response> {
     const headers: Record<string, string> = {}
     // A form goes as it is: the browser sets its Content-Type, with the boundary.
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
     if (token) headers['X-CSRF-TOKEN'] = token
+    if (expected) headers['X-Expected-User'] = expected
     try {
       return await send(url(path), {
         method,
@@ -179,14 +185,36 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   async function request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
     const changes = method !== 'GET'
-    let response = await call(method, path, body, changes ? await csrfToken() : undefined)
-    // A stale token (another tab signed in or out) is refused once; ask for a new one.
+    // Reads and writes belong to the person who began them, even across a CSRF retry.
+    // The identity probe itself must always be able to see the cookie's current owner.
+    const expected = path === '/auth/me' || path === '/auth/csrf' ? undefined : options.expectedUser?.()
+    const started = generation
+    const check = (status?: number) => {
+      if (started === generation) return
+      // Concurrent room reads may both report the same expiry. Keep their original
+      // 401 without applying a late sign-out to a newer session.
+      if (status === 401) throw new ApiError(401, null)
+      throw new ApiError(409, 'session_changed')
+    }
+    const attempt = async (fresh = false) => {
+      const token = changes ? await csrfToken(fresh) : undefined
+      check()
+      const response = await call(method, path, body, token, expected)
+      check(response.status)
+      return response
+    }
+    let response = await attempt()
     if (changes && response.status === 403 && (await codeOf(response.clone())) === 'request_refused') {
-      response = await call(method, path, body, await csrfToken(true))
+      response = await attempt(true)
     }
     if (response.ok) {
-      return (response.status === 204 || response.status === 202 ? undefined : await response.json()) as T
+      const result = response.status === 204 || response.status === 202 ? undefined : await response.json()
+      check()
+      return result as T
     }
+    const code = await codeOf(response)
+    check(response.status)
+    if (response.status === 409 && code === 'session_changed') options.onSessionChanged?.()
     const effect = statusEffect(response.status)
     if (
       effect &&
@@ -195,7 +223,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     ) {
       options.onStatus?.(effect)
     }
-    throw new ApiError(response.status, await codeOf(response))
+    throw new ApiError(response.status, code)
   }
 
   return {
@@ -209,6 +237,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     // The token is bound to who is signed in, so ask for a new one after signing in or out.
     forgetCsrfToken: () => {
       csrf = null
+      generation++
     },
   }
 }

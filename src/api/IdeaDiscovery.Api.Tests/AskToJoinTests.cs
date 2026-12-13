@@ -1364,7 +1364,7 @@ public class AskToJoinTests
     {
         public ConcurrentQueue<string> To { get; } = new();
 
-        public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+        public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
         {
             To.Enqueue(to);
             return Task.CompletedTask;
