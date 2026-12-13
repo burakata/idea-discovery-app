@@ -1,8 +1,8 @@
 # Idea Discovery Rooms
 ## Phase 1 Product Requirements Document & Future Roadmap
 
-**Version:** 0.9.3 — Scope baseline, with the v1 brief carried over, the Milestone 0 decisions recorded, the home page and project content settled, a sign-in direction for the product stage, scene sketches in the discussion, a Lead pilot with the first customer (Milestone 2a), the shared summary without AI built ahead of Milestone 3, and Milestone 4 hardening alongside Milestone 3  
-**Prepared:** 19 November 2026; updated 10 December 2026  
+**Version:** 0.9.4 — Phase 1 with simpler customer sign-in and project return paths.
+**Prepared:** 19 November 2026, updated 13 December 2026.
 **Status:** Planning document; not a development contract or an approved technical architecture  
 **Product owner / initial consultant:** Private-tool owner  
 **First pilot:** A pallet-transport business-idea discussion (project-specific content, not part of the generic app)
@@ -44,7 +44,7 @@ The app is **not** the clients' business software, a marketplace, a general proj
 | Purpose | Discover and clarify the intended business, not validate commercial success or design its final software yet. |
 | Generic product | Neutral default dashboard; project-specific introductions, visual references and AI instructions. No pallet-related global branding. |
 | Participants | Variable number of owners/stakeholders plus one consultant; not hardcoded to three. More than one consultant per project is F14. |
-| Access | Invitation with a secure, personal sign-in link, sent by email or shared by the consultant; or a request to join that the consultant approves, where nothing of the project is visible before approval. Project membership determines visibility. |
+| Access | Invitation with a secure, personal sign-in link, sent by email or shared by the consultant; or a request to join that the consultant approves, where nothing of the project is visible before approval. Returning members can use a personal link or the six-digit code in a requested email. Project membership determines visibility. |
 | Timing | Asynchronous: members can join, leave and return without losing messages. |
 | Conversation lifecycle | Consultant marks a conversation finished; its discussion and outputs remain saved; subsequent work starts a new conversation in the project. |
 | Languages | English-first app with Turkish support; each participant chooses a language; translations display separately from untouched original messages. |
@@ -75,10 +75,10 @@ The app is **not** the clients' business software, a marketplace, a general proj
 ### 2.3 Still to decide before production deployment
 
 - How often backups run and where they are kept. (Decided on 2 December 2026: Hetzner Backups, one copy a day, seven kept; database copies made before each update are kept on the server for 30 days. Hosting decided on 20 November 2026: a small paid Hetzner cloud server in Germany running Docker (at the first deployment on 2 December 2026 the consultant chose Hetzner's Helsinki location in Finland, also in the EU), at a subdomain of the consultant's own domain, and the Claude API behind a swappable server-side provider adapter. See `docs/decisions.md`.)
-- Invitation expiry, account recovery and whether strong sign-in is mandatory for every return visit. (Decided on 20 November 2026: sign-in by the app's own one-time, expiring email links, sent through Resend's free tier behind a configurable adapter.)
+- Sign-in (updated 13 December 2026). First invitations last seven days. A returning member's requested email gives them a one-time link and a shorter-lived six-digit code. Either consumes both. The same browser can stay signed in for up to 30 days. Resend delivers these through the email adapter.
 - Export policy, owner privacy notice wording and any required data-processing terms. (Retention decided on 20 November 2026: kept until the consultant deletes the project or an owner asks for deletion; backups roll off after 7 days, changed from 30 on 2 December 2026 because Hetzner keeps seven daily backups. Sign-in device and IP addresses, and the IP addresses in the audit log, are blanked 30 days after they are recorded.)
 - Whether paper feedback enters the room as attributed consultant transcription or stays as a linked reference document.
-- Exact notification channels and opt-out/digest settings; initial email approach is agreed, delivery rules remain to specify. (Delivery rules decided on 10 December 2026: one email when something starts waiting for the consultant in a project, or when an owner's answer is needed, then none until that person opens the project, at most one a day per owner and project; the project's address only, no sign-in link; on by default with one per-person switch. See `docs/decisions.md`.)
+- Exact notification channels and opt-out/digest settings; initial email approach is agreed, delivery rules remain to specify. (Delivery rules decided on 10 December 2026: one email when something starts waiting for the consultant in a project, or when an owner's answer is needed, then none until that person opens the project, at most one a day per owner and project; an ordinary project or section address only, without sign-in credentials; on by default with one per-person switch. See `docs/decisions.md`.)
 - What triggers a specialist automatically and whether the Lead needs explicit consultant approval before invoking a costlier specialist.
 - Level of initial support for generated clickable concept prototypes (template-only vs AI-generated interface).
 
@@ -117,12 +117,13 @@ A project-level knowledge area stores approved summaries and links to prior conv
 - Someone who is not signed in sees a neutral page:
   - the app's name;
   - one or two sentences on what it is for;
-  - an email field to request a sign-in link;
+  - an email field to request a link and a six-digit code, with a resend countdown and a way to correct the address;
   - a note that signing in needs the consultant's invitation;
   - the EN | TR switch.
 
   It shows no project names and nothing about any client.
-- A signed-in owner sees the list of the projects they are a member of, even when there is only one, and opens a room from there.
+- An authorised project, discussion or summary address takes the person back there after sign-in. Otherwise an owner with one project opens it directly. Other owners see their list. The list remains accessible from the room.
+- Owners can bookmark the ordinary project address. Opening a sign-in link with a live session offers a choice to continue with the current account or use the link. Other tabs refresh their view when the account changes.
 - The consultant sees all projects and can create one.
 
 Each project room has three sections for owners: **The idea**, **Discussion** and **Shared summary**.
@@ -157,7 +158,7 @@ Each project room has three sections for owners: **The idea**, **Discussion** an
 | ID | Feature | Priority | Acceptance criterion |
 |---|---|---|---|
 | R01 | Generic project dashboard | P0 | New user sees generic projects; no default pallet branding. Consultant can create project with title, description and optional visual/reference content. |
-| R02 | Secure invitations and membership | P0 | Consultant invites a named person; they sign in through a one-time, expiring link sent by email or copied by the consultant and shared by hand, and can access only projects of which they are a member. Invite can expire or be revoked. The consultant can remove a member: their access and sessions end at once, the removal is audited, their earlier messages stay under their name marked as no longer in the project, and they can be invited again. Where the consultant allows it for a project, a person may ask to join from the project link; they see nothing of the project until the consultant approves. |
+| R02 | Secure invitations and membership | P0 | Consultant invites a named person; they sign in through a one-time, expiring link sent by email or copied by the consultant and shared by hand, and can access only projects of which they are a member. A returning member can also enter the code from the requested email on the device where they started. Only one of the link and code can succeed, and attempts are limited. An invite can expire or be revoked. The consultant can remove a member: their access and sessions end at once, the removal is audited, their earlier messages stay under their name marked as no longer in the project, and they can be invited again. Where the consultant allows it for a project, a person may ask to join from the project link; they see nothing of the project until the consultant approves. |
 | R03 | Multi-person asynchronous chat | P0 | Two people on separate browsers/devices can exchange persisted messages without sharing local storage; author and timestamps display correctly. |
 | R04 | Participant count and rejoining | P0 | No fixed number of owners; a participant can return tomorrow to the same active conversation and read missed messages. |
 | R05 | Finish and start next conversation | P0 | Only consultant finishes; finished history and output links remain; new conversation is distinct from the finished one. |
@@ -316,7 +317,7 @@ The business journey sketch is the job flow on the idea page; scene sketches are
 | Frontend | Supported React + TypeScript | Replace the old offline prototype runtime; reuse design patterns, not its local-only security assumptions. |
 | API | ASP.NET Core | Server-side role checks, project isolation, conversation state, draft approval. |
 | Persistence | SQLite for small private pilot; migration plan for PostgreSQL if needed | Avoid designing around browser localStorage for production data. |
-| Identity / email | Carefully implemented passwordless links (emailed or copied by the consultant), and consultant-approved join requests | Enforce one-time/expiring tokens, consultant approval and authorised membership. |
+| Identity / email | Personal links, a six-digit code in requested sign-in emails and consultant-approved join requests | Enforce expiry, single use, attempt limits and membership checks. Keep codes and links out of logs and notifications. |
 | AI orchestration | Server-side provider adapter; initially one model plus distinct prompt roles | AI provider configurable; never embed secrets in React bundle. |
 | Async work | Background job queue for drafts, translations and notifications | Idempotent processing and error states; no reliance on browser remaining open. |
 | Artefacts | Versioned object/file storage + metadata and source references | Generators create **drafts**, not automatically published truths. |
@@ -503,3 +504,4 @@ When an item changes, record: decision date, who confirmed it, the old and new s
 | 0.9.1 | 2 December 2026 | Burak | §2.3 and Milestone 2a: the server is in Hetzner's Helsinki location (Finland, EU) instead of Germany, chosen at the first deployment. | Helsinki was €2 a month cheaper; both are in the EU, with the same provider and terms. | None. | None. |
 | 0.9.2 | 7 December 2026 | Burak | §11, Milestone 3: the shared summary without AI (R12, R13, R27) is built ahead of Milestone 3, alongside Milestone 2b. The AI's summary proposals stay in Milestone 3. | The pilot needs a place for the confirmed understanding now; the consultant writes it himself until the AI proposes changes. | None: A11 and A14 stay in the M3 exit. | None. |
 | 0.9.3 | 10 December 2026 | Burak | §11: Milestone 4 hardening (action-needed emails, deletion inside the app, error flows, operational logs, accessibility QA) is built alongside Milestone 3, not after it; the re-check of retention, backups and the privacy notice comes last. The concept prototype (R23) stays Phase 1-late. §2.3: the email delivery rules are decided. | A pilot is already running since Milestone 2a; hardening for real owners should not wait for the specialists and outputs, and it touches different parts of the app. | None: the M3 and M4 exits are unchanged. | None: R21 stays P1; digests, reminders and other channels stay F12. |
+| 0.9.4 | 13 December 2026 | Burak | §§2, 4.4, 5 R02 and 9. Add a six-digit code to requested emails, synchronise tabs, simplify returning to a project and personalise bilingual emails. | Customers can read mail on one device and continue on another. | Extend R02 and R24 regression coverage. A15 remains in force. | None. |

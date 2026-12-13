@@ -268,12 +268,8 @@ Move each to the table once decided.
     cases first (4,000 characters, 5 MB), so only a hand-made request sees it.
     Fix it (for example by reading and discarding the body before answering),
     or accept it? Found in the M1 deployment checks.
-13. **Sign-in, as Burak experienced it.** Two things to discuss later: a
-    browser tab keeps showing the previous person after someone else signs in
-    in another tab of the same browser (the server always acts as the person
-    actually signed in), and a fourth link request within an hour is dropped
-    without a sign, by design, so the page never reveals who has an account.
-    Found in the M1 deployment checks.
+13. **Sign-in across tabs and repeated requests.** Resolved in the
+    13 December sign-in decisions below.
 
 ## Later decisions
 
@@ -295,3 +291,8 @@ Move each to the table once decided.
 | 2026-12-13 | Keep effective membership removals across repeated restores. Keep access closed until removals have been verified. Account deletion includes former projects identified from membership history or contributions when clearing private results. | Restoring another backup must preserve the same privacy guarantees. | Proposed |
 | 2026-12-13 | Ignore local environment files at every depth. Only the deployment example and the two public Vite mode files belong in Git. Only the API mode file enters Docker builds. | Prevent local settings from reaching the repository and images. | Proposed |
 | 2026-12-13 | A discussion cursor includes the last message ID and the number already read. When that history changes the active feed replaces it. A sent message clears the box only if the text still matches. | Deletion can reuse a message number. A slow send must leave a newer draft intact. | Proposed |
+| 2026-12-13 | Customer sign-in, items 1–8. Returning members can enter a six-digit code or use the link from the same requested email. New invitations and links copied by Burak keep their existing rules. Personal invitations and sign-in emails come in HTML and plain text in the recipient's language. This amends the 20 November links-only decision. | Read email on one device and sign in on another without creating a password. | Decided · Burak · PRD 0.9.4 R02 |
+| 2026-12-13 | After sign-in, restore an authorised project or section address first. Otherwise open an owner's only project directly, keeping the list available. Multiple-project owners and the consultant keep their list. Show owners how to bookmark the ordinary address. Offer to continue the current session when a sign-in link opens. This amends the 20 November home decision and the 10 December notification destination. | Avoid a project search after every email. A bookmarked or notification address grants no access by itself. | Decided · Burak · PRD 0.9.4 §4.4 |
+| 2026-12-13 | Check email format, allow address correction and wait 60 seconds before offering resend. Keep membership and per-address throttling private. Refresh other tabs after sign-in and sign-out. | Resolve open question 13 while retaining the server's request limits. | Decided · Burak |
+| 2026-12-13 | Limit a requested code to ten minutes and five wrong attempts. The link still works for 30 minutes if the code expires or exhausts its attempts. Redeeming either spends the pair. A new requested email replaces the previous pair. Keep the keyed code digest and attempt count with the sign-in token. | Limit guessing and prevent reuse without locking the customer out of the link. | Proposed |
+| 2026-12-13 | The browser can send the identity it expects with a write. The server refuses a mismatch, including after a tab changes account. Only the session cookie and server-side checks establish identity and permissions. | Prevent stale screens from submitting work as another person. | Proposed |

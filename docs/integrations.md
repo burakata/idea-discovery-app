@@ -15,7 +15,7 @@ request.
 | [Docker](#docker) | Packs the app so it runs the same everywhere | No (runs on our server) | In use since 2026-12-02 |
 | [Caddy](#caddy) | The front door: HTTPS and what visitors can reach | Passes it through | In use since 2026-12-02 |
 | [Let's Encrypt](#lets-encrypt) | Free HTTPS certificates, fetched by Caddy | No, only the address | In use since 2026-12-02 |
-| [Resend](#resend) | Sends the sign-in, invitation and “something is waiting” emails | Yes: names, email addresses, links. Stored by Resend in the US | In use since 2026-12-02 |
+| [Resend](#resend) | Sends the sign-in, invitation and “something is waiting” emails | Names, email addresses, links and sign-in codes. Stored by Resend in the US | In use since 2026-12-02 |
 | [SkiaSharp](#skiasharp) | Cleans and resizes uploaded project images | No (runs on our server) | In use, M1 PR 8c |
 | [Claude API](#claude-api) | The AI assistant | Yes: conversation content | Planned, M2a |
 | [GitHub](#github) | Code, checks on every change, the public demo, the app's published images | No (demo data only; the images hold no data) | In use |
@@ -95,16 +95,17 @@ the app's address and renews it before it runs out.
 ## Resend
 
 **The service that sends the app's emails.** The app asks Resend to deliver a
-one-time link to the invited person, and the emails that say something is
-waiting for someone. Resend's free plan allows 100 emails a day, and these
-notification emails count towards that. Resend handles email delivery; the app
-remains responsible for creating, expiring and checking the link. Resend
+one-time link to the invited person. Returning members can request a single
+email containing both a link and a six-digit code. Notifications use an ordinary
+project address. Resend's free plan allows 100 emails a day, and these
+notification emails count towards that. The app creates, expires and checks
+both the link and the code. Resend
 processes and stores email information outside the Hetzner server, and some
 of that may be in the US, so it must be included in the privacy notice. Not
 everything about the owners stays in Europe because of this.
 
 - **Data:** the recipient's name and email address, and the email's text,
-  including the sign-in link.
+  including the sign-in link and, on requested sign-in emails, the code.
 - **Sends from:** `rooms.<Burak's domain>`, checked by SPF and DKIM records.
   The domain is set on the server only, never in the code.
 - **Free plan:** 100 emails a day, 3,000 a month, 3 domains, data kept for 30

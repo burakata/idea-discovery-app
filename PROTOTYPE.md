@@ -145,13 +145,13 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
 | The seeded discussion, reactions and proposals are **invented**. No owner said any of it. Nothing starts as confirmed | Real messages and reactions from the real owners |
 | Asking to join keeps the request in this browser's storage; nothing is sent, and the link is a labelled sample | A random project link Burak switches on; the request is tied to the asking browser by a private cookie, and Burak approves it in the app |
 | The privacy notice names a sample contact (the demo's consultant persona and an `example.test` address) and says so; the text is the real notice's | The person responsible and the contact address come from the server's settings (`Privacy:ControllerName`, `Privacy:ContactEmail`) through `GET /privacy/contact` |
-| "View as" decides who you are | Each person signs in on their own device with a one-time link from their email, a link Burak copies, or an approved request to join |
+| "View as" decides who you are | Each person signs in on their own device using a personal link, a code from their requested email or an approved request to join |
 | `?as=burak&lang=tr` in the address sets the viewer and language | Must not exist. It would expose Burak's queue to anyone |
 | Everything is saved in this browser's local storage | A server and database shared by everyone in the room |
 | Rooms come from config files in the code. The job flow and similar businesses are only seeded from config (version 1); Burak edits them in the app | The consultant creates projects in the app (PRD R01) |
 | The idea snapshot and a next-conversation guide are seeded from the sample; Burak edits them and sets each conversation's stage, kept in this browser | The same, saved on the server; owners are only ever sent the snapshot, the topic and the stage |
 | **Print version** is made in the browser from the demo's data | The same page, from the server's data, in the reader's language |
-| "Try the demo" signs in as Burak; the email form sends nothing, and the sign-in link page is a labelled sample | One-time email sign-in links, a copied link or an approved join request (built in M1) |
+| "Try the demo" signs in as Burak. The email form sends nothing and the sign-in page is a labelled sample | A returning member can enter the code in the same browser or follow the link. Using either invalidates both. |
 
 ## What the real build needs
 

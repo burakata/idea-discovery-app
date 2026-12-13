@@ -209,10 +209,12 @@ a minute. Then:
 1. Open `https://rooms.<your domain>/api/health`. It should show
    `{"status":"ok"}`. (That the API answers proves its settings are valid and
    the image library works.)
-2. Open `https://rooms.<your domain>`, sign in with your `Consultant__Email`
-   and request a link. The email arrives from Resend; the link signs you in.
-   Each link works once. Afterwards, open the address itself (a bookmark
-   helps): a browser stays signed in for 30 days. One address gets at most
+2. Open `https://rooms.<your domain>` and request a sign-in email for
+   `Consultant__Email`. Verify that Resend delivers the button and six-digit
+   code. Enter the code in the requesting browser within ten minutes.
+   The link in the same email should now be spent. Test the link separately
+   with a fresh email. A browser stays signed in for up to 30 days. Bookmark
+   the ordinary project address. One address gets at most
    three links an hour; past that, requests are dropped without a sign (so the
    page never reveals who has an account). Copy a link on the People screen
    instead.
@@ -329,9 +331,8 @@ copy is older than 30 days**: the app has deleted it by then. What was done afte
 the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
 (the newest two are kept, and the app deletes each after 30 days). Then:
 
-- **Every unused sign-in link stops working.** Links are stored only as a
-  keyed hash, under `Auth__TokenKey`; the script writes a new key, so no old
-  link matches.
+- **Every unused sign-in link and code stops working.** The script replaces
+  `Auth__TokenKey`, so earlier links and codes cannot match their stored hashes.
 - **Everyone is signed out.** The script deletes the Data Protection keys
   folder. Session cookies and the antiforgery token are protected with those
   keys, so every cookie in every browser becomes unreadable. Sessions made
@@ -439,7 +440,7 @@ In production the API writes one JSON line per entry, with UTC times. Run these 
   A crash stops the app, and Docker restarts it.
 
 Never logged: message, summary or prompt text, the AI's replies, names, email addresses,
-sign-in links or tokens, API keys, IP addresses (the app blanks those after 30 days, and
+sign-in links, codes or tokens, API keys, IP addresses (the app blanks those after 30 days, and
 logs must not keep them; Caddy's error lines have them deleted in `deploy/Caddyfile`) and
 SQL parameter values. Lines carry ids only. An error line from the database may still
 include the statement text.
@@ -611,7 +612,7 @@ sudo sqlite3 -readonly "$restore_from" "PRAGMA integrity_check; SELECT COUNT(*) 
 **3. Put the copy in place, and end every old session and link.** The replaced
 database is kept aside as `rolled-back-<time>.db`. `touch` gives it today's date,
 because `mv` keeps the old one and the app deletes `rolled-back-*` copies by date.
-Then, as `rollback.sh` does, a new `Auth__TokenKey` makes every unused sign-in link
+Then, as `rollback.sh` does, a new `Auth__TokenKey` makes every unused sign-in link and code
 stop matching, and removing the Data Protection keys makes every session cookie
 unreadable:
 ```
