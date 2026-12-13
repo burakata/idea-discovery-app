@@ -120,6 +120,7 @@ const en = {
     conversationFinished: 'This conversation has already been finished.',
     conversationActive: 'A conversation is already open. It is shown on this page now.',
     summaryChanged: 'That statement has changed, so your answer was not saved. Read the new wording and answer again.',
+    summaryClosed: 'This statement no longer accepts answers. You can copy your text before closing.',
     messageNotValid: 'That message could not be sent. Check that it is not empty, then try again.',
     messageTooLong: 'That message could not be sent. It may be too long: shorten it, or split it into two.',
   },

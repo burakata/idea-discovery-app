@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Button } from '../components/Button'
@@ -15,6 +15,7 @@ import { ConfirmDialog } from './PeopleDialogs'
 import { SourceList } from './SourceList'
 import { SummaryForm } from './SummaryForm'
 import { SummaryView } from './SummaryView'
+import { useSharedSummary } from './useSharedSummary'
 import {
   exportText,
   formatDate,
@@ -24,7 +25,7 @@ import {
   newForm,
   ownerCanReact,
   ownerErrorKey,
-  reactionOf,
+  currentReactionOf,
   toInput,
   type StatementForm,
 } from './summaryRules'
@@ -34,7 +35,7 @@ import styles from './Summary.module.css'
 type Open =
   | { kind: 'add'; group: 'early' | 'open' }
   | { kind: 'edit'; id: string }
-  | { kind: 'correct'; id: string }
+  | { kind: 'correct'; id: string; version: number }
 
 // The shared summary, the same screen in both builds. It reads and changes statements only
 // through the store; the server (or the demo's copy of its rules) decides who may do what.
@@ -55,38 +56,26 @@ function SummaryScreen({ room }: { room: Room }) {
   const latest = useRef(store)
   latest.current = store
 
-  const [statements, setStatements] = useState<SummaryStatement[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const newest = useRef(0)
-
-  // Read when the screen opens and after every action; no polling. Only the newest answer counts.
-  const reload = useCallback(async () => {
-    const mine = ++newest.current
-    try {
-      const rows = await latest.current.loadSummary(room.id)
-      if (mine !== newest.current) return
-      setStatements(rows)
-      setFailed(false)
-    } catch {
-      if (mine === newest.current) setFailed(true)
-    }
-  }, [room.id])
-
-  useEffect(() => {
-    void reload()
-    return () => {
-      newest.current++
-    }
-  }, [reload])
-
   const [open, setOpen] = useState<Open | null>(null)
   const [form, setForm] = useState<StatementForm>(newForm('early'))
   const [correction, setCorrection] = useState('')
+  const [unsent, setUnsent] = useState<string | null>(null)
   const [removing, setRemoving] = useState<SummaryStatement | null>(null)
   const [busy, setBusy] = useState(false)
+  const { statements, failed, reload } = useSharedSummary(room.id, !!open || !!removing || busy)
   // Where the last refusal belongs: a statement's id, or the add form's.
   const [problem, setProblem] = useState<{ at: string; text: string } | null>(null)
   const [removeError, setRemoveError] = useState<ConsultantErrorKey | null>(null)
+
+  // The consultant may have removed the card while the owner was writing. Keep a copy
+  // outside the list and release the editor so translation reads can resume.
+  useEffect(() => {
+    if (open?.kind !== 'correct' || !statements || statements.some((row) => row.id === open.id)) return
+    setUnsent(correction)
+    setOpen(null)
+    setCorrection('')
+    setProblem(null)
+  }, [open, statements, correction])
 
   const close = () => {
     setOpen(null)
@@ -104,34 +93,46 @@ function SummaryScreen({ room }: { room: Room }) {
     if (busy) return
     setBusy(true)
     setProblem(null)
+    let changed = false
     try {
       await run()
       close()
     } catch (failure) {
+      changed = failure instanceof ApiError && failure.code === 'statement_changed'
       setProblem({ at, text: describe(failure) })
     }
-    await reload()
+    const rows = await reload()
+    // After a stale answer keep the correction for the owner to reconsider against the refreshed
+    // wording. Nothing is resent until they explicitly send it again.
+    const refreshed = changed && rows?.find((statement) => statement.id === at)
+    if (refreshed) {
+      setOpen((current) =>
+        current?.kind === 'correct' && current.id === at ? { ...current, version: refreshed.version } : current,
+      )
+    }
     setBusy(false)
   }
 
   const react = (statement: SummaryStatement, kind: SummaryKind) => {
-    const mine = reactionOf(statement, me?.id)
+    const mine = currentReactionOf(statement, me?.id)
     if (mine?.kind === kind) {
       // Pressing the same answer again takes it back.
-      void act(statement.id, () => latest.current.clearReaction(room.id, statement.id))
+      void act(statement.id, () => latest.current.clearReaction(room.id, statement.id, statement.version))
     } else if (kind === 'notRight') {
       setProblem(null)
       setCorrection(mine?.correction?.text ?? '')
-      setOpen({ kind: 'correct', id: statement.id })
+      setOpen({ kind: 'correct', id: statement.id, version: statement.version })
     } else {
-      void act(statement.id, () => latest.current.reactToStatement(room.id, statement.id, kind))
+      void act(statement.id, () => latest.current.reactToStatement(room.id, statement.id, statement.version, kind))
     }
   }
 
   const people = (statement?: SummaryStatement) => namable(room.members, statement?.saidBy ?? [])
 
   const renderStatement = (statement: SummaryStatement) => {
-    const here = problem?.at === statement.id ? problem.text : null
+    const canReact = ownerCanReact(statement, isConsultant)
+    const correcting = open?.kind === 'correct' && open.id === statement.id
+    const here = correcting && !canReact ? t.errors.summaryClosed : problem?.at === statement.id ? problem.text : null
 
     if (open?.kind === 'edit' && open.id === statement.id) {
       const confirmed = statement.group === 'confirmed'
@@ -162,7 +163,7 @@ function SummaryScreen({ room }: { room: Room }) {
       )
     }
 
-    const mine = reactionOf(statement, me?.id)
+    const mine = currentReactionOf(statement, me?.id)
     const reactions: ReactionView[] = statement.reactions.map((reaction) => ({
       key: reaction.person.id,
       name: reaction.person.name,
@@ -208,7 +209,7 @@ function SummaryScreen({ room }: { room: Room }) {
             : undefined
         }
       >
-        {ownerCanReact(statement, isConsultant) && !(open?.kind === 'correct' && open.id === statement.id) && (
+        {canReact && !correcting && (
           <>
             <Button
               size="sm"
@@ -232,10 +233,10 @@ function SummaryScreen({ room }: { room: Room }) {
             </Button>
           </>
         )}
-        {mine && ownerCanReact(statement, isConsultant) && !(open?.kind === 'correct' && open.id === statement.id) && (
+        {mine && canReact && !correcting && (
           <p className={styles.takeBack}>{t.summary.takeBack}</p>
         )}
-        {open?.kind === 'correct' && open.id === statement.id && (
+        {correcting && (
           <div className={styles.correction}>
             <label htmlFor={`correction-${statement.id}`}>{t.summary.correctionLabel}</label>
             <TextArea
@@ -250,10 +251,10 @@ function SummaryScreen({ room }: { room: Room }) {
               <Button
                 variant="primary"
                 size="sm"
-                disabled={busy}
+                disabled={busy || !canReact}
                 onClick={() =>
                   void act(statement.id, () =>
-                    latest.current.reactToStatement(room.id, statement.id, 'notRight', correction.trim() || undefined),
+                    latest.current.reactToStatement(room.id, statement.id, open.version, 'notRight', correction.trim() || undefined),
                   )
                 }
               >
@@ -364,6 +365,15 @@ function SummaryScreen({ room }: { room: Room }) {
         onRetry={() => void reload()}
         renderStatement={renderStatement}
         renderAdd={isConsultant ? renderAdd : undefined}
+        notice={unsent !== null && (
+          <div className={styles.correction} role="alert">
+            <NoticeBox tone="amber">{t.errors.summaryClosed}</NoticeBox>
+            {unsent && <TextArea readOnly value={unsent} aria-label={t.summary.correctionLabel} />}
+            <div className={styles.formActions}>
+              <Button variant="quiet" size="sm" onClick={() => setUnsent(null)}>{t.summary.cancel}</Button>
+            </div>
+          </div>
+        )}
         aside={
           __DEMO__ &&
           isConsultant && (

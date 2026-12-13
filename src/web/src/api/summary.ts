@@ -53,6 +53,7 @@ function toReaction(value: unknown): SummaryReaction | null {
   return {
     person: { id: r.personId, name: typeof r.name === 'string' ? r.name : '', left: r.left === true },
     kind: r.kind as SummaryKind,
+    ...(typeof r.updatedAt === 'string' ? { updatedAt: r.updatedAt } : {}),
     correction:
       correction && typeof correction.text === 'string' && correction.text !== ''
         ? {

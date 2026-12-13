@@ -6,12 +6,13 @@ import { Empty, NoticeBox } from '../components/Card'
 import { JobFlow } from '../components/JobFlow'
 import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
-import type { IdeaPageContent, Room, SummaryStatement } from '../state/context'
+import type { IdeaPageContent, Room } from '../state/context'
 import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
 import { hasPrintContent, printGroups } from './printRules'
 import { formatDate } from './summaryRules'
+import { useSharedSummary } from './useSharedSummary'
 import styles from './Print.module.css'
 
 // The print version, for every member: the idea and the shared summary on one page, in the
@@ -23,15 +24,16 @@ export default function Print() {
 }
 
 function PrintPage({ room }: { room: Room }) {
-  const { loadIdea, loadSummary } = useStore()
+  const { loadIdea } = useStore()
   const { t, lang, pick } = useT()
   // Null = could not be read. Nothing is shown until both are in: a half page never prints as whole.
-  const [read, setRead] = useState<{ content: IdeaPageContent; statements: SummaryStatement[] } | null | undefined>()
+  const [content, setContent] = useState<IdeaPageContent | null | undefined>()
+  const { statements, failed } = useSharedSummary(room.id)
   useEffect(() => {
     let current = true
-    Promise.all([loadIdea(room.id), loadSummary(room.id)]).then(
-      ([content, statements]) => current && setRead({ content, statements }),
-      () => current && setRead(null),
+    loadIdea(room.id).then(
+      (idea) => current && setContent(idea),
+      () => current && setContent(null),
     )
     return () => {
       current = false
@@ -40,7 +42,7 @@ function PrintPage({ room }: { room: Room }) {
   }, [room.id])
 
   const groupTitles = { confirmed: t.summary.confirmed, early: t.summary.early, open: t.summary.open }
-  const content = read?.content
+  const read = content === null || failed ? null : content && statements ? { statements } : undefined
 
   return (
     <Page narrow>

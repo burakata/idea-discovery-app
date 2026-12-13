@@ -317,6 +317,8 @@ export interface SummaryPerson {
 export interface SummaryReaction {
   person: SummaryPerson
   kind: SummaryKind
+  // The API includes when this answer last changed. The demo has no translation worker.
+  updatedAt?: string
   // Shown as written: its translation comes later.
   // `translation` is in the reader's language, when there is one (the server adds it later).
   correction: { text: string; language: Lang; translation?: string } | null

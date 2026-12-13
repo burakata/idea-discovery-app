@@ -17,12 +17,13 @@ interface Props {
   renderStatement: (statement: SummaryStatement) => ReactNode
   // Burak's add button or form, for the two groups he can add to.
   renderAdd?: (group: 'early' | 'open') => ReactNode
+  notice?: ReactNode
   aside?: ReactNode
 }
 
 // The shared summary's layout, the same in both builds: three groups, each with its empty state.
 // What each card holds and does is the screen's (Summary.tsx).
-export function SummaryView({ statements, failed, onRetry, renderStatement, renderAdd, aside }: Props) {
+export function SummaryView({ statements, failed, onRetry, renderStatement, renderAdd, notice, aside }: Props) {
   const { t } = useT()
 
   // On phones the groups collapse; on desktop all three are always open. Until a person opens or
@@ -41,6 +42,7 @@ export function SummaryView({ statements, failed, onRetry, renderStatement, rend
   return (
     <Page>
       <PageTitle title={t.summary.title} sub={t.summary.sub} aside={aside} />
+      {notice}
       {statements === null && (
         <div className={styles.none}>
           {failed ? (

@@ -160,7 +160,10 @@ and the Lead's drafts in Review mode, all Burak's (`/consultant/projects/{id}/dr
 `.../drafts/{draftId}/approve`, `reject` and `redraft`), and each conversation's AI mode
 (Burak's `.../conversations/{number}/ai-mode`: `off`, `review` (the default) or `automatic`,
 audited; owners' reads carry only `aiPaused`). A background worker writes the drafts
-with the model from `Ai:*`; approving one posts it as the AI assistant's message, which everyone in the discussion sees.
+with the model from `Ai:*`. Approving one posts it as the AI assistant's message, which everyone in the discussion sees.
+Requests eligible to post automatically omit private project instructions and guide questions.
+An owner sends the statement's displayed `version` when reacting or removing a reaction.
+A stale version returns 409 (`statement_changed`).
 In `automatic` the worker posts a reply to a message itself unless the discussion moved on;
 `off` writes nothing. `@Lead` in any member's message calls the Lead under the mode.
 The Lead may offer 2 to 5 options with a question (kept on the draft, which Burak can edit);

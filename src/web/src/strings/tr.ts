@@ -108,6 +108,7 @@ const tr: Strings = {
     conversationFinished: 'Bu görüşme zaten tamamlanmış.',
     conversationActive: 'Zaten açık bir görüşme var, şimdi bu sayfada görünüyor.',
     summaryChanged: 'Bu ifade değişti, bu yüzden yanıtınız kaydedilmedi. Yeni hâlini okuyup yeniden yanıtlayın.',
+    summaryClosed: 'Bu ifadeye artık yanıt veremezsiniz. Kapatmadan önce yazdıklarınızı kopyalayabilirsiniz.',
     messageNotValid: 'Bu mesaj gönderilemedi. Boş olmadığından emin olup tekrar deneyin.',
     messageTooLong: 'Bu mesaj gönderilemedi. Çok uzun olabilir; kısaltın ya da ikiye bölün.',
     cannotClaim:

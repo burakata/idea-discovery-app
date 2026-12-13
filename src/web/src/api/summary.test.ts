@@ -51,6 +51,7 @@ describe('a statement from the API', () => {
         {
           person: { id: 'u1', name: 'Tom', left: false },
           kind: 'notRight',
+          updatedAt: '2026-12-01T11:00:00Z',
           correction: { text: 'Not always.', language: 'en' },
           earlierText: { en: 'Old words.', tr: 'Eski sözler.' },
         },
