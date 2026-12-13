@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { Room } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
@@ -13,6 +13,29 @@ import { Icon, type IconName } from './Icon'
 import { LanguageSwitch } from './LanguageSwitch'
 import { CountBadge, Pill } from './Pill'
 import styles from './AppShell.module.css'
+
+// Only the first room after sign-in shows the hint. A reload or a return from the list
+// should not bring it back. Keep the flag in memory, separate from the room's address.
+export const BookmarkContext = createContext<RefObject<boolean> | null>(null)
+
+function BookmarkHelp({ to }: { to: string }) {
+  const pending = useContext(BookmarkContext)
+  const [visible, setVisible] = useState(() => pending?.current)
+  const { t } = useT()
+  useEffect(() => {
+    if (pending) pending.current = false
+  }, [pending])
+  if (!visible) return null
+  return (
+    <aside className={styles.bookmark}>
+      <Icon name="info" size={18} />
+      <span>{t.auth.bookmark} <Link to={to}>{t.auth.projectLink}</Link></span>
+      <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => setVisible(false)}>
+        {t.auth.dismiss}
+      </Button>
+    </aside>
+  )
+}
 
 interface NavItem {
   to: string
@@ -103,7 +126,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
           : []),
         { to: `${base}/summary`, icon: 'summary', label: t.nav.summary },
       ]
-    : [{ to: '/', icon: 'rooms', label: t.nav.projects, end: true }]
+    : [{ to: isConsultant ? '/' : '/projects', icon: 'rooms', label: t.nav.projects, end: true }]
 
   // Burak's own items. People and the project list follow his language setting; the queue and
   // private notes are English only, and the notes are the demo's until the API has them.
@@ -194,6 +217,9 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
               </div>
             </div>
             <NavList items={sections} className={styles.nav} />
+            {!isConsultant && (
+              <NavList items={[{ to: '/projects', icon: 'rooms', label: t.nav.projects, end: true }]} className={styles.nav} />
+            )}
           </div>
         )}
 
@@ -265,6 +291,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
         {signedInAs && (
           <p className={styles.whoPhone}>
             <span>{signedInAs}</span>
+            {room && !isConsultant && <Link to="/projects">{t.nav.projects}</Link>}
             <Link to="/privacy">{t.privacy.link}</Link>
           </p>
         )}
@@ -278,6 +305,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
         )}
 
         {alert && <div className={styles.alert}>{alert}</div>}
+        {room && !isConsultant && onSection && <BookmarkHelp key={pathname} to={base} />}
 
         <div className={styles.content}>{children}</div>
 

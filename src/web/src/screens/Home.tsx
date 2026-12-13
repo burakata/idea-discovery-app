@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { Lang } from '../languages'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
 import { Pill } from '../components/Pill'
@@ -30,19 +32,20 @@ function TryDemo() {
 
 // The first screen when nobody is signed in. It says what the app is for and
 // shows nothing about any project or client.
-export default function Home() {
+export default function Home({ destination }: { destination?: string }) {
   const { notice } = useStore()
   const { t } = useT()
+  const [chosen, setChosen] = useState<Lang | null>(null)
 
   return (
-    <PublicPage>
+    <PublicPage onLanguageChange={setChosen}>
       {notice && <NoticeBox tone="amber">{t.notices[notice]}</NoticeBox>}
       {/* The demo's way in comes first: the email form does nothing there. */}
       {__DEMO__ && <TryDemo />}
       <Card className={styles.card}>
         <h1>{t.auth.home.title}</h1>
         <p className={styles.lead}>{t.auth.home.intro}</p>
-        <RequestLinkForm />
+        <RequestLinkForm destination={destination} chosen={chosen} />
         <p className={styles.small}>{t.auth.home.invitationNote}</p>
       </Card>
     </PublicPage>

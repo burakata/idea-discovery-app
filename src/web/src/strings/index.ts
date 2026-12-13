@@ -18,7 +18,7 @@ const projectScreens = /^\/projects\/(new|[^/]+\/(edit|people))\/?$/
 // Burak's project list is the home page ('/') when he is the one signed in.
 export function isEnglishOnly(pathname: string, consultant = false): boolean {
   return (
-    consultantScreen.test(pathname) || (consultant && (pathname === '/' || projectScreens.test(pathname)))
+    consultantScreen.test(pathname) || (consultant && (pathname === '/' || pathname === '/projects' || projectScreens.test(pathname)))
   )
 }
 

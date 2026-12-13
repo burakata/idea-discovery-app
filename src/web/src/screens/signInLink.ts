@@ -3,7 +3,14 @@
 // the token out and clears the fragment at once, so it does not stay in the
 // address bar, the history or a copied address. The token is used only when the
 // person presses "Sign in"; it is kept in memory until then and never stored.
+import { projectDestination } from '../state/sessionRules'
+
 let pending: string | null = null
+let destination: string | undefined
+
+export function signInDestination() {
+  return destination
+}
 
 interface Where {
   hash: string
@@ -20,16 +27,20 @@ export function takeSignInToken(
   location: Where = window.location,
   history: Replaceable = window.history,
 ): string | null {
-  const token = new URLSearchParams(location.hash.replace(/^#/, '')).get('t')
   // Whatever the fragment held, it goes. Reading it again after this finds nothing,
   // so the token stays in `pending` for a second render of the same page.
-  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
-  if (token) pending = token
+  if (location.hash) {
+    const params = new URLSearchParams(location.hash.replace(/^#/, ''))
+    history.replaceState(history.state, '', location.pathname + location.search)
+    pending = params.get('t') || null
+    destination = projectDestination(params.get('next'))
+  }
   return pending
 }
 
 export function forgetSignInToken(): void {
   pending = null
+  destination = undefined
 }
 
 // Called once when the page loads, before anything is drawn, so the token leaves the

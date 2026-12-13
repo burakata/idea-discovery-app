@@ -9,7 +9,7 @@ import { useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import styles from './Projects.module.css'
 
-// The signed-in home: the projects this person belongs to, even if there is one.
+// The explicit list remains available even for an owner with just one project.
 // Every project opens its room. Burak's cards also lead to the project's People and its edit form.
 export default function Projects() {
   const { me, projects, projectsError, notice, reloadProjects } = useStore()

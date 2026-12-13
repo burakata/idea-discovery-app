@@ -6,10 +6,12 @@ import { StoreContext, type Store } from './context'
 
 // One session for the page's life, made when the provider first draws.
 let shared: ApiSession | undefined
+let channel: BroadcastChannel | undefined
 function getSession(): ApiSession {
   shared ??= createApiSession({
     storage: window.localStorage,
     browserLanguages: window.navigator.languages,
+    announceChange: () => channel?.postMessage('changed'),
   })
   return shared
 }
@@ -19,7 +21,24 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(session.subscribe, session.getState)
 
   useEffect(() => {
+    const check = () => {
+      if (!document.hidden) void session.checkSession()
+    }
+    if ('BroadcastChannel' in window) {
+      channel = new BroadcastChannel('idea-discovery-session')
+      channel.onmessage = () => void session.sessionChanged()
+    }
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
+    document.addEventListener('visibilitychange', check)
     void session.start()
+    return () => {
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
+      document.removeEventListener('visibilitychange', check)
+      channel?.close()
+      channel = undefined
+    }
   }, [session])
 
   const store: Store = {
