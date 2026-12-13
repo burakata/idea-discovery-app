@@ -49,20 +49,20 @@ describe('the shared summary against the API', () => {
 
   it('sends an owner’s answer, with a correction for "not right" only when there is one', async () => {
     const { session, calls } = await signedIn(() => json(statement))
-    await session.reactToStatement('p1', 's1', 'right')
-    await session.reactToStatement('p1', 's1', 'notRight', 'Not always.')
-    await session.reactToStatement('p1', 's1', 'notRight')
+    await session.reactToStatement('p1', 's1', 2, 'right')
+    await session.reactToStatement('p1', 's1', 2, 'notRight', 'Not always.')
+    await session.reactToStatement('p1', 's1', 2, 'notRight')
     expect(calls.map((c) => [c.url, c.method, c.body, c.csrf])).toEqual([
-      ['/api/projects/p1/summary/s1/reaction', 'POST', { kind: 'right' }, 'T'],
-      ['/api/projects/p1/summary/s1/reaction', 'POST', { kind: 'notRight', correction: 'Not always.' }, 'T'],
-      ['/api/projects/p1/summary/s1/reaction', 'POST', { kind: 'notRight' }, 'T'],
+      ['/api/projects/p1/summary/s1/reaction', 'POST', { version: 2, kind: 'right' }, 'T'],
+      ['/api/projects/p1/summary/s1/reaction', 'POST', { version: 2, kind: 'notRight', correction: 'Not always.' }, 'T'],
+      ['/api/projects/p1/summary/s1/reaction', 'POST', { version: 2, kind: 'notRight' }, 'T'],
     ])
   })
 
   it('takes an answer back through its own route', async () => {
     const { session, calls } = await signedIn(() => json(statement))
-    await session.clearReaction('p1', 's1')
-    expect(calls.map((c) => [c.url, c.method])).toEqual([['/api/projects/p1/summary/s1/reaction/remove', 'POST']])
+    await session.clearReaction('p1', 's1', 2)
+    expect(calls.map((c) => [c.url, c.method, c.body])).toEqual([['/api/projects/p1/summary/s1/reaction/remove', 'POST', { version: 2 }]])
   })
 
   it('adds with both texts, the group, the source and who said it', async () => {
@@ -94,7 +94,7 @@ describe('the shared summary against the API', () => {
 
   it('passes a refusal on as an ApiError with its code, for the screen to show as text', async () => {
     const { session } = await signedIn(() => json({ error: 'not_early' }, 409))
-    const failure = await session.reactToStatement('p1', 's1', 'right').catch((e: unknown) => e)
+    const failure = await session.reactToStatement('p1', 's1', 2, 'right').catch((e: unknown) => e)
     expect(failure).toBeInstanceOf(ApiError)
     expect([(failure as ApiError).status, (failure as ApiError).key]).toEqual([409, 'summaryChanged'])
     const burak = await session.confirmStatement('p1', 's1').catch((e: unknown) => e)

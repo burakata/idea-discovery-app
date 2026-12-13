@@ -109,12 +109,12 @@ public static class SummaryProposalEndpoints
             ApproveRequest? body;
             if (http.Request.HasJsonContentType())
             {
-                try { body = await http.Request.ReadFromJsonAsync<ApproveRequest>(); }
+                try { body = await http.Request.ReadFromJsonAsync<ApproveRequest>(LeadEndpoints.ApproveOptions); }
                 catch (System.Text.Json.JsonException) { return Invalid(); }
                 catch (BadHttpRequestException ex) when (ex.StatusCode != StatusCodes.Status413PayloadTooLarge) { return Invalid(); }
-                if (body is null) return Invalid();
+                if (body is null || body.Text?.Keys.Any(code => !Languages.IsSupported(code)) == true) return Invalid();
             }
-            else if (http.Request.ContentLength > 0) return Invalid();
+            else if (LeadEndpoints.HasBody(http.Request)) return Invalid();
             else body = new ApproveRequest(null, null);
 
             // Early or Open only: nothing the AI wrote moves to Confirmed.

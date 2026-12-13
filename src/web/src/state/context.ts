@@ -137,6 +137,8 @@ export interface RoomMessage {
 export interface MessagePage {
   messages: RoomMessage[]
   updated?: RoomMessage[]
+  // A deletion changed earlier messages. This page replaces the conversation so far.
+  reset?: boolean
   cursor: string
 }
 
@@ -315,6 +317,8 @@ export interface SummaryPerson {
 export interface SummaryReaction {
   person: SummaryPerson
   kind: SummaryKind
+  // The API includes when this answer last changed. The demo has no translation worker.
+  updatedAt?: string
   // Shown as written: its translation comes later.
   // `translation` is in the reader's language, when there is one (the server adds it later).
   correction: { text: string; language: Lang; translation?: string } | null
@@ -633,10 +637,11 @@ export interface Store {
   reactToStatement: (
     projectId: string,
     statementId: string,
+    version: number,
     kind: SummaryKind,
     correction?: string,
   ) => Promise<SummaryStatement>
-  clearReaction: (projectId: string, statementId: string) => Promise<SummaryStatement>
+  clearReaction: (projectId: string, statementId: string, version: number) => Promise<SummaryStatement>
   // Burak only.
   addStatement: (projectId: string, input: SummaryInput) => Promise<SummaryStatement>
   confirmStatement: (projectId: string, statementId: string) => Promise<SummaryStatement>

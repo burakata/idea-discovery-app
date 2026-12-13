@@ -195,7 +195,7 @@ public class TranslationPersonLimitTests
             f.Tick();
             await r.Owner2.ReactOk(r.ProjectId, statement, "notRight", $"Metin {i}.");
             await WaitUntil(() => host.Db(db => db.SummaryCorrectionTranslations.Count()) == 1, "the correction's translation");
-            Assert.Equal(System.Net.HttpStatusCode.OK, (await r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true))).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true), new { version = 1 })).StatusCode);
         }
         var spends = host.Db(db => db.TranslationSpends.ToList());
         Assert.Equal(2, spends.Count);

@@ -74,6 +74,33 @@ describe('toMessagePage reads updated', () => {
     text: 'Hello.', language: 'en', translation, createdAt: '2026-11-20T10:00:00Z',
   })
 
+  it('replaces deleted history but keeps a send that arrives during the read', async () => {
+    const conversations: ConversationSummary[] = [
+      { number: 1, state: 'active', startedAt: '2026-11-20T10:00:00Z', finishedAt: null },
+    ]
+    const pages: MessagePage[] = [
+      { messages: [message('first'), message('deleted')], cursor: 'old' },
+      toMessagePage({ messages: [row('first', null), row('replacement', null)], reset: true, cursor: 'new' }),
+      { messages: [message('mine')], cursor: 'after-send' },
+    ]
+    const feed = createConversationFeed({
+      projectId: 'p1', number: 1, conversations,
+      source: { listConversations: async () => conversations, readMessages: async () => pages.shift()! },
+      timers: { set: () => 1, clear: () => {} },
+      visibility: { isHidden: () => false, subscribe: () => () => {} },
+    })
+    feed.start()
+    await settle()
+    feed.refresh()
+    feed.add(1, message('mine'))
+    await settle()
+    expect(feed.getState().messages.map((entry) => entry.id)).toEqual(['first', 'replacement', 'mine'])
+    feed.refresh()
+    await settle()
+    expect(feed.getState().messages.map((entry) => entry.id)).toEqual(['first', 'replacement', 'mine'])
+    feed.stop()
+  })
+
   it('parses updated like messages, and treats a missing list as empty', () => {
     const page = toMessagePage({ messages: [], updated: [row('a', 'Merhaba'), 'junk'], cursor: '1-1-5' })
     expect(page.updated?.map((entry) => entry.translation)).toEqual(['Merhaba'])

@@ -157,7 +157,8 @@ public sealed partial class LeadWorker(
         var consultable = await CanConsultAsync(db, draft);
         Task<LeadContext.Built?> Build(IReadOnlyList<string> blocks) =>
             LeadContext.BuildAsync(db, draft.ProjectId, draft.ConversationId, language, stop,
-                draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, blocks);
+                draft.Trigger == LeadDraftTrigger.Mention ? draft.AnswersMessageId : null, blocks,
+                requiresReview: !IsAutomaticEligible(draft));
         var built = await Build(consultable ? [.. facilitator, consultPrompts.Offer()] : facilitator);
         if (built is null)
         {
@@ -204,33 +205,36 @@ public sealed partial class LeadWorker(
         }
         var (output, failure) = (call.Output, call.Failure);
 
+        Task Finish(LeadDraftState state, string? reason = null, string? text = null,
+            List<Dictionary<string, string>>? options = null) =>
+            FinishDraftAsync(db, draft, built.LastSequence, state, text, reason, options);
+
         if (failure is not null)
         {
             Logged(OpsLog.Failed, failure);
-            await StoreAsync(db, id, LeadDraftState.Failed, null, failure, built.LastSequence);
+            await Finish(LeadDraftState.Failed, failure);
         }
         else if (LeadOutput.IsNoReply(output!))
         {
             Logged(OpsLog.NoReply, null);
-            await StoreAsync(db, id, LeadDraftState.NoReply, null, null, built.LastSequence);
+            await Finish(LeadDraftState.NoReply);
         }
         else if (LeadOutput.HasConsult(output!))
         {
             // Never a message: no consult was offered, or this is the second marker.
             Logged(OpsLog.Failed, "invalid_output");
-            await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+            await Finish(LeadDraftState.Failed, "invalid_output");
         }
         else if (LeadOptions.Split(output!) is var (body, options) && ConversationEndpoints.Clean(body) is { } text)
         {
             Logged(OpsLog.Ok, null);
-            if (!await TryPublishAutomaticallyAsync(db, draft, text, options, built.LastSequence)
-                && !await TryReplaceStaleAsync(db, draft, built.LastSequence))
-                await StoreAsync(db, id, LeadDraftState.Ready, text, null, built.LastSequence, options);
+            if (!await TryPublishAutomaticallyAsync(db, draft, text, options, built.LastSequence))
+                await Finish(LeadDraftState.Ready, text: text, options: options);
         }
         else
         {
             Logged(OpsLog.Failed, "invalid_output");
-            await StoreAsync(db, id, LeadDraftState.Failed, null, "invalid_output", built.LastSequence);
+            await Finish(LeadDraftState.Failed, "invalid_output");
         }
     }
 
@@ -333,14 +337,40 @@ public sealed partial class LeadWorker(
         return true;
     }
 
-    // An automatic draft that came back stale, while a newer message called the Lead (an owner's
-    // message, or anyone's @Lead), would leave every later message with "a draft is open". So it
-    // is closed and a fresh draft for the newest such message is queued, through the creator, so
-    // the caps and the one-open-draft rule still hold. Newer messages that call nothing (Burak
-    // without @Lead) change nothing: the draft is held Ready for the queue. False means that.
-    private async Task<bool> TryReplaceStaleAsync(AppDbContext db, LeadDraft draft, int seen)
+    // A message arriving during the model call found a draft open. Check for it and finish
+    // the old draft in one transaction, even after silence or failure. Only a new call to the
+    // Lead earns another draft, through the same caps. Never retry a failure on its own.
+    private async Task FinishDraftAsync(AppDbContext db, LeadDraft draft, int seen, LeadDraftState state,
+        string? text, string? failure, List<Dictionary<string, string>>? options)
     {
-        if (!IsAutomaticEligible(draft)) return false;
+        if (!IsAutomaticEligible(draft))
+        {
+            await StoreAsync(db, draft.Id, state, text, failure, seen, options);
+            return;
+        }
+        var created = await Retrying(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var next = await NewerCallAsync(db, draft, seen);
+            var close = next is not null && state == LeadDraftState.Ready;
+            var stored = await StoreAsync(db, draft.Id, close ? LeadDraftState.Closed : state,
+                close ? null : text, failure, seen, close ? null : options);
+            LeadDraft? replacement = null;
+            if (stored && next is { } call)
+            {
+                var result = await creator.CreateAsync(db, draft.ProjectId, draft.ConversationId, call.Trigger, call.Answers, null);
+                replacement = result.Draft;
+            }
+            await tx.CommitAsync();
+            return replacement;
+        });
+        if (created?.State == LeadDraftState.Queued) creator.Wake();
+    }
+
+    private static async Task<(LeadDraftTrigger Trigger, Guid Answers)?> NewerCallAsync(
+        AppDbContext db, LeadDraft draft, int seen)
+    {
         var newer = await (
             from m in db.Messages.AsNoTracking()
             join pm in db.ProjectMembers.Where(x => x.ProjectId == draft.ProjectId) on m.AuthorId equals (Guid?)pm.UserId into members
@@ -350,33 +380,15 @@ public sealed partial class LeadWorker(
             select new { m.Id, m.Text, FromOwner = member != null && member.Role == MemberRole.Owner }).ToListAsync();
         var calling = newer.Select(m => new { m.Id, Mention = LeadMention.Calls(m.Text), m.FromOwner })
             .Where(m => m.Mention || m.FromOwner).ToList();
-        if (calling.Count == 0) return false;
+        if (calling.Count == 0) return null;
         if (!await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == draft.ConversationId
                 && c.ProjectId == draft.ProjectId && c.State == ConversationState.Active && c.AiMode == AiMode.Automatic))
-            return false;
+            return null;
 
         var anyMention = calling.Any(m => m.Mention);
         var trigger = anyMention ? LeadDraftTrigger.Mention : LeadDraftTrigger.OwnerMessage;
         var answers = calling.Last(m => m.Mention == anyMention).Id;
-        var now = clock.GetUtcNow().UtcDateTime;
-        var created = await Retrying(async () =>
-        {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var closed = await db.LeadDrafts.Where(d => d.Id == draft.Id && d.State == LeadDraftState.Drafting)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(d => d.State, LeadDraftState.Closed)
-                    .SetProperty(d => d.UpdatedAt, now));
-            if (closed == 0) return null;
-            var result = await creator.CreateAsync(db, draft.ProjectId, draft.ConversationId, trigger, answers, null);
-            if (result.Kind != CreateKind.Created) return null; // not committed: the draft stays Drafting
-            await tx.CommitAsync();
-            return result.Draft;
-        });
-        if (created is null) return false;
-        if (created.State == LeadDraftState.Queued) creator.Wake();
-        log.LogInformation("Lead draft {DraftId} was stale; closed and replaced by {NewId}.", draft.Id, created.Id);
-        return true;
+        return (trigger, answers);
     }
 
     public static bool IsAutomaticEligible(LeadDraft draft) =>
@@ -384,7 +396,7 @@ public sealed partial class LeadWorker(
 
     // Only a row that is still Drafting changes: finishing the conversation may
     // have closed it meanwhile, and that wins.
-    private async Task StoreAsync(
+    private async Task<bool> StoreAsync(
         AppDbContext db, Guid id, LeadDraftState state, string? text, string? failure, int seen,
         List<Dictionary<string, string>>? options = null)
     {
@@ -400,5 +412,6 @@ public sealed partial class LeadWorker(
                 .SetProperty(d => d.SeenSequence, seen)
                 .SetProperty(d => d.UpdatedAt, now)));
         log.LogInformation("Lead draft {DraftId} finished as {State}{Stored}.", id, state, changed == 0 ? " (discarded: no longer drafting)" : "");
+        return changed != 0;
     }
 }

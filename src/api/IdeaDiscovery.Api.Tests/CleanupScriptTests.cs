@@ -142,6 +142,7 @@ public sealed class CleanupScriptTests
     {
         using var f = new Databases();
         var restored = f.Seeded("restored");
+        var older = f.CopyOf(restored, "older");
         var replaced = f.CopyOf(restored, "replaced");
         var later = Now.AddDays(1);
 
@@ -199,6 +200,79 @@ public sealed class CleanupScriptTests
         Assert.True(second.Exit == 0, second.Text);
         Assert.Equal(afterFirst, Snapshot(restored.Path));
         Assert.Equal("ok", Text(restored.Path, "PRAGMA integrity_check"));
+
+        // A later restore knows only the last restored database, not the original live one.
+        var nextRestore = Cleanup.Run("replay", older.Path, restored.Path);
+        Assert.True(nextRestore.Exit == 0, nextRestore.Text);
+        Assert.Equal(0, Count(older.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.RemovedOwner}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(older.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{restored.ReAddedOwner}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(older.Path, $"SELECT COUNT(*) FROM AuditEvents WHERE Action = 'member_removed' AND Details = 'user:{restored.RemovedOwner}'"));
+        Assert.Equal(0, Count(older.Path, "SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    [CleanupFact]
+    public void Removal_survives_a_restore_to_a_copy_without_the_account()
+    {
+        using var f = new Databases();
+        var original = f.Seeded("original");
+        var live = f.CopyOf(original, "live");
+        var withoutAccount = f.CopyOf(original, "without-account");
+        f.WithDb(live.Path, db =>
+        {
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == original.RemovedOwner));
+            db.AuditEvents.Add(Audit("member_removed", original.Consultant, original.Project, $"user:{original.RemovedOwner}", Now.AddDays(1)));
+            return 0;
+        });
+        f.WithDb(withoutAccount.Path, db =>
+        {
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.UserId == original.RemovedOwner));
+            db.Users.Remove(db.Users.Single(u => u.Id == original.RemovedOwner));
+            return 0;
+        });
+
+        var first = Cleanup.Run("replay", withoutAccount.Path, live.Path);
+        Assert.True(first.Exit == 0, first.Text);
+        var second = Cleanup.Run("replay", original.Path, withoutAccount.Path);
+        Assert.True(second.Exit == 0, second.Text);
+        Assert.Equal(0, Count(original.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{original.RemovedOwner}' COLLATE NOCASE"));
+    }
+
+    [CleanupFact]
+    public void Removal_survives_a_restore_to_a_copy_from_before_the_project_existed()
+    {
+        using var f = new Databases();
+        var before = f.Seeded("before");
+        var original = f.CopyOf(before, "original");
+        var project = Guid.NewGuid();
+        f.WithDb(original.Path, db =>
+        {
+            db.Projects.Add(new Project
+            {
+                Id = project, TitleEn = "New", TitleTr = "Yeni", IntroEn = "i", IntroTr = "i",
+                Status = "Active", CreatedAt = Now, CreatedById = original.Consultant,
+            });
+            db.ProjectMembers.Add(new ProjectMember
+            {
+                Id = Guid.NewGuid(), ProjectId = project, UserId = original.RemovedOwner, Role = MemberRole.Owner, JoinedAt = Now,
+            });
+            return 0;
+        });
+        var live = f.CopyOf(original, "live");
+        f.WithDb(live.Path, db =>
+        {
+            db.ProjectMembers.Remove(db.ProjectMembers.Single(m => m.ProjectId == project));
+            db.AuditEvents.Add(Audit("member_removed", original.Consultant, project, $"user:{original.RemovedOwner}", Now.AddDays(1)));
+            return 0;
+        });
+        Exec(live.Path, "UPDATE AuditEvents SET ProjectId = lower(ProjectId) WHERE Action = 'member_removed'");
+
+        var first = Cleanup.Run("replay", before.Path, live.Path);
+        Assert.True(first.Exit == 0, first.Text);
+        Assert.Equal(0, Count(before.Path, $"SELECT COUNT(*) FROM Projects WHERE Id = '{project}' COLLATE NOCASE"));
+        var second = Cleanup.Run("replay", original.Path, before.Path);
+        Assert.True(second.Exit == 0, second.Text);
+        Assert.Equal(0, Count(original.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE ProjectId = '{project}' COLLATE NOCASE"));
+        Assert.Equal(1, Count(original.Path, $"SELECT COUNT(*) FROM ProjectMembers WHERE UserId = '{original.RemovedOwner}' COLLATE NOCASE"));
     }
 
     [CleanupFact]

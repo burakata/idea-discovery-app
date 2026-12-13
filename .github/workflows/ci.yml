@@ -21,6 +21,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check the only environment files allowed in Git
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              deploy/.env.example|src/web/.env.api|src/web/.env.demo) ;;
+              .env*|*/.env*) echo "::error::Unexpected environment file in Git"; exit 1 ;;
+            esac
+          done < <(git ls-files -z)
+          for mode in api demo; do
+            if ! printf 'VITE_DATA_SOURCE=%s\n' "$mode" | cmp -s - "src/web/.env.$mode"; then
+              echo "::error::The Vite mode files must contain only the public data source"
+              exit 1
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 24

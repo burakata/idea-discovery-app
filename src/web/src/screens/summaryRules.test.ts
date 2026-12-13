@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { SummaryStatement } from '../state/context'
+import { MAX_IDLE_TRANSLATION_READS, POLL_INTERVAL_MS } from '../state/conversationFeed'
 import en from '../strings/en'
 import tr from '../strings/tr'
-import { formOf, formProblem, metaLine, namable, newForm, ownerCanReact, ownerErrorKey, textFields, toInput } from './summaryRules'
+import { correctionReadDelay, currentReactionOf, formOf, formProblem, metaLine, namable, newForm, ownerCanReact, ownerErrorKey, textFields, toInput } from './summaryRules'
 
 const statement = (over: Partial<SummaryStatement> = {}): SummaryStatement => ({
   id: 's1',
@@ -25,6 +26,54 @@ describe('who may react', () => {
     expect(ownerCanReact(statement({ group: 'confirmed' }), false)).toBe(false)
     expect(ownerCanReact(statement({ group: 'open' }), false)).toBe(false)
     expect(ownerCanReact(statement({ group: 'early' }), true)).toBe(false)
+  })
+
+  it.each(['right', 'notRight'] as const)('keeps an earlier %s in history without selecting it again', (kind) => {
+    const row = statement({ version: 2, reactions: [{
+      person: { id: 'one', name: 'Ali', left: false },
+      kind,
+      earlierText: { en: 'Earlier', tr: 'Önceki' },
+      correction: null,
+    }] })
+    expect(currentReactionOf(row, 'one')).toBeUndefined()
+    expect(row.reactions[0].earlierText?.en).toBe('Earlier')
+    row.reactions[0].earlierText = null
+    expect(currentReactionOf(row, 'one')?.kind).toBe(kind)
+    expect(currentReactionOf(row, 'other')).toBeUndefined()
+  })
+})
+
+describe('late correction translations', () => {
+  it('rechecks a recent correction while the worker detects its language, but leaves older entries alone', () => {
+    const updatedAt = '2026-12-13T10:00:00Z'
+    const now = Date.parse(updatedAt) + 10_000
+    const rows = [statement({ reactions: [{
+      person: { id: 'one', name: 'Ali', left: false },
+      kind: 'notRight',
+      earlierText: null,
+      updatedAt,
+      correction: { text: 'Her zaman değil.', language: 'en' },
+    }] })]
+    expect(correctionReadDelay(rows, 'en', 0, now)).toBe(POLL_INTERVAL_MS)
+    expect(correctionReadDelay(rows, 'en', MAX_IDLE_TRANSLATION_READS, now)).toBeNull()
+    expect(correctionReadDelay(rows, 'en', 0, now + 120_000)).toBeNull()
+    rows[0].reactions[0].correction = { text: 'Her zaman değil.', language: 'tr', translation: 'Not always.' }
+    expect(correctionReadDelay(rows, 'en', 1, now)).toBeNull()
+  })
+
+  it('checks for another language, slows down and stops on success or at the limit', () => {
+    const rows = [statement({ reactions: [{
+      person: { id: 'one', name: 'Ali', left: false },
+      kind: 'notRight',
+      earlierText: null,
+      correction: { text: 'Her zaman değil.', language: 'tr' },
+    }] })]
+    expect(correctionReadDelay(rows, 'tr', 0)).toBeNull()
+    expect(correctionReadDelay(rows, 'en', 0)).toBe(POLL_INTERVAL_MS)
+    expect(correctionReadDelay(rows, 'en', 1)).toBeGreaterThan(POLL_INTERVAL_MS)
+    expect(correctionReadDelay(rows, 'en', MAX_IDLE_TRANSLATION_READS)).toBeNull()
+    rows[0].reactions[0].correction!.translation = 'Not always.'
+    expect(correctionReadDelay(rows, 'en', 2)).toBeNull()
   })
 })
 
@@ -80,6 +129,7 @@ describe('what an owner is told', () => {
   it('reads a vanished statement as changed, and keeps other refusals’ own text', () => {
     expect(ownerErrorKey(new ApiError(404, null))).toBe('summaryChanged')
     expect(ownerErrorKey(new ApiError(409, 'not_early'))).toBe('summaryChanged')
+    expect(ownerErrorKey(new ApiError(409, 'statement_changed'))).toBe('summaryChanged')
     expect(ownerErrorKey(new ApiError(429, null))).toBe('tooManyTries')
     expect(ownerErrorKey(new Error('x'))).toBe('generic')
   })

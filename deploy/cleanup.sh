@@ -220,12 +220,21 @@ SELECT a.CreatedAt || '  ' || a.Action || '  ' || COALESCE(a.Details, '') FROM o
     standin_sql "$restored"
     echo "BEGIN IMMEDIATE;"
     cat <<'SQL'
--- A member removal is repeated only if the person was not added to that project again later.
+-- Keep the evidence for the next restore, even if this copy predates the member or project.
+-- Never carry over a superseded removal: the restored membership may have an older JoinedAt.
+CREATE TEMP TABLE effective_removal AS
+  SELECT a.Id, u.Id AS ActorUserId, a.ProjectId, a.Details, a.CreatedAt
+  FROM old.AuditEvents a
+  LEFT JOIN Users u ON u.Id = a.ActorUserId COLLATE NOCASE
+  WHERE a.Action = 'member_removed' AND NOT EXISTS
+    (SELECT 1 FROM old.ProjectMembers o WHERE o.ProjectId = a.ProjectId COLLATE NOCASE
+       AND a.Details = 'user:' || o.UserId COLLATE NOCASE AND julianday(o.JoinedAt) > julianday(a.CreatedAt));
+INSERT INTO AuditEvents (Id, Action, ActorUserId, ProjectId, Details, CreatedAt)
+  SELECT Id, 'member_removed', ActorUserId, ProjectId, Details, CreatedAt FROM effective_removal
+  WHERE Id NOT IN (SELECT Id FROM AuditEvents);
 DELETE FROM ProjectMembers WHERE EXISTS
-  (SELECT 1 FROM old.AuditEvents a WHERE a.Action = 'member_removed'
-     AND lower(a.ProjectId) = lower(ProjectMembers.ProjectId) AND a.Details = 'user:' || lower(ProjectMembers.UserId)
-     AND NOT EXISTS (SELECT 1 FROM old.ProjectMembers o WHERE o.ProjectId = ProjectMembers.ProjectId
-       AND o.UserId = ProjectMembers.UserId AND julianday(o.JoinedAt) > julianday(a.CreatedAt)));
+  (SELECT 1 FROM effective_removal r WHERE r.ProjectId = ProjectMembers.ProjectId COLLATE NOCASE
+     AND r.Details = 'user:' || ProjectMembers.UserId COLLATE NOCASE);
 UPDATE Invitations SET RevokedAt = (SELECT o.RevokedAt FROM old.Invitations o WHERE o.Id = Invitations.Id)
   WHERE RevokedAt IS NULL AND AcceptedAt IS NULL AND Id IN (SELECT Id FROM old.Invitations WHERE RevokedAt IS NOT NULL);
 UPDATE JoinRequests SET State = 'Rejected',

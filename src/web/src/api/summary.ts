@@ -53,6 +53,7 @@ function toReaction(value: unknown): SummaryReaction | null {
   return {
     person: { id: r.personId, name: typeof r.name === 'string' ? r.name : '', left: r.left === true },
     kind: r.kind as SummaryKind,
+    ...(typeof r.updatedAt === 'string' ? { updatedAt: r.updatedAt } : {}),
     correction:
       correction && typeof correction.text === 'string' && correction.text !== ''
         ? {
@@ -98,6 +99,7 @@ export function toStatement(value: unknown): SummaryStatement | null {
   if (!value || typeof value !== 'object') return null
   const s = value as Row
   if (typeof s.id !== 'string' || s.id === '') return null
+  if (typeof s.version !== 'number' || !Number.isSafeInteger(s.version) || s.version < 1) return null
   if (!groups.includes(s.group as SummaryGroup) || !sources.includes(s.source as SummarySource)) return null
   const text = toBilingual(s.text)
   if (!text) return null
@@ -110,7 +112,7 @@ export function toStatement(value: unknown): SummaryStatement | null {
     source: s.source as SummarySource,
     conversationNumber: typeof s.conversationNumber === 'number' ? s.conversationNumber : null,
     saidBy: list(s.saidBy, toPerson),
-    version: typeof s.version === 'number' ? s.version : 1,
+    version: s.version,
     confirmedByName: typeof s.confirmedByName === 'string' ? s.confirmedByName : null,
     confirmedAt: typeof s.confirmedAt === 'string' ? s.confirmedAt : null,
     reactions: list(s.reactions, toReaction),
@@ -154,13 +156,13 @@ export function createSummaryApi(api: ApiClient) {
       return toStatements(await api.get<unknown>(`/projects/${id(projectId)}/summary`))
     },
 
-    async react(projectId: string, statementId: string, kind: SummaryKind, correction?: string) {
-      const body = correction === undefined ? { kind } : { kind, correction }
+    async react(projectId: string, statementId: string, version: number, kind: SummaryKind, correction?: string) {
+      const body = { version, kind, correction }
       return oneStatement(await api.post<unknown>(`${owner(projectId, statementId)}/reaction`, body, one))
     },
 
-    async clearReaction(projectId: string, statementId: string) {
-      return oneStatement(await api.post<unknown>(`${owner(projectId, statementId)}/reaction/remove`, undefined, one))
+    async clearReaction(projectId: string, statementId: string, version: number) {
+      return oneStatement(await api.post<unknown>(`${owner(projectId, statementId)}/reaction/remove`, { version }, one))
     },
 
     async add(projectId: string, input: SummaryInput) {

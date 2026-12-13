@@ -113,6 +113,7 @@ export function react(
   state: AppState,
   projectId: string,
   statementId: string,
+  version: number,
   kind: SummaryKind | null,
   correction?: string,
 ): AppState {
@@ -120,10 +121,12 @@ export function react(
   const viewer = viewerOf(state)
   const clean = correction?.trim()
   if (kind === null && correction !== undefined) throw new ApiError(400, 'invalid_request')
+  if (!Number.isInteger(version) || version < 1) throw new ApiError(400, 'invalid_request')
   // A blank correction is no correction, as the API treats it.
   if (clean && (clean.length > MAX_SUMMARY_TEXT || kind !== 'notRight')) throw new ApiError(400, 'invalid_request')
   return change(state, projectId, statementId, (statement) => {
     if (statement.group !== 'early') throw new ApiError(409, 'not_early')
+    if (statement.version !== version) throw new ApiError(409, 'statement_changed')
     const others = statement.reactions.filter((reaction) => reaction.personId !== viewer.id)
     if (kind === null) return { ...statement, reactions: others }
     const mine: Reaction = {

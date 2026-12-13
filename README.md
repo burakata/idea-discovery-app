@@ -33,13 +33,16 @@ What works against the real API:
   "Something else" and "Not decided"; an owner's answer is their own message,
   never a decision.
 - **Instructions for the AI:** Burak writes background and guidance for the
-  assistant on each project, in English and Turkish. The Lead and the summary
-  suggestions read it (their core rules still win); owners never see it.
+  assistant on each project, in English and Turkish. Reviewed drafts and
+  summary suggestions use this guidance. The server leaves it and the guide's
+  private questions out of requests that can post automatically.
 - **The idea page's content:** Burak types the job flow and the similar
   businesses in both languages, kept as versions; owners see the latest, and
   "still unclear" lists the summary's open questions.
 - **The shared summary:** owners answer Right or Not right (with a
-  correction); Burak adds, confirms, edits and removes statements.
+  correction) for the wording they read. If Burak edits it in the meantime,
+  they see the updated statement before answering again.
+  Burak adds, confirms, edits and removes statements.
 - **The Lead's summary suggestions:** Burak asks (in any AI mode) and reads
   each suggestion in both languages, with the discussion messages it rests on
   and, for a reworded statement, the words now and the suggested ones. He

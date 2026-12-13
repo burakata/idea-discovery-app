@@ -3,6 +3,7 @@
 // be sent, which owners can be named, and what the card says about a statement's source.
 import { ApiError, type ErrorKey } from '../api/client'
 import { LANGS, LANG_LABELS, type Lang } from '../languages'
+import { MAX_IDLE_TRANSLATION_READS, POLL_INTERVAL_MS, TRANSLATION_READ_EVERY } from '../state/conversationFeed'
 import type { Bilingual } from '../projects/types'
 import type {
   ProposalEdit,
@@ -18,12 +19,25 @@ import type { Strings } from '../strings/en'
 
 export const SOURCES: readonly SummarySource[] = ['discussion', 'inPerson', 'onPaper']
 
+// Read promptly for the first correction, then at most as often as a finished discussion.
+export function correctionReadDelay(statements: SummaryStatement[], lang: Lang, attempt: number, now = Date.now()) {
+  if (attempt >= MAX_IDLE_TRANSLATION_READS) return null
+  // A new correction starts with the writer's interface language. Give the worker two
+  // minutes to identify a different language even if the initial label matches the reader.
+  const recent = now - 2 * 60_000
+  const waiting = statements.some((statement) => statement.reactions.some(({ correction, updatedAt }) =>
+    correction && !correction.translation && (correction.language !== lang || (updatedAt && Date.parse(updatedAt) > recent)),
+  ))
+  return waiting ? POLL_INTERVAL_MS * Math.min(2 ** attempt, TRANSLATION_READ_EVERY) : null
+}
+
 // Owners answer an early interpretation, and only owners do. Burak never answers.
 export const ownerCanReact = (statement: SummaryStatement, isConsultant: boolean) =>
   !isConsultant && statement.group === 'early'
 
-export const reactionOf = (statement: SummaryStatement, personId: string | undefined) =>
-  statement.reactions.find((reaction) => reaction.person.id === personId)
+// Keep earlier answers on the card, but only the current wording can have a pressed button.
+export const currentReactionOf = (statement: SummaryStatement, personId: string | undefined) =>
+  statement.reactions.find((reaction) => reaction.person.id === personId && reaction.earlierText === null)
 
 // An owner's refusal as the text key to show. A statement that is gone (404) reads as changed:
 // the page is read again and shows what is there now.

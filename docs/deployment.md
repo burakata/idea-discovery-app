@@ -365,29 +365,27 @@ the copy is lost; the replaced database is kept aside as `rolled-back-<time>.db`
     then `docker compose up -d`.
   - *The replay failed (nothing changed):* read the error, fix the cause (a missing
     `sqlite3`, a wrong path, a full disk) and run the printed `sudo bash ./cleanup.sh replay ...`
-    command again; then `docker compose up -d`.
+    command again. Keep the site closed until replay succeeds and any manual work is verified.
   - *Committed, but the final VACUUM or checkpoint failed (exit 4):* the removals are done,
     but old values may still be readable in the file. Fix the cause and run the same
     `sudo bash ./cleanup.sh replay ...` command again: it is safe to repeat, changes nothing
     it already did, and lists again what is left to do by hand.
-  - *Only if the replay cannot work at all:* start the app (`docker compose up -d`), list
-    what was removed after the copy, and repeat each in the app **at once**. **Until that is
-    done, a removed person who asks for a link could get in**, so do not tell anyone to sign in
-    again first. The list (entries dated after the time in the name of the copy that was
-    restored, `pre-update-<new-sha>-from-<previous-sha>-<time>.db`):
+  - *If replay still fails,* **keep the API and web server stopped**. A removed person
+    could otherwise request a sign-in link. Check the replaced database for actions after
+    the time in the restored copy's name (`pre-update-<new-sha>-from-<previous-sha>-<time>.db`).
+    Use this list to investigate while the site stays closed.
 ```
 sudo sqlite3 -readonly /srv/idea-discovery/data/backups/rolled-back-<time>.db "SELECT CreatedAt, Action, Details FROM AuditEvents
    WHERE Action IN ('member_removed','invitation_revoked','join_rejected','person_deleted_by_hand',
-     'join_request_deleted_by_hand','project_deleted_by_hand','records_deleted_by_hand',
+     'join_request_deleted_by_hand','project_deleted','project_deleted_by_hand','records_deleted_by_hand',
      'join_link_off','join_link_renewed')
    ORDER BY CreatedAt;"
 ```
-    A `member_removed` entry for someone who joined after the copy is not a member in the
-    restored database, so there is nothing to remove: revoke their pending invitation instead.
-    `Details` names a person as `user:<id>` (find the email with `SELECT Id, Email FROM Users;`
-    the same way). Repeat each removal, revocation or rejection in the app, turn the join
-    link off or renew it again where listed, and delete people with "Delete one person's
-    account".
+    Compare the two databases offline, including invitations, join requests and join links.
+    Someone removed after joining may still have a pending invitation in the copy.
+    Repair and rerun replay or get help applying the same changes offline. Verify all
+    removals, revocations, rejections, deletions and join-link changes before running
+    `docker compose up -d`. If you cannot verify them, keep the site closed.
 
 When it is done, ask people to request a new link (you can copy one from the People
 screen). The scripts never print secrets.
@@ -648,7 +646,8 @@ database no longer has (only a deletion by hand removes them), closes a pending 
 accepted since by someone who is no longer a member, and restores each project's join link
 (on or off, and its code) as the replaced database has it. It repeats a **member removal** only if the person was not added to that
 project again afterwards (the replaced database has no membership that began after the
-removal). The other actions are matched by the id of the invitation, request or person, and
+removal). It keeps these removals in the restored audit log so a later restore also
+applies them. The other actions are matched by the id of the invitation, request or person, and
 a re-invite or a new request always gets a new id, so a later one is never undone. The
 deletion of a person or a project is the same set of statements the app runs
 (`delete-person.sql`, `delete-project.sql`), driven by the log. It needs the `sqlite3` tool
@@ -674,9 +673,9 @@ means the script stopped before the commit and **nothing was changed**: read it,
 cause and run it again (the copy you saved also lets you start again from step 3). If it says
 the changes were **committed** but the final VACUUM or checkpoint failed (exit code 4), the
 removals are done: fix the cause and run the same `cleanup.sh replay` command again (it is
-safe to repeat, changes nothing it already did, and lists what is left). Only if the script cannot work at all, use the audit-log
-query in section 8 ("Roll back") and repeat each entry in the app before anyone signs in
-again.
+safe to repeat, changes nothing it already did, and lists what is left). If replay still
+fails, keep the site closed and follow the offline checks in section 8 ("Roll back").
+Do not proceed to step 5 until you have verified every change.
 
 **Exit code 3.** The script repeated everything it can, but it then lists, with their
 dates, the entries in the replaced database that it cannot repeat and that happened after
@@ -975,6 +974,11 @@ screen picks the words from its own strings), and two former participants stay t
 different writers. (This was checked on the API: a message whose author has no
 membership, name or email address is still returned and shown.)
 
+The deletion also clears private specialist runs, their sources and unapproved drafts
+made from those runs in the person's current and former projects, even when their
+messages stay. To find former projects it checks removal records, accepted invitations,
+linked join requests, messages, reactions and "said by" links.
+
 The deletion does not touch the consultant's instructions for the AI (`ProjectInstructionVersions`, every version is kept) or what he typed for the idea page and the next conversation (job flow, similar businesses, idea snapshot, and next-conversation topic and questions: `OutputVersions`, every version is kept): read those of the person's projects for mentions of them and redact them by hand. Only the person's id on those rows is cleared. A draft of an output (snapshot, guide, job flow or similar businesses) that an AI role wrote and Burak has not approved (waiting or rejected) is removed instead: every one in the person's projects, and with `--with-messages` in the conversations they wrote in. A draft he approved is a version like any other: read it too.
 
 **The log of actions.** Rows the person made themselves (sign-ins, sign-outs, accepting an
@@ -996,18 +1000,18 @@ may quote them. Other approved drafts stay: they point at the assistant messages
 published, which stay as other people's messages that mention the person (the privacy
 notice says so). An approved draft also keeps the model's unedited text, which Burak may
 have trimmed before approving, so in those conversations the script sets that copy to the
-published text. Drafts in conversations the person did not write in are not touched.
+published text. This leaves drafts in other conversations alone, except for the unapproved
+drafts made from private specialist runs described above.
 The Lead's summary suggestions are handled like the drafts: those not approved are deleted in
 every conversation the person wrote in and wherever they rest on one of those messages, an approved
 one keeps the wording Burak approved (its model original is set to it), and the links from
-suggestions and summary statements to the deleted messages are deleted. In every case, with the
-messages kept or not, the suggestions not approved in the projects the person is a member of, or
-was (a removed member's reactions still lead to the project), are deleted: they can
-restate the person's corrections, and they are short-lived and Burak's alone.
-(When the messages stay, the drafts stay too: they quote only messages that are still
-there.) The other messages keep their numbers. One rare effect: if the deleted message was the
-last in its conversation, the next new message reuses its number, and a browser that was
-open on the conversation may not show that one until the page is reloaded.
+suggestions and summary statements to the deleted messages are deleted. Even when the messages
+stay, the script deletes unapproved summary suggestions in the person's current and former
+projects because they can restate the person's corrections.
+The other messages keep their numbers. A new message can reuse the deleted last
+message's number. The active discussion checks the last message's identity and
+the number of messages already read when it polls. If either changes, it
+replaces the old history with a fresh copy.
 
 **Join requests linked to no account** (waiting, rejected or expired) are not touched here:
 do the next task for them too, whether or not the person has an account.

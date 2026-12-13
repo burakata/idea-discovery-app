@@ -8,10 +8,9 @@ src/api/IdeaDiscovery.Api/emails/
 **/*.db
 **/*.db-shm
 **/*.db-wal
-.env*
-!.env.example
-src/api/**/.env*
+**/.env*
 # src/web/.env.api (VITE_DATA_SOURCE=api, no secrets) is needed by the client build.
+!src/web/.env.api
 .git
 .github
 .claude

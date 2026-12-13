@@ -10,6 +10,37 @@ public class LeadOutputAndStaleTests
 {
     [Theory]
     [InlineData("NO_PUBLIC_REPLY")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Automatic_processes_a_new_mention_even_when_the_previous_call_could_not_reply(string? answer)
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f, f);
+        await r.SetModeOk("automatic");
+        var gate = new Gate();
+        r.FakeOf().Respond(async (_, ct) =>
+        {
+            await gate.Answer.WaitAsync(ct);
+            return answer ?? throw new InvalidOperationException();
+        });
+        await r.OwnerSays("We move stock by van.");
+        await r.WaitForModelCalls(1);
+
+        f.Tick();
+        var second = await r.Owner2.PostMessage(r.ProjectId, "@Lead What about other vehicles?");
+        f.QueueAnswer("Which other vehicles do you use?");
+        gate.Release("Continue");
+        var fresh = await r.Burak.WaitForState(r.ProjectId, "published");
+
+        Assert.Equal(second.Id, fresh.AnswersMessageId);
+        Assert.Equal("mention", fresh.Trigger);
+        Assert.Equal(2, r.FakeOf().Calls.Count);
+        Assert.Contains("What about other vehicles?", r.FakeOf().Calls.Last().Context);
+        Assert.Equal("Which other vehicles do you use?", Assert.Single(await r.Owner1.AssistantMessages(r)).Text);
+    }
+
+    [Theory]
+    [InlineData("NO_PUBLIC_REPLY")]
     [InlineData("No_Public_Reply")]
     [InlineData("no_public_reply")]
     [InlineData(@"NO\_PUBLIC\_REPLY")]

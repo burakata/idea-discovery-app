@@ -86,6 +86,33 @@ public class ConversationsTests
 
     // ---- The cursor ----
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_deletion_replaces_the_read_history_even_if_the_last_sequence_is_reused(bool deleteLast)
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f);
+        var first = await r.Burak.PostMessage(r.ProjectId, "Keep this.");
+        var removed = await r.Owner1.PostMessage(r.ProjectId, "Delete this.");
+        var expected = new List<Guid> { first.Id };
+        if (!deleteLast) expected.Add((await r.Burak.PostMessage(r.ProjectId, "Also keep this.")).Id);
+        var before = await r.Owner2.Read(r.ProjectId, 1);
+        var deleted = await r.Burak.Post($"/consultant/people/{removed.AuthorId}/delete",
+            new { confirmName = "Ayse Owner", withMessages = true });
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        expected.Add((await r.Burak.PostMessage(r.ProjectId, "New message.")).Id);
+
+        var page = await r.Owner2.Http.GetFromJsonAsync<JsonElement>(MessagesUrl(r.ProjectId, 1, before.Cursor));
+        Assert.True(page.GetProperty("reset").GetBoolean());
+        Assert.Equal(expected, page.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("id").GetGuid()));
+        Assert.Empty(page.GetProperty("updated").EnumerateArray());
+        var next = await r.Owner2.Http.GetFromJsonAsync<JsonElement>(
+            MessagesUrl(r.ProjectId, 1, page.GetProperty("cursor").GetString()));
+        Assert.False(next.GetProperty("reset").GetBoolean());
+        Assert.Empty(next.GetProperty("messages").EnumerateArray());
+    }
+
     [Fact]
     public async Task Messages_stored_in_the_same_instant_keep_their_order_and_the_cursor_splits_them_exactly()
     {

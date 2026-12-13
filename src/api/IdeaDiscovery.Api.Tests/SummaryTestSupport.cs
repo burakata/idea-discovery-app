@@ -41,13 +41,13 @@ public static class SummaryTestSupport
         (await person.Summary(projectId)).Single(s => s.GetProperty("id").GetGuid() == statementId);
 
     public static Task<HttpResponseMessage> React(
-        this Person owner, Guid projectId, Guid statementId, string kind, string? correction = null) =>
-        owner.Post(ReactionUrl(projectId, statementId), new { kind, correction });
+        this Person owner, Guid projectId, Guid statementId, string kind, string? correction = null, int version = 1) =>
+        owner.Post(ReactionUrl(projectId, statementId), new { version, kind, correction });
 
     public static async Task<JsonElement> ReactOk(
-        this Person owner, Guid projectId, Guid statementId, string kind, string? correction = null)
+        this Person owner, Guid projectId, Guid statementId, string kind, string? correction = null, int version = 1)
     {
-        var response = await owner.React(projectId, statementId, kind, correction);
+        var response = await owner.React(projectId, statementId, kind, correction, version);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await owner.Json(response);
     }

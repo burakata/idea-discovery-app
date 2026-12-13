@@ -59,7 +59,7 @@ public static class ApprovedOutputs
     // The <approved_outputs> block of what a model is told about the project: the snapshot, the job
     // flow and the guide of the conversation being read, all escaped. Empty when there is none.
     public static async Task<string> BlockAsync(
-        AppDbContext db, Guid projectId, int conversationNumber, CancellationToken ct)
+        AppDbContext db, Guid projectId, int conversationNumber, CancellationToken ct, bool includeQuestions = true)
     {
         var snapshot = await SnapshotAsync(db, projectId, ct);
         var flow = await LatestAsync(db, projectId, OutputKind.JobFlow, ct);
@@ -82,6 +82,7 @@ public static class ApprovedOutputs
             }
             if (guide is null) continue;
             Line($"Topic for this discussion ({code})", guide.Topic.GetValueOrDefault(code));
+            if (!includeQuestions) continue;
             for (var i = 0; i < guide.Questions.Count; i++)
                 Line($"Question {i + 1} to ask ({code})", guide.Questions[i].GetValueOrDefault(code));
         }

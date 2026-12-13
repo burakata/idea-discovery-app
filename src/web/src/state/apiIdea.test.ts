@@ -5,7 +5,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 const both = (en: string) => ({ en, tr: en + ' (tr)' })
-const statement = (id: string, group: string, en: string) => ({ id, group, text: both(en), source: 'discussion' })
+const statement = (id: string, group: string, en: string) => ({ id, group, version: 1, text: both(en), source: 'discussion' })
 
 // A fake server for one project; `seen` collects the calls so a test can look at what was sent.
 async function signedIn(seen: Array<{ method: string; url: string; body: unknown }> = []) {

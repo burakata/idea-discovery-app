@@ -5,6 +5,7 @@ using IdeaDiscovery.Api.Data;
 using static IdeaDiscovery.Api.Tests.ConversationsTestSupport;
 using static IdeaDiscovery.Api.Tests.LeadHelpers;
 using static IdeaDiscovery.Api.Tests.LeadTestSupport;
+using static IdeaDiscovery.Api.Tests.SummaryProposalsTestSupport;
 
 namespace IdeaDiscovery.Api.Tests;
 
@@ -41,6 +42,28 @@ public class LeadApproveBodyTests
     {
         Assert.Equal(LeadDraftState.Ready, f.WithDb(db => db.LeadDrafts.Single().State));
         Assert.Equal(0, f.WithDb(db => db.Messages.Count(m => m.AuthorKind == MessageAuthorKind.Assistant)));
+    }
+
+    [Theory]
+    [InlineData("text/plain", "A different wording.")]
+    [InlineData("application/json", "{\"txt\":{\"en\":\"Edited\"}}")]
+    [InlineData("application/json", "{\"text\":{\"EN\":\"Edited\"}}")]
+    [InlineData("application/json", "{\"text\":{\"en\":\"Edited\",\"xx\":\"Another edit\"}}")]
+    public async Task An_unreadable_or_unknown_edit_cannot_approve_the_original_summary_proposal(string type, string content)
+    {
+        using var f = new RoomsFactory();
+        var r = await NewProposalRoom(f);
+        await r.SetMode("off");
+        var said = await r.Says(r.Owner1, "Orders reach us by phone.");
+        var run = await r.AskAndWait(Answer(Add("early", "Orders reach us by phone.", said)));
+        var id = Assert.Single(run.Proposals).GetProperty("id").GetGuid();
+        var url = ProposalUrl(r.ProjectId, id, "approve");
+
+        var refused = await PostRaw(r.Burak, url, new ChunkedContent(content), type);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(id, Assert.Single((await r.Burak.ReadProposals(r.ProjectId)).Proposals).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await PostRaw(r.Burak, url, null, null)).StatusCode);
     }
 
     [Fact]

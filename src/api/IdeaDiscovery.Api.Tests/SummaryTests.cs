@@ -42,7 +42,7 @@ public class SummaryTests
 
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.Http.GetAsync(SummaryUrl(p))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, await Status(outsider.React(p, statement, "right")));
-        Assert.Equal(HttpStatusCode.NotFound, await Status(outsider.Post(ReactionUrl(p, statement, remove: true))));
+        Assert.Equal(HttpStatusCode.NotFound, await Status(outsider.Post(ReactionUrl(p, statement, remove: true), new { version = 1 })));
         // The consultant group refuses an owner who is no member before it looks at the project.
         Assert.Equal(HttpStatusCode.Forbidden,
             await Status(outsider.Post(ConsultantSummaryUrl(p), new { group = "early", text = Texts(), source = "discussion" })));
@@ -65,7 +65,7 @@ public class SummaryTests
 
         // An owner of A, and Burak himself, through A's URL with B's statement id.
         Assert.Equal(HttpStatusCode.NotFound, await Status(a.Owner1.React(a.ProjectId, statementOfB, "right")));
-        Assert.Equal(HttpStatusCode.NotFound, await Status(a.Owner1.Post(ReactionUrl(a.ProjectId, statementOfB, remove: true))));
+        Assert.Equal(HttpStatusCode.NotFound, await Status(a.Owner1.Post(ReactionUrl(a.ProjectId, statementOfB, remove: true), new { version = 1 })));
         Assert.Equal(HttpStatusCode.NotFound, await Status(a.Burak.Post(ConsultantSummaryUrl(a.ProjectId, statementOfB, "confirm"))));
         Assert.Equal(HttpStatusCode.NotFound, await Status(a.Burak.Edit(a.ProjectId, statementOfB, "x", "y")));
         Assert.Equal(HttpStatusCode.NotFound, await Status(a.Burak.Post(ConsultantSummaryUrl(a.ProjectId, statementOfB, "remove"))));
@@ -112,7 +112,7 @@ public class SummaryTests
         var react = await r.Burak.React(r.ProjectId, statement, "right");
         Assert.Equal(HttpStatusCode.Forbidden, react.StatusCode);
         Assert.Equal("consultant_cannot_react", await r.Burak.ErrorCode(react));
-        var remove = await r.Burak.Post(ReactionUrl(r.ProjectId, statement, remove: true));
+        var remove = await r.Burak.Post(ReactionUrl(r.ProjectId, statement, remove: true), new { version = 1 });
         Assert.Equal(HttpStatusCode.Forbidden, remove.StatusCode);
         Assert.Equal("consultant_cannot_react", await r.Burak.ErrorCode(remove));
         Assert.Empty((await r.Burak.StatementOf(r.ProjectId, statement)).Reactions());
@@ -164,8 +164,8 @@ public class SummaryTests
         Assert.Equal(JsonValueKind.Null, only.GetProperty("correction").ValueKind); // the old correction is gone
 
         var removeUrl = ReactionUrl(r.ProjectId, statement, remove: true);
-        Assert.Empty((await r.Owner1.Json(await r.Owner1.Post(removeUrl))).Reactions());
-        Assert.Equal(HttpStatusCode.OK, await Status(r.Owner1.Post(removeUrl))); // again: still fine
+        Assert.Empty((await r.Owner1.Json(await r.Owner1.Post(removeUrl, new { version = 1 }))).Reactions());
+        Assert.Equal(HttpStatusCode.OK, await Status(r.Owner1.Post(removeUrl, new { version = 1 }))); // again: still fine
         Assert.Empty((await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions());
         Assert.Equal(1, f.WithDb(db => db.SummaryStatements.Count()));
     }
@@ -205,7 +205,7 @@ public class SummaryTests
         // Frozen: neither a new reaction, a change nor a removal.
         Assert.Equal("not_early", await Code(r.Owner1, r.Owner1.React(r.ProjectId, statement, "notRight")));
         Assert.Equal(HttpStatusCode.Conflict, await Status(r.Owner1.React(r.ProjectId, statement, "notRight")));
-        Assert.Equal("not_early", await Code(r.Owner2, r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true))));
+        Assert.Equal("not_early", await Code(r.Owner2, r.Owner2.Post(ReactionUrl(r.ProjectId, statement, remove: true), new { version = 1 })));
         Assert.Equal(2, (await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions().Count);
         Assert.Equal("right", (await r.Owner1.StatementOf(r.ProjectId, statement)).Reactions().Single(x => x.GetProperty("personId").GetGuid() == r.Id1).GetProperty("kind").GetString());
 
@@ -221,7 +221,7 @@ public class SummaryTests
         var open = (await r.Burak.AddStatement(r.ProjectId, group: "open", en: "Who pays?", tr: "Kim oder?")).Id();
 
         Assert.Equal("not_early", await Code(r.Owner1, r.Owner1.React(r.ProjectId, open, "right")));
-        Assert.Equal("not_early", await Code(r.Owner1, r.Owner1.Post(ReactionUrl(r.ProjectId, open, remove: true))));
+        Assert.Equal("not_early", await Code(r.Owner1, r.Owner1.Post(ReactionUrl(r.ProjectId, open, remove: true), new { version = 1 })));
         Assert.Equal("not_early", await Code(r.Burak, r.Burak.Post(ConsultantSummaryUrl(r.ProjectId, open, "confirm"))));
         var shown = await r.Owner1.StatementOf(r.ProjectId, open);
         Assert.Equal("open", shown.Group());
@@ -253,12 +253,46 @@ public class SummaryTests
         Assert.False(reactions.Single(x => x.GetProperty("personId").GetGuid() == r.Id2).GetProperty("left").GetBoolean());
 
         Assert.Equal(HttpStatusCode.NotFound, await Status(r.Owner1.React(r.ProjectId, statement, "right")));
-        Assert.Equal(HttpStatusCode.NotFound, await Status(r.Owner1.Post(ReactionUrl(r.ProjectId, statement, remove: true))));
+        Assert.Equal(HttpStatusCode.NotFound, await Status(r.Owner1.Post(ReactionUrl(r.ProjectId, statement, remove: true), new { version = 1 })));
         Assert.Equal("notRight", (await r.Burak.StatementOf(r.ProjectId, statement)).Reactions()
             .Single(x => x.GetProperty("personId").GetGuid() == r.Id1).GetProperty("kind").GetString());
     }
 
     // ---- Edit and versions ----
+
+    [Fact]
+    public async Task An_owner_cannot_answer_or_take_back_an_answer_against_unseen_wording()
+    {
+        using var f = new RoomsFactory();
+        var r = await NewRoom(f);
+        var statement = (await r.Burak.AddStatement(r.ProjectId)).Id();
+        var seen = await r.Owner1.ReactOk(r.ProjectId, statement, "notRight", "Only on weekdays.");
+        var version = seen.GetProperty("version").GetInt32();
+        Assert.Equal(HttpStatusCode.OK, await Status(r.Burak.Edit(r.ProjectId, statement,
+            "Orders never arrive by phone.", "Siparisler telefonla gelmez.")));
+
+        var answer = ReactionUrl(r.ProjectId, statement);
+        var remove = ReactionUrl(r.ProjectId, statement, remove: true);
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(r.Owner1.Post(answer, new { kind = "right" })));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(r.Owner1.Post(remove)));
+        foreach (var response in new[]
+        {
+            await r.Owner1.React(r.ProjectId, statement, "right", version: version),
+            await r.Owner1.React(r.ProjectId, statement, "notRight", "Only on Sundays.", version),
+            await r.Owner1.Post(remove, new { version }),
+        })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("statement_changed", await r.Owner1.ErrorCode(response));
+        }
+        var current = await r.Owner1.StatementOf(r.ProjectId, statement);
+        var kept = Assert.Single(current.Reactions());
+        Assert.Equal("Only on weekdays.", kept.GetProperty("correction").GetProperty("text").GetString());
+        Assert.Equal(seen.TextEn(), kept.GetProperty("earlierText").GetProperty("en").GetString());
+
+        var updated = await r.Owner1.ReactOk(r.ProjectId, statement, "right", version: current.GetProperty("version").GetInt32());
+        Assert.Equal(JsonValueKind.Null, Assert.Single(updated.Reactions()).GetProperty("earlierText").ValueKind);
+    }
 
     [Fact]
     public async Task A_change_of_wording_adds_a_version_keeps_the_reactions_and_shows_the_earlier_text()
@@ -284,7 +318,7 @@ public class SummaryTests
                 .OrderBy(v => v.Version).Select(v => v.TextEn).ToList()));
 
         // A reaction made now is about the current wording.
-        var again = await r.Owner2.ReactOk(r.ProjectId, statement, "right");
+        var again = await r.Owner2.ReactOk(r.ProjectId, statement, "right", version: 2);
         Assert.Equal(JsonValueKind.Null,
             again.Reactions().Single(x => x.GetProperty("personId").GetGuid() == r.Id2).GetProperty("earlierText").ValueKind);
         Assert.Equal(JsonValueKind.Object,

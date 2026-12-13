@@ -19,12 +19,20 @@ UPDATE LeadDrafts SET OriginalText = Text WHERE State = 'Approved' AND Conversat
   (SELECT ConversationId FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
 DELETE FROM LeadDrafts WHERE AnswersMessageId IN
   (SELECT Id FROM Messages WHERE AuthorId IN (SELECT Id FROM target WHERE WithMessages = 1));
--- The person's projects, found before the reactions go: where they are a member, and where they reacted
--- (a removed member keeps their reactions, so those still lead to the project).
-CREATE TEMP TABLE target_project (Id TEXT, WithMessages INTEGER);
-INSERT INTO target_project SELECT pm.ProjectId, t.WithMessages FROM ProjectMembers pm JOIN target t ON t.Id = pm.UserId;
-INSERT INTO target_project SELECT st.ProjectId, t.WithMessages FROM SummaryReactions r
-  JOIN SummaryStatements st ON st.Id = r.StatementId JOIN target t ON t.Id = r.UserId;
+-- Find former members' projects too, before their traces go. They need never have reacted,
+-- and private notes must go even when the person's messages stay.
+CREATE TEMP TABLE target_project AS
+  SELECT ProjectId AS Id FROM ProjectMembers WHERE UserId IN (SELECT Id FROM target)
+  UNION SELECT ProjectId FROM Invitations WHERE AcceptedUserId IN (SELECT Id FROM target)
+  UNION SELECT ProjectId FROM JoinRequests WHERE UserId IN (SELECT Id FROM target)
+  UNION SELECT p.Id FROM AuditEvents a JOIN Projects p ON p.Id = a.ProjectId COLLATE NOCASE
+    JOIN target t ON a.Details = 'user:' || lower(t.Id) WHERE a.Action = 'member_removed'
+  UNION SELECT c.ProjectId FROM Messages m JOIN Conversations c ON c.Id = m.ConversationId
+    WHERE m.AuthorId IN (SELECT Id FROM target)
+  UNION SELECT st.ProjectId FROM SummaryReactions r JOIN SummaryStatements st ON st.Id = r.StatementId
+    WHERE r.UserId IN (SELECT Id FROM target)
+  UNION SELECT st.ProjectId FROM SummaryStatementSpeakers s JOIN SummaryStatements st ON st.Id = s.StatementId
+    WHERE s.UserId IN (SELECT Id FROM target);
 DELETE FROM SummaryCorrectionTranslations WHERE ReactionId IN (SELECT Id FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target));
 DELETE FROM SummaryReactions WHERE UserId IN (SELECT Id FROM target);
 DELETE FROM SummaryStatementSpeakers WHERE UserId IN (SELECT Id FROM target);
