@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createApiSession } from './apiSession'
-import { forgetSent, forgetUnsent, leftBehind, readUnsent, saveUnsent } from './unsentText'
+import { forgetSent, forgetUnsent, leftBehind, readUnsent, saveUnsent, stillSentDraft } from './unsentText'
 
 function fakeStorage() {
   const items = new Map<string, string>()
@@ -51,6 +51,14 @@ describe('unsent text', () => {
     saveUnsent(here, 'Half a thought', storage)
     saveUnsent(here, '  ', storage)
     expect(storage.items.size).toBe(0)
+  })
+
+  it('clears the composer only if the sent draft still occupies it, including carried text', () => {
+    expect(stillSentDraft(2, ' Sent words ', 2, 2, 'Sent words')).toBe(true)
+    expect(stillSentDraft(2, 'Newer words', 2, 2, 'Sent words')).toBe(false)
+    expect(stillSentDraft(1, 'Sent words', 2, 1, 'Sent words')).toBe(true)
+    expect(stillSentDraft(1, 'Newer words', 2, 1, 'Sent words')).toBe(false)
+    expect(stillSentDraft(3, 'Sent words', 2, 1, 'Sent words')).toBe(false)
   })
 
   it('goes when sent, but not when something else was typed since', () => {

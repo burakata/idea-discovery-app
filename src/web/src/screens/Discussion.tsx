@@ -29,7 +29,7 @@ import {
 } from '../state/roomRules'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
-import { forgetSent, leftBehind, readUnsent, saveUnsent } from '../state/unsentText'
+import { forgetSent, leftBehind, readUnsent, saveUnsent, stillSentDraft } from '../state/unsentText'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
 import { useDrafts } from '../state/useDraftFeed'
@@ -215,8 +215,7 @@ function Thread({ room }: { room: Room }) {
       if (from !== null && from !== number) forgetSent(placeOf(from), text)
       // The typed text goes only if it was still typed for the conversation sent to, or is
       // still the carried text just sent.
-      const current = draftFromRef.current
-      if (current === null || current === number || (current === from && draftRef.current.trim() === text)) {
+      if (stillSentDraft(draftFromRef.current, draftRef.current, number, from, text)) {
         setDraft('')
         setDraftFrom(null)
       }

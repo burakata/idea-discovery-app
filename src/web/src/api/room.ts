@@ -138,7 +138,7 @@ export function toMessagePage(body: unknown): MessagePage {
       if (message) updated.push(message)
     }
   }
-  return { messages, updated, cursor: page.cursor }
+  return { messages, updated, cursor: page.cursor, reset: page.reset === true }
 }
 
 // The discussion's calls. The cursor goes back as `after`, exactly as given.

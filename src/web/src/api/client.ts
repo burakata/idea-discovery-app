@@ -36,6 +36,7 @@ const codeKeys: Record<string, ErrorKey> = {
   conversation_active: 'conversationActive',
   // The shared summary: the statement is no longer an early interpretation.
   not_early: 'summaryChanged',
+  statement_changed: 'summaryChanged',
 }
 
 export function errorKey(status: number, code: string | null): ErrorKey {

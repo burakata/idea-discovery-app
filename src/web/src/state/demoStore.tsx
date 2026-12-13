@@ -64,7 +64,7 @@ type Action =
   // The next scripted line as a draft for Burak, written for this person's language.
   | { type: 'draftFor'; roomId: string; replyTo: string; command?: LeadCommand }
   | { type: 'stayHighLevel'; roomId: string; number: number; on: boolean }
-  | { type: 'react'; roomId: string; statementId: string; kind: SummaryKind | null; correction?: string }
+  | { type: 'react'; roomId: string; statementId: string; version: number; kind: SummaryKind | null; correction?: string }
   // `options`: left out keeps the draft's, null makes a plain question.
   | { type: 'approve'; roomId: string; itemId: string; now: string; options?: Bilingual[] | null }
   | { type: 'reject'; roomId: string; itemId: string }
@@ -425,7 +425,7 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'react':
       return attempt(state, () =>
-        summaryRules.react(state, action.roomId, action.statementId, action.kind, action.correction),
+        summaryRules.react(state, action.roomId, action.statementId, action.version, action.kind, action.correction),
       )
 
     case 'approve':
@@ -980,14 +980,14 @@ export function createSummaryActions(
     | 'rejectOutputDraft'
   > = {
     loadSummary: async (projectId) => summaryRules.readSummary(latest.current, projectId),
-    reactToStatement: async (projectId, statementId, kind, correction) => {
-      summaryRules.react(latest.current, projectId, statementId, kind, correction)
-      apply({ type: 'react', roomId: projectId, statementId, kind, correction })
+    reactToStatement: async (projectId, statementId, version, kind, correction) => {
+      summaryRules.react(latest.current, projectId, statementId, version, kind, correction)
+      apply({ type: 'react', roomId: projectId, statementId, version, kind, correction })
       return summaryRules.readStatement(latest.current, projectId, statementId)
     },
-    clearReaction: async (projectId, statementId) => {
-      summaryRules.react(latest.current, projectId, statementId, null)
-      apply({ type: 'react', roomId: projectId, statementId, kind: null })
+    clearReaction: async (projectId, statementId, version) => {
+      summaryRules.react(latest.current, projectId, statementId, version, null)
+      apply({ type: 'react', roomId: projectId, statementId, version, kind: null })
       return summaryRules.readStatement(latest.current, projectId, statementId)
     },
     addStatement: async (projectId, input) => {

@@ -75,10 +75,10 @@ describe('the demo’s summary as the API would give it', () => {
 describe('owners react only to early interpretations', () => {
   it('records an answer, and takes it back', async () => {
     const demo = demoAs('tom')
-    const after = await demo.actions.reactToStatement(home.id, 'small-portions', 'right')
+    const after = await demo.actions.reactToStatement(home.id, 'small-portions', 1, 'right')
     expect(after.reactions).toHaveLength(1)
     expect(after.reactions[0]).toMatchObject({ kind: 'right', person: { id: 'tom' }, correction: null })
-    const cleared = await demo.actions.clearReaction(home.id, 'small-portions')
+    const cleared = await demo.actions.clearReaction(home.id, 'small-portions', 1)
     expect(cleared.reactions).toEqual([])
   })
 
@@ -87,7 +87,7 @@ describe('owners react only to early interpretations', () => {
     await demo.actions.confirmStatement(home.id, 'small-portions')
     demo.as('tom')
     for (const id of ['how-ordered', 'small-portions']) {
-      const failure = await refusal(demo.actions.reactToStatement(home.id, id, 'right'))
+      const failure = await refusal(demo.actions.reactToStatement(home.id, id, 1, 'right'))
       expect([failure.status, failure.code]).toEqual([409, 'not_early'])
       expect((await find(demo, id))?.reactions).toEqual([])
     }
@@ -100,24 +100,24 @@ describe('owners react only to early interpretations', () => {
     expect(confirmed.group).toBe('confirmed')
     expect(confirmed.reactions).toEqual(before)
     demo.as('elif')
-    expect((await refusal(demo.actions.clearReaction(home.id, 'order-ahead'))).code).toBe('not_early')
+    expect((await refusal(demo.actions.clearReaction(home.id, 'order-ahead', 1))).code).toBe('not_early')
     expect((await find(demo, 'order-ahead'))?.reactions).toEqual(before)
   })
 
   it('takes a correction with "not right" only, trimmed, in the writer’s language', async () => {
     const demo = demoAs('elif')
     demo.latest.current = reducer(demo.latest.current, { type: 'language', lang: 'tr' })
-    const after = await demo.actions.reactToStatement(home.id, 'small-portions', 'notRight', '  Daha çok.  ')
+    const after = await demo.actions.reactToStatement(home.id, 'small-portions', 1, 'notRight', '  Daha çok.  ')
     expect(after.reactions[0].correction).toEqual({ text: 'Daha çok.', language: 'tr' })
-    expect((await refusal(demo.actions.reactToStatement(home.id, 'small-portions', 'right', 'No'))).status).toBe(400)
+    expect((await refusal(demo.actions.reactToStatement(home.id, 'small-portions', 1, 'right', 'No'))).status).toBe(400)
     // A blank correction is no correction, as in the API.
-    const blank = await demo.actions.reactToStatement(home.id, 'small-portions', 'notRight', '   ')
+    const blank = await demo.actions.reactToStatement(home.id, 'small-portions', 1, 'notRight', '   ')
     expect(blank.reactions[0]).toMatchObject({ kind: 'notRight', correction: null })
   })
 
   it('changes an answer in place: "right" instead of "not right" drops the correction', async () => {
     const demo = demoAs('tom')
-    const after = await demo.actions.reactToStatement(home.id, 'order-ahead', 'right')
+    const after = await demo.actions.reactToStatement(home.id, 'order-ahead', 1, 'right')
     const mine = after.reactions.filter((r) => r.person.id === 'tom')
     expect(mine).toHaveLength(1)
     expect(mine[0]).toMatchObject({ kind: 'right', correction: null })
@@ -125,12 +125,12 @@ describe('owners react only to early interpretations', () => {
 
   it('refuses Burak an answer, and an owner who is not in the project every call', async () => {
     const consultant = demoAs('burak')
-    const failure = await refusal(consultant.actions.reactToStatement(home.id, 'small-portions', 'right'))
+    const failure = await refusal(consultant.actions.reactToStatement(home.id, 'small-portions', 1, 'right'))
     expect([failure.status, failure.code]).toEqual([403, 'consultant_cannot_react'])
     const outsider = demoAs('tom')
     outsider.leave('tom')
     expect((await refusal(outsider.actions.loadSummary(home.id))).status).toBe(404)
-    expect((await refusal(outsider.actions.reactToStatement(home.id, 'small-portions', 'right'))).status).toBe(404)
+    expect((await refusal(outsider.actions.reactToStatement(home.id, 'small-portions', 1, 'right'))).status).toBe(404)
   })
 })
 
@@ -201,6 +201,22 @@ describe('adding a statement', () => {
 })
 
 describe('editing a statement', () => {
+  it('keeps the original answer when an owner tries to change it from an old page', async () => {
+    const demo = demoAs('tom')
+    const id = 'small-portions'
+    const seen = await demo.actions.reactToStatement(home.id, id, 1, 'right')
+    demo.as('burak')
+    const edited = await demo.actions.editStatement(home.id, id, input())
+    demo.as('tom')
+    for (const request of [
+      demo.actions.reactToStatement(home.id, id, seen.version, 'notRight', 'A correction'),
+      demo.actions.clearReaction(home.id, id, seen.version),
+    ]) {
+      expect(await refusal(request)).toMatchObject({ status: 409, code: 'statement_changed', key: 'summaryChanged' })
+    }
+    expect((await find(demo, id))?.reactions).toEqual(edited.reactions)
+  })
+
   it('keeps the earlier words for the answers given to them', async () => {
     const demo = demoAs('burak')
     const before = await find(demo, 'neighbours-buy')
@@ -219,7 +235,7 @@ describe('editing a statement', () => {
     const demo = demoAs('burak')
     await demo.actions.editStatement(home.id, 'small-portions', input({ text: { en: 'New.', tr: 'Yeni.' } }))
     demo.as('tom')
-    const answered = await demo.actions.reactToStatement(home.id, 'small-portions', 'right')
+    const answered = await demo.actions.reactToStatement(home.id, 'small-portions', 2, 'right')
     expect(answered.reactions[0].earlierText).toBeNull()
   })
 

@@ -80,6 +80,8 @@ describe('a statement from the API', () => {
     expect(toStatement({ ...row, text: { en: 'Only English' } })).toBeNull()
     expect(toStatement({ ...row, text: { en: 'x', tr: ' ' } })).toBeNull()
     expect(toStatement({ ...row, id: '' })).toBeNull()
+    expect(toStatement({ ...row, version: undefined })).toBeNull()
+    expect(toStatement({ ...row, version: 0 })).toBeNull()
     expect(toStatement(null)).toBeNull()
   })
 

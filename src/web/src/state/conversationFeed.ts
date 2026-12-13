@@ -209,7 +209,9 @@ export function createConversationFeed(options: FeedOptions) {
             if (stopped || mine !== epoch) return
             const news = page.messages.length > 0 || (page.updated?.length ?? 0) > 0
             if (settled) idleReads = news ? 0 : idleReads + 1
-            confirmed = replaceById(mergeById(confirmed, page.messages), page.updated ?? [])
+            // A deletion invalidated earlier messages. Replace only what the server had
+            // confirmed, keeping a concurrent send until the server lists it too.
+            confirmed = replaceById(mergeById(page.reset ? [] : confirmed, page.messages), page.updated ?? [])
             const ids = new Set(page.messages.map((message) => message.id))
             pending = pending.filter((message) => !ids.has(message.id))
             cursor = page.cursor

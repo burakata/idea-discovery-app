@@ -137,6 +137,8 @@ export interface RoomMessage {
 export interface MessagePage {
   messages: RoomMessage[]
   updated?: RoomMessage[]
+  // A deletion changed earlier messages. This page replaces the conversation so far.
+  reset?: boolean
   cursor: string
 }
 
@@ -633,10 +635,11 @@ export interface Store {
   reactToStatement: (
     projectId: string,
     statementId: string,
+    version: number,
     kind: SummaryKind,
     correction?: string,
   ) => Promise<SummaryStatement>
-  clearReaction: (projectId: string, statementId: string) => Promise<SummaryStatement>
+  clearReaction: (projectId: string, statementId: string, version: number) => Promise<SummaryStatement>
   // Burak only.
   addStatement: (projectId: string, input: SummaryInput) => Promise<SummaryStatement>
   confirmStatement: (projectId: string, statementId: string) => Promise<SummaryStatement>

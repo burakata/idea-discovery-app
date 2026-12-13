@@ -64,6 +64,13 @@ export function saveUnsent(place: Place, text: string, storage?: Writing): void 
   }
 }
 
+// A send may finish while the writer edits the same box or moves to another conversation.
+export function stillSentDraft(
+  current: number | null, typed: string, to: number, from: number | null, sent: string,
+): boolean {
+  return (current === to || current === from) && typed.trim() === sent
+}
+
 // After sending: only the text that was sent goes, never something typed since.
 export function forgetSent(place: Place, sent: string, storage?: Writing): void {
   if (readUnsent(place, storage).trim() === sent) saveUnsent(place, '', storage)
