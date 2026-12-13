@@ -19,10 +19,10 @@ public sealed class ActionEmailTests : IDisposable
         public int FailNext;
         public Exception Failure = new EmailDeliveryException("timeout", 3);
 
-        public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+        public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
         {
             if (Interlocked.Decrement(ref FailNext) >= 0) throw Failure;
-            Messages.Enqueue(new SentMail(to, subject, body));
+            Messages.Enqueue(new SentMail(to, subject, body.Text, body.Html));
             return Task.CompletedTask;
         }
     }
@@ -74,6 +74,7 @@ public sealed class ActionEmailTests : IDisposable
         var mail = Assert.Single(first);
         Assert.Equal("consultant@rooms.test", mail.To);
         Assert.Contains("Corner Shop", mail.Subject);
+        AssertDestination(mail, "");
 
         // More arrives, and the worker runs again and again: still the one email.
         Later(TimeSpan.FromMinutes(10));
@@ -162,6 +163,9 @@ public sealed class ActionEmailTests : IDisposable
         var turkish = Assert.Single(mails, m => m.To == "mehmet@example.com");
         Assert.Equal("Your answer is needed in \"Corner Shop\"", english.Subject);
         Assert.Equal("\"Corner Shop\" projesinde yanıtınız bekleniyor", turkish.Subject);
+        Assert.All(mails, mail => AssertDestination(mail, "/discussion"));
+        Assert.Contains("Open discussion", english.Body);
+        Assert.Contains("Sohbeti aç", WebUtility.HtmlDecode(turkish.Html));
 
         Later(TimeSpan.FromDays(3));
         PostMessage(_burak, MessageAuthorKind.Person);
@@ -218,6 +222,8 @@ public sealed class ActionEmailTests : IDisposable
 
         var mails = await Pass();
         Assert.Equal("mehmet@example.com", Assert.Single(mails).To);
+        AssertDestination(mails[0], "/summary");
+        Assert.Contains("Review summary", mails[0].Html);
 
         // Reworded: Ayse's answer was for the earlier wording, so it counts again (a day later).
         Later(TimeSpan.FromDays(2));
@@ -349,9 +355,12 @@ public sealed class ActionEmailTests : IDisposable
             Assert.DoesNotContain("sign-in#", mail.Body);
             Assert.DoesNotContain("#t=", mail.Body);
             Assert.Empty(mail.Links);
-            foreach (var text in new[] { mail.Subject, mail.Body })
+            AssertDestination(mail, mail.To == "consultant@rooms.test" ? "" : "/discussion");
+            foreach (var text in new[] { mail.Subject, mail.Body, mail.Html })
             {
                 Assert.DoesNotContain(Secret, text);
+                Assert.DoesNotContain("sign-in#", text);
+                Assert.DoesNotContain("#t=", text);
             }
         }
         // Nobody else's name: Burak's email names neither owner, and each owner's names only themselves.
@@ -486,6 +495,13 @@ public sealed class ActionEmailTests : IDisposable
     }
 
     // ---- Helpers ----
+
+    private void AssertDestination(SentMail mail, string section)
+    {
+        var address = $"{RoomsFactory.BaseUrl}/projects/{_project}{section}";
+        Assert.Contains($"\n{address}\n", mail.Body);
+        Assert.Contains($"href=\"{address}\"", mail.Html);
+    }
 
     private void Later(TimeSpan by) => _f.Clock.Advance(by);
 

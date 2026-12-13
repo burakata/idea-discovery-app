@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using IdeaDiscovery.Api.Auth;
+using IdeaDiscovery.Api.Notifications;
 
 namespace IdeaDiscovery.Api.Mail;
 
@@ -10,9 +11,8 @@ namespace IdeaDiscovery.Api.Mail;
 // none of them can hold a line break.
 //
 // File format: the first line is "Subject: ...", then a blank line, then the body.
-// The body is sent exactly as written, so end the file with one line break.
-// Placeholders are {name}, {inviter}, {project}, {link}, {minutes} and {days}; a
-// language must use exactly the placeholders its English file uses.
+// The body is the plain version. In the HTML version the first paragraph is
+// the greeting, the line above {link} labels the button and {code} stands alone.
 // Adding a language means adding its files and its entry in Languages.All.
 public sealed partial class EmailTemplates
 {
@@ -20,8 +20,9 @@ public sealed partial class EmailTemplates
     public const string Invitation = "invitation";
     public const string Added = "added";
     public const string NotifyOwner = "notify-owner";
+    public const string NotifySummary = "notify-summary";
     public const string NotifyConsultant = "notify-consultant";
-    public static readonly IReadOnlyList<string> Names = [SignIn, Invitation, Added, NotifyOwner, NotifyConsultant];
+    public static readonly IReadOnlyList<string> Names = [SignIn, Invitation, Added, NotifyOwner, NotifySummary, NotifyConsultant];
 
     private const string SubjectPrefix = "Subject: ";
 
@@ -66,21 +67,27 @@ public sealed partial class EmailTemplates
         new(Path.Combine(AppContext.BaseDirectory, "Mail", "Templates"));
 
     // An unsupported language gets the English email.
-    public (string Subject, string Body) Render(string name, string? language, IReadOnlyDictionary<string, string> values)
+    private (string Subject, EmailBody Body) Render(string name, string? language, IReadOnlyDictionary<string, string> values)
     {
-        var template = _templates[(name, Languages.Resolve(language))];
-        return (Fill(template.Subject, values), Fill(template.Body, values));
+        var resolved = Languages.Resolve(language);
+        var template = _templates[(name, resolved)];
+        var subject = Fill(template.Subject, values).ReplaceLineEndings(" ");
+        var text = Fill(template.Body, values);
+        var html = EmailHtml.Render(resolved, template.Body, values["link"], paragraph => Fill(paragraph, values));
+        return (subject, new EmailBody(text, html));
     }
 
-    public (string Subject, string Body) RenderSignIn(string? language, string link) =>
+    public (string Subject, EmailBody Body) RenderSignIn(string? language, string link, string code) =>
         Render(SignIn, language, new Dictionary<string, string>
         {
             ["link"] = link,
+            ["code"] = code,
+            ["codeMinutes"] = ((int)SignInLinks.CodeLifetime.TotalMinutes).ToString(),
             ["minutes"] = Minutes,
         });
 
     // An invitation for a person with no account yet.
-    public (string Subject, string Body) RenderInvitation(
+    public (string Subject, EmailBody Body) RenderInvitation(
         string? language, string name, string inviter, string project, string link) =>
         Render(Invitation, language, new Dictionary<string, string>
         {
@@ -90,7 +97,7 @@ public sealed partial class EmailTemplates
 
     // For someone who already had an account: they are in the project now, and
     // the link only signs them in.
-    public (string Subject, string Body) RenderAdded(
+    public (string Subject, EmailBody Body) RenderAdded(
         string? language, string name, string inviter, string project, string link) =>
         Render(Added, language, new Dictionary<string, string>
         {
@@ -100,9 +107,15 @@ public sealed partial class EmailTemplates
 
     // "Something is waiting for you" (R21). Holds the project's title and its address, never a sign-in
     // link and never anything a person wrote.
-    public (string Subject, string Body) RenderNotification(
-        bool forConsultant, string? language, string name, string project, string link) =>
-        Render(forConsultant ? NotifyConsultant : NotifyOwner, language, new Dictionary<string, string>
+    public (string Subject, EmailBody Body) RenderNotification(
+        NotificationAudience audience, string? language, string name, string project, string link) =>
+        Render(audience switch
+        {
+            NotificationAudience.Consultant => NotifyConsultant,
+            NotificationAudience.OwnerDiscussion => NotifyOwner,
+            NotificationAudience.OwnerSummary => NotifySummary,
+            _ => throw new ArgumentOutOfRangeException(nameof(audience)),
+        }, language, new Dictionary<string, string>
         {
             ["name"] = name, ["project"] = project, ["link"] = link,
         });
@@ -126,6 +139,12 @@ public sealed partial class EmailTemplates
         if (!text.StartsWith(SubjectPrefix, StringComparison.Ordinal) || split < 0)
             throw new InvalidOperationException(
                 $"The email template {path} must start with \"Subject: ...\", then a blank line, then the body.");
-        return new Template(text[SubjectPrefix.Length..split], text[(split + 2)..]);
+        var subject = text[SubjectPrefix.Length..split];
+        var body = text[(split + 2)..];
+        if (subject.Contains('\n') || subject.Contains("{link}") || subject.Contains("{code}"))
+            throw new InvalidOperationException($"The email template {path} needs a single subject line without credentials.");
+        if (!body.Contains("\n{link}\n") || body.Contains("\n\n{link}"))
+            throw new InvalidOperationException($"The email template {path} needs a button label immediately above {{link}}.");
+        return new Template(subject, body);
     }
 }

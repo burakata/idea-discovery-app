@@ -1,16 +1,29 @@
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 
 namespace IdeaDiscovery.Api.Mail;
 
-// What a request leaves behind for the dispatcher. Jobs hold ids and the
-// normalised email only; the dispatcher looks everything else up, so a request
-// takes the same time whatever it finds.
+// The dispatcher looks up the people, so a request takes the same time whatever it finds.
 public abstract record EmailJob;
+
+// Only room routes may survive sign-in. Reject redirects, extra parameters and
+// encoded characters before queuing anything supplied by a signed-out browser.
+public sealed record SignInDestination(Guid ProjectId, string Path)
+{
+    public static SignInDestination? Parse(string? path)
+    {
+        if (path is null || path.Length > 80) return null;
+        var match = Regex.Match(path, @"\A/projects/([0-9a-fA-F-]{36})(?:/summary|/discussion(?:\?c=([1-9][0-9]*))?)?\z");
+        if (!match.Success || !Guid.TryParseExact(match.Groups[1].Value, "D", out var projectId)
+            || (match.Groups[2].Success && !int.TryParse(match.Groups[2].Value, out _))) return null;
+        return new SignInDestination(projectId, path);
+    }
+}
 
 // A sign-in link request: the normalised email and the caller's IP. Whether the
 // email is known, the limit, the link and the email itself are all handled by
 // the dispatcher, so the request takes the same time for everyone.
-public sealed record SignInLinkRequest(string Email, string? Ip) : EmailJob;
+public sealed record SignInLinkRequest(string Email, string? Ip, SignInDestination? Destination = null) : EmailJob;
 
 // Email a new person an invitation link, if the invitation is still open.
 public sealed record InvitationEmail(Guid InvitationId) : EmailJob;

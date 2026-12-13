@@ -16,8 +16,8 @@ public static class AuthEndpoints
     internal const int MaxDeviceLength = 200;
     internal const int MaxEmailLength = 254;
 
-    private sealed record RedeemRequest(string? Token);
-    private sealed record RequestLinkRequest(string? Email);
+    private sealed record RedeemRequest(string? Token, string? Email, string? Code);
+    private sealed record RequestLinkRequest(string? Email, string? Destination);
 
     public static void MapAuth(this IEndpointRouteBuilder app)
     {
@@ -54,17 +54,23 @@ public static class AuthEndpoints
     {
         var accepted = Results.Accepted();
 
-        string? email = null;
-        try { if (http.Request.HasJsonContentType()) email = (await http.Request.ReadFromJsonAsync<RequestLinkRequest>())?.Email; }
+        RequestLinkRequest? request = null;
+        try { if (http.Request.HasJsonContentType()) request = await http.Request.ReadFromJsonAsync<RequestLinkRequest>(); }
         catch (JsonException) { }
         catch (BadHttpRequestException) { }
-        if (string.IsNullOrWhiteSpace(email) || email.Length > MaxEmailLength) return accepted;
-        email = Emails.Normalise(email);
-        if (!LooksLikeEmail(email)) return accepted;
+        if (request is null || ValidEmail(request.Email) is not { } email) return accepted;
 
-        if (!queue.Enqueue(new SignInLinkRequest(email, http.Connection.RemoteIpAddress?.ToString())))
+        var destination = SignInDestination.Parse(request.Destination);
+        if (!queue.Enqueue(new SignInLinkRequest(email, http.Connection.RemoteIpAddress?.ToString(), destination)))
             log.LogWarning("The sign-in link queue is full, so a request was dropped.");
         return accepted;
+    }
+
+    private static string? ValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > MaxEmailLength) return null;
+        email = Emails.Normalise(email);
+        return LooksLikeEmail(email) ? email : null;
     }
 
     // Cheap shape check: one "@" with something on both sides, and no spaces.
@@ -80,16 +86,16 @@ public static class AuthEndpoints
     {
         var ip = http.Connection.RemoteIpAddress?.ToString();
 
-        string? token = null;
+        RedeemRequest? request = null;
         // A body that is not JSON fails like every other bad link, not with a 500.
-        try { if (http.Request.HasJsonContentType()) token = (await http.Request.ReadFromJsonAsync<RedeemRequest>())?.Token; }
+        try { if (http.Request.HasJsonContentType()) request = await http.Request.ReadFromJsonAsync<RedeemRequest>(); }
         catch (JsonException) { }
         catch (BadHttpRequestException) { }
 
         UserSession? session = null;
-        if (TokenHasher.LooksLikeToken(token))
+        if (request is not null)
         {
-            try { session = await TryRedeemAsync(db, hasher, clock, token!, http, ip); }
+            try { session = await TryRedeemAsync(db, hasher, clock, request, http, ip); }
             catch (Exception ex) when (ex is DbUpdateException or SqliteException)
             {
                 // Typically the loser of two parallel uses of one link.
@@ -139,23 +145,46 @@ public static class AuthEndpoints
                 ExpiresUtc = new DateTimeOffset(session.ExpiresAt, TimeSpan.Zero),
             });
 
-    // One transaction: the token is spent, the person and membership exist, the
-    // invitation is accepted and the session is created, or none of it happens.
+    // Both credentials spend the same row. Only a wrong code commits a change
+    // without also creating a session.
     private static async Task<UserSession?> TryRedeemAsync(
-        AppDbContext db, TokenHasher hasher, TimeProvider clock, string token, HttpContext http, string? ip)
+        AppDbContext db, TokenHasher hasher, TimeProvider clock, RedeemRequest request, HttpContext http, string? ip)
     {
-        var now = clock.GetUtcNow().UtcDateTime;
-        var hash = hasher.Hash(token);
-        await using var tx = await db.Database.BeginTransactionAsync();
+        var byLink = request is { Email: null, Code: null } && TokenHasher.LooksLikeToken(request.Token);
+        var email = ValidEmail(request.Email);
+        if (!byLink && (request.Token != null || email is null
+            || request.Code is not { Length: 6 } || !request.Code.All(char.IsAsciiDigit))) return null;
 
-        // The single conditional update is the only gate: of two parallel uses,
-        // the database lets exactly one change the row.
-        var spent = await db.SignInTokens
-            .Where(t => t.TokenHash == hash && t.UsedAt == null && t.RevokedAt == null && t.ExpiresAt > now)
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var available = db.SignInTokens.Where(t => t.UsedAt == null && t.RevokedAt == null && t.ExpiresAt > now);
+        if (byLink)
+        {
+            var hash = hasher.Hash(request.Token!);
+            available = available.Where(t => t.TokenHash == hash);
+        }
+        else
+        {
+            var since = now - SignInLinks.CodeLifetime;
+            available = available.Where(t => t.Purpose == TokenPurpose.SignIn && t.CodeHash != null
+                && t.CreatedAt > since && t.FailedCodeAttempts < SignInLinks.MaxCodeFailures
+                && db.Users.Any(u => u.Id == t.UserId && u.Email != null && u.Email == email));
+        }
+
+        var row = await available.AsNoTracking().SingleOrDefaultAsync();
+        if (row is null) return null;
+        if (!byLink && !hasher.MatchesCode(row.Id, request.Code!, row.CodeHash!))
+        {
+            await available.Where(t => t.Id == row.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.FailedCodeAttempts, t => t.FailedCodeAttempts + 1));
+            await tx.CommitAsync();
+            return null;
+        }
+
+        // Recheck eligibility in the update itself, including the code's attempt limit.
+        var spent = await available.Where(t => t.Id == row.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, (DateTime?)now));
         if (spent != 1) return null;
-
-        var row = await db.SignInTokens.AsNoTracking().SingleAsync(t => t.TokenHash == hash);
 
         User? user;
         Guid? projectId = null;

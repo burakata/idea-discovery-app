@@ -1,11 +1,12 @@
-Subject: You have been added to a project on Idea Discovery Rooms
+Subject: {inviter} added you to a project on Idea Discovery Rooms
 
-Hello {name},
+Hi {name},
 
-{inviter} has added you to "{project}" on Idea Discovery Rooms.
+{inviter} has added you to "{project}". You can now join the discussion and see what’s in the shared summary.
 
-Use this link to sign in:
-
+Open my project
 {link}
 
-It works once and expires in {minutes} minutes. If it has expired, you can ask for a new link on the sign-in page. Do not forward this email: anyone who opens the link can sign in as you.
+Your personal link works once and expires in {minutes} minutes. After that, you can ask for a new link on the sign-in page.
+
+Please don’t forward this email. Anyone with the link can sign in as you.

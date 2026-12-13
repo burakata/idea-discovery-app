@@ -15,6 +15,8 @@ public sealed class EmailDispatcher(
 {
     private const int MaxLinkRequestsPerEmailPerHour = 3;
 
+    private static string WithDestination(string link, string path) => link + "&next=" + Uri.EscapeDataString(path);
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         OpsLog.RunWorkerAsync(log, nameof(EmailDispatcher), () => RunAsync(stoppingToken));
 
@@ -55,7 +57,8 @@ public sealed class EmailDispatcher(
     // A new person's invitation, if it is still open when the worker gets to it.
     private async Task HandleInvitationAsync(InvitationEmail job, CancellationToken cancellationToken)
     {
-        string to, subject, body;
+        string to, subject;
+        EmailBody body;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -77,7 +80,8 @@ public sealed class EmailDispatcher(
 
             var link = await links.ForInvitationAsync(invitation.Id);
             (subject, body) = templates.RenderInvitation(
-                invitation.Language, invitation.DisplayName, inviter.DisplayName, project.Title(invitation.Language), link);
+                invitation.Language, invitation.DisplayName, inviter.DisplayName, project.Title(invitation.Language),
+                WithDestination(link, $"/projects/{project.Id}"));
             to = invitation.Email;
         }
         await SendAsync(OpsLog.Invitation, null, to, subject, body, cancellationToken);
@@ -86,7 +90,8 @@ public sealed class EmailDispatcher(
     // An existing account added to a project, if it is still a member.
     private async Task HandleAddedAsync(AddedEmail job, CancellationToken cancellationToken)
     {
-        string to, subject, body;
+        string to, subject;
+        EmailBody body;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -105,7 +110,8 @@ public sealed class EmailDispatcher(
 
             var link = await links.ForUserAsync(job.UserId);
             (subject, body) = templates.RenderAdded(
-                row.UiLanguage, row.DisplayName, inviter.DisplayName, row.Project.Title(row.UiLanguage), link);
+                row.UiLanguage, row.DisplayName, inviter.DisplayName, row.Project.Title(row.UiLanguage),
+                WithDestination(link, $"/projects/{row.Project.Id}"));
             to = row.Email!; // the query matched on a non-null email
         }
         await SendAsync(OpsLog.Added, job.UserId, to, subject, body, cancellationToken);
@@ -118,7 +124,8 @@ public sealed class EmailDispatcher(
     // one (a wrong key) would only fail again, so there is no retry until the person opens the project.
     private async Task HandleNotificationAsync(NotificationEmail job, CancellationToken cancellationToken)
     {
-        string to, subject, body;
+        string to, subject;
+        EmailBody body;
         Guid memberId;
         DateTime? previous;
         DateTime claimedAt;
@@ -143,9 +150,9 @@ public sealed class EmailDispatcher(
             if (claimed == 0) return;
 
             // The project's address only: a person signs in the usual way.
-            var link = $"{settings.LinkBase}/projects/{project.Id}";
+            var link = settings.LinkBase + due.Destination;
             (subject, body) = templates.RenderNotification(
-                due.Audience == NotificationAudience.Consultant, due.Language, due.DisplayName, project.Title(due.Language), link);
+                due.Audience, due.Language, due.DisplayName, project.Title(due.Language), link);
             (to, memberId, previous) = (due.Email, due.MemberId, previousValue);
         }
 
@@ -160,7 +167,7 @@ public sealed class EmailDispatcher(
     // One line per email: the kind, the outcome and the person's id, never the address, subject, body or link.
     // Null when sent, otherwise why it failed.
     private async Task<Exception?> SendAsync(
-        string kind, Guid? userId, string to, string subject, string body, CancellationToken cancellationToken)
+        string kind, Guid? userId, string to, string subject, EmailBody body, CancellationToken cancellationToken)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -185,7 +192,7 @@ public sealed class EmailDispatcher(
 
     private async Task HandleAsync(SignInLinkRequest job, CancellationToken cancellationToken)
     {
-        string to, language, link;
+        string to, language, link, code;
         Guid userId;
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -193,6 +200,9 @@ public sealed class EmailDispatcher(
             var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
             var links = scope.ServiceProvider.GetRequiredService<SignInLinks>();
 
+            // Check membership, rate limits and issue credentials together, so a
+            // concurrent removal cannot leave a fresh code behind.
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
             var user = await db.Users.AsNoTracking()
                 .Where(u => u.Email != null && u.Email == job.Email
                     && (u.IsConsultant || db.ProjectMembers.Any(m => m.UserId == u.Id)))
@@ -201,8 +211,6 @@ public sealed class EmailDispatcher(
 
             var now = clock.GetUtcNow().UtcDateTime;
             var since = now - TimeSpan.FromHours(1);
-            // The count and the writes are one transaction.
-            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
             var recent = await db.AuditEvents.CountAsync(a =>
                 a.Action == "sign_in_link_requested" && a.ActorUserId == user.Id && a.CreatedAt > since, cancellationToken);
             if (recent >= MaxLinkRequestsPerEmailPerHour)
@@ -218,14 +226,17 @@ public sealed class EmailDispatcher(
                 .Where(t => t.UserId == user.Id && t.Purpose == TokenPurpose.SignIn
                     && t.UsedAt == null && t.RevokedAt == null && t.ExpiresAt > now)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, (DateTime?)now), cancellationToken);
-            link = await links.ForUserAsync(user.Id);
+            (link, code) = await links.ForRequestAsync(user.Id);
+            if (job.Destination is { } destination && await db.ProjectMembers.AnyAsync(
+                    m => m.UserId == user.Id && m.ProjectId == destination.ProjectId, cancellationToken))
+                link = WithDestination(link, destination.Path);
             AuditLog.Add(db, clock, "sign_in_link_requested", user.Id, job.Ip);
             await db.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
             (to, language, userId) = (user.Email!, user.UiLanguage, user.Id); // the query above matched on a non-null email
         }
 
-        var (subject, body) = templates.RenderSignIn(language, link);
+        var (subject, body) = templates.RenderSignIn(language, link, code);
         await SendAsync(OpsLog.SignIn, userId, to, subject, body, cancellationToken);
     }
 }

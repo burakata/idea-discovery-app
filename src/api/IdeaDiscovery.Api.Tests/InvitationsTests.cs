@@ -26,10 +26,10 @@ public class InvitationsTests
             public ConcurrentQueue<SentMail> Messages { get; } = new();
             public int FailNext;
 
-            public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+            public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken)
             {
-                if (Interlocked.Decrement(ref FailNext) >= 0) throw new InvalidOperationException($"boom {to} {body}");
-                Messages.Enqueue(new SentMail(to, subject, body));
+                if (Interlocked.Decrement(ref FailNext) >= 0) throw new InvalidOperationException($"boom {to} {body.Text}");
+                Messages.Enqueue(new SentMail(to, subject, body.Text, body.Html));
                 return Task.CompletedTask;
             }
         }

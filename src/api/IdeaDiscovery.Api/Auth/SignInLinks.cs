@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using IdeaDiscovery.Api.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace IdeaDiscovery.Api.Auth;
 
@@ -7,6 +10,25 @@ public sealed class SignInLinks(AppDbContext db, TokenHasher hasher, AuthSetting
 {
     public static readonly TimeSpan SignInLifetime = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
+    public const int MaxCodeFailures = 5;
+
+    // Only the email requested by the person themselves offers a code.
+    public async Task<(string Link, string Code)> ForRequestAsync(Guid userId)
+    {
+        var since = clock.GetUtcNow().UtcDateTime - CodeLifetime;
+        var previous = await db.SignInTokens
+            .Where(t => t.UserId == userId && t.CreatedAt > since && t.CodeHash != null)
+            .Select(t => new { t.Id, t.CodeHash }).ToListAsync();
+        string code;
+        do
+        {
+            code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        } while (previous.Any(t => hasher.MatchesCode(t.Id, code, t.CodeHash!)));
+
+        var row = new SignInToken { Purpose = TokenPurpose.SignIn, UserId = userId };
+        return (await IssueAsync(row, SignInLifetime, code), code);
+    }
 
     // The caller has checked that the user exists.
     public Task<string> ForUserAsync(Guid userId) =>
@@ -17,12 +39,13 @@ public sealed class SignInLinks(AppDbContext db, TokenHasher hasher, AuthSetting
     public Task<string> ForInvitationAsync(Guid invitationId) =>
         IssueAsync(new SignInToken { Purpose = TokenPurpose.Invitation, InvitationId = invitationId }, InvitationLifetime);
 
-    private async Task<string> IssueAsync(SignInToken row, TimeSpan lifetime)
+    private async Task<string> IssueAsync(SignInToken row, TimeSpan lifetime, string? code = null)
     {
         var token = TokenHasher.NewToken();
         var now = clock.GetUtcNow().UtcDateTime;
         row.Id = Guid.NewGuid();
         row.TokenHash = hasher.Hash(token);
+        if (code is not null) row.CodeHash = hasher.HashCodeFor(row.Id, code);
         row.CreatedAt = now;
         row.ExpiresAt = now + lifetime;
         db.SignInTokens.Add(row);

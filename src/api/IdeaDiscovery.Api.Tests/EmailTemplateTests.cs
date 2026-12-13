@@ -9,65 +9,127 @@ public sealed class EmailTemplateTests
 {
     private const string Link = "https://example.test/sign-in#token";
 
-    // The outputs of the hard-coded EmailTexts, captured before the texts moved to files.
     [Fact]
-    public void Rendered_emails_are_word_for_word_what_they_were()
+    public void Plain_emails_give_the_personal_invitation_and_distinct_link_and_code_instructions()
     {
         Assert.Equal(
             ("Your sign-in link for Idea Discovery Rooms",
-             "Hello,\n\nHere is your sign-in link for Idea Discovery Rooms:\n\nhttps://example.test/sign-in#token\n\n"
-             + "It works once and expires in 30 minutes.\n\n"
-             + "Do not forward this email: anyone who opens the link can sign in as you. If you asked more than once, only the newest link works.\n\n"
-             + "If you did not ask for it, you can ignore this email.\n"),
-            Render.SignIn("en"));
+             "Welcome back\n\n"
+             + "Use your personal link to sign in to Idea Discovery Rooms. It works once and expires in 30 minutes.\n\n"
+             + "Sign in\nhttps://example.test/sign-in#token\n\n"
+             + "Or enter this code on the sign-in page within 10 minutes.\n\n"
+             + "001234\n\n"
+             + "You can use either the link or the code once. If you asked more than once, only the newest email works.\n\n"
+             + "Please don’t share this email. Anyone with the link or code can sign in as you.\n\n"
+             + "If you didn’t request this, you can ignore this email.\n"),
+            Plain(Render.SignIn("en")));
         Assert.Equal(
             ("Idea Discovery Rooms giriş bağlantınız",
-             "Merhaba,\n\nIdea Discovery Rooms için giriş bağlantınız burada:\n\nhttps://example.test/sign-in#token\n\n"
-             + "Bağlantı yalnızca bir kez çalışır ve 30 dakika sonra geçerliliğini yitirir.\n\n"
-             + "Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir. Birden fazla kez istediyseniz yalnızca en son bağlantı çalışır.\n\n"
-             + "Bağlantıyı siz istemediyseniz bu e-postayı yok sayabilirsiniz.\n"),
-            Render.SignIn("tr"));
+             "Tekrar hoş geldiniz\n\n"
+             + "Idea Discovery Rooms’a giriş yapmak için size özel bağlantıyı kullanın. Bağlantı yalnızca bir kez çalışır ve 30 dakika sonra geçerliliğini yitirir.\n\n"
+             + "Giriş yap\nhttps://example.test/sign-in#token\n\n"
+             + "Dilerseniz 10 dakika içinde bu kodu giriş sayfasına yazabilirsiniz.\n\n"
+             + "001234\n\n"
+             + "Bağlantı veya kodla yalnızca bir kez giriş yapabilirsiniz. Birden fazla istekte bulunduysanız yalnızca son e-posta geçerlidir.\n\n"
+             + "Lütfen bu e-postayı paylaşmayın. Bağlantıyı veya kodu bilen herkes sizin adınıza giriş yapabilir.\n\n"
+             + "Bu e-postayı siz istemediyseniz yok sayabilirsiniz.\n"),
+            Plain(Render.SignIn("tr")));
         Assert.Equal(
-            ("You are invited to Idea Discovery Rooms",
-             "Hello Ayse,\n\nBurak has invited you to talk about \"Corner Shop\" on Idea Discovery Rooms. "
-             + "It is a shared space where you can describe your idea in your own words.\n\n"
-             + "Use this link to join:\n\nhttps://example.test/sign-in#token\n\n"
-             + "It works once and expires in 7 days. Do not forward this email: anyone who opens the link can sign in as you.\n\n"
-             + "If you were not expecting this, you can ignore this email.\n"),
-            Render.Invitation("en"));
+            ("Burak invited you to discuss your business idea",
+             "Hi Ayse,\n\n"
+             + "I’ve created a private space for \"Corner Shop\" where we can explore your business idea together.\n\n"
+             + "You can share your thoughts, answer a few questions and review our progress whenever it suits you.\n\n"
+             + "Burak\n\n"
+             + "Open my project\nhttps://example.test/sign-in#token\n\n"
+             + "There’s no password to create and nothing to install.\n\n"
+             + "Your personal invitation works once and expires in 7 days. Please don’t forward it. Anyone with the link can sign in as you.\n\n"
+             + "If you weren’t expecting this invitation, you can ignore this email.\n"),
+            Plain(Render.Invitation("en")));
         Assert.Equal(
-            ("Idea Discovery Rooms'a davet edildiniz",
-             "Merhaba Ayse,\n\nBurak, sizi Idea Discovery Rooms'ta \"Corner Shop\" hakkında konuşmaya davet etti. "
-             + "Fikrinizi kendi sözlerinizle anlatabileceğiniz ortak bir alan.\n\n"
-             + "Katılmak için bu bağlantıyı kullanın:\n\nhttps://example.test/sign-in#token\n\n"
-             + "Bağlantı yalnızca bir kez çalışır ve 7 gün sonra geçerliliğini yitirir. Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir.\n\n"
+            ("Burak sizi iş fikrinizi konuşmaya davet etti",
+             "Merhaba Ayse,\n\n"
+             + "İş fikrinizi birlikte değerlendirebilmemiz için \"Corner Shop\" projesine özel bir alan oluşturdum.\n\n"
+             + "Size uygun bir zamanda düşüncelerinizi paylaşabilir, birkaç soruyu yanıtlayabilir ve ne kadar ilerlediğimize göz atabilirsiniz.\n\n"
+             + "Burak\n\n"
+             + "Projemi aç\nhttps://example.test/sign-in#token\n\n"
+             + "Şifre oluşturmanıza veya bir şey yüklemenize gerek yok.\n\n"
+             + "Bu davet size özel. Bağlantı yalnızca bir kez çalışır ve 7 gün sonra geçerliliğini yitirir. Lütfen bu e-postayı paylaşmayın. Bağlantıyı açan herkes sizin adınıza giriş yapabilir.\n\n"
              + "Bu daveti beklemiyorsanız bu e-postayı yok sayabilirsiniz.\n"),
-            Render.Invitation("tr"));
+            Plain(Render.Invitation("tr")));
         Assert.Equal(
-            ("You have been added to a project on Idea Discovery Rooms",
-             "Hello Ayse,\n\nBurak has added you to \"Corner Shop\" on Idea Discovery Rooms.\n\n"
-             + "Use this link to sign in:\n\nhttps://example.test/sign-in#token\n\n"
-             + "It works once and expires in 30 minutes. "
-             + "If it has expired, you can ask for a new link on the sign-in page. Do not forward this email: anyone who opens the link can sign in as you.\n"),
-            Render.Added("en"));
+            ("Burak added you to a project on Idea Discovery Rooms",
+             "Hi Ayse,\n\n"
+             + "Burak has added you to \"Corner Shop\". You can now join the discussion and see what’s in the shared summary.\n\n"
+             + "Open my project\nhttps://example.test/sign-in#token\n\n"
+             + "Your personal link works once and expires in 30 minutes. After that, you can ask for a new link on the sign-in page.\n\n"
+             + "Please don’t forward this email. Anyone with the link can sign in as you.\n"),
+            Plain(Render.Added("en")));
         Assert.Equal(
-            ("Idea Discovery Rooms'ta bir projeye eklendiniz",
-             "Merhaba Ayse,\n\nBurak, sizi Idea Discovery Rooms'ta \"Corner Shop\" projesine ekledi.\n\n"
-             + "Giriş yapmak için bu bağlantıyı kullanın:\n\nhttps://example.test/sign-in#token\n\n"
-             + "Bağlantı yalnızca bir kez çalışır ve 30 dakika sonra geçerliliğini yitirir. "
-             + "Süresi dolarsa giriş sayfasından yeni bir bağlantı isteyebilirsiniz. Bu e-postayı kimseyle paylaşmayın: bağlantıyı açan herkes sizin adınıza giriş yapabilir.\n"),
-            Render.Added("tr"));
+            ("Burak sizi Idea Discovery Rooms’ta bir projeye ekledi",
+             "Merhaba Ayse,\n\n"
+             + "Burak sizi \"Corner Shop\" projesine ekledi. Artık sohbete katılabilir ve ortak özeti inceleyebilirsiniz.\n\n"
+             + "Projemi aç\nhttps://example.test/sign-in#token\n\n"
+             + "Size özel bu bağlantı yalnızca bir kez çalışır ve 30 dakika sonra geçerliliğini yitirir. Süresi dolarsa giriş sayfasından yeni bir bağlantı isteyebilirsiniz.\n\n"
+             + "Lütfen bu e-postayı paylaşmayın. Bağlantıyı açan herkes sizin adınıza giriş yapabilir.\n"),
+            Plain(Render.Added("tr")));
     }
+
+    private static (string, string) Plain((string Subject, EmailBody Body) mail) => (mail.Subject, mail.Body.Text);
 
     private static readonly EmailTemplates Templates = EmailTemplates.LoadFromBuildOutput();
 
     private static class Render
     {
-        public static (string, string) SignIn(string language) => Templates.RenderSignIn(language, Link);
-        public static (string, string) Invitation(string language) =>
+        public static (string Subject, EmailBody Body) SignIn(string language) => Templates.RenderSignIn(language, Link, "001234");
+        public static (string Subject, EmailBody Body) Invitation(string language) =>
             Templates.RenderInvitation(language, "Ayse", "Burak", "Corner Shop", Link);
-        public static (string, string) Added(string language) =>
+        public static (string Subject, EmailBody Body) Added(string language) =>
             Templates.RenderAdded(language, "Ayse", "Burak", "Corner Shop", Link);
+    }
+
+    [Theory]
+    [InlineData("en", "Sign in", "Open my project", "10 minutes", "30 minutes")]
+    [InlineData("tr", "Giriş yap", "Projemi aç", "10 dakika", "30 dakika")]
+    public void Html_keeps_the_same_link_and_only_sign_in_has_a_code(
+        string language, string signIn, string open, string codeLifetime, string linkLifetime)
+    {
+        var login = Render.SignIn(language);
+        Assert.Contains(">001234<", login.Body.Html);
+        Assert.Contains(codeLifetime, login.Body.Html);
+        Assert.Contains(linkLifetime, login.Body.Html);
+        Assert.Contains($">{signIn}</a>", System.Net.WebUtility.HtmlDecode(login.Body.Html));
+        Assert.DoesNotContain("001234", login.Subject);
+        Assert.DoesNotContain("001234", login.Body.ToString());
+        foreach (var mail in new[] { Render.Invitation(language), Render.Added(language) })
+        {
+            Assert.Contains($">{open}</a>", System.Net.WebUtility.HtmlDecode(mail.Body.Html));
+            Assert.Contains("Ayse", mail.Body.Html);
+            Assert.Contains("Burak", mail.Body.Html);
+            Assert.Contains("Corner Shop", mail.Body.Html);
+            Assert.DoesNotContain("001234", mail.Body.Html);
+        }
+
+        foreach (var (subject, body) in new[] { login, Render.Invitation(language), Render.Added(language) })
+        {
+            Assert.DoesNotContain(Link, subject);
+            Assert.Contains($"lang=\"{language}\"", body.Html);
+            Assert.Contains($"href=\"{Link}\"", body.Html);
+            Assert.DoesNotContain("<img", body.Html);
+        }
+    }
+
+    [Fact]
+    public void Only_the_server_link_becomes_a_button_even_with_markup_in_project_data()
+    {
+        var (subject, body) = Templates.RenderInvitation("en", "<img>", "A & B\r\nC", "{code}<a>", Link + "&next=project");
+        Assert.DoesNotContain("\n", subject);
+        Assert.Contains("<img>", body.Text);
+        Assert.DoesNotContain("<img>", body.Html);
+        Assert.Contains("&lt;img&gt;", body.Html);
+        Assert.Contains("A &amp; B", body.Html);
+        Assert.Contains("{code}&lt;a&gt;", body.Html);
+        Assert.Contains($"href=\"{Link}&amp;next=project\"", body.Html);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(body.Html, "<a "));
     }
 
     private static string TemplateDirectory => Path.Combine(AppContext.BaseDirectory, "Mail", "Templates");
@@ -105,8 +167,9 @@ public sealed class EmailTemplateTests
     public void A_value_with_braces_is_not_filled_in_again()
     {
         var (_, body) = Templates.RenderInvitation("en", "{link}", "Burak", "Shop {name}", Link);
-        Assert.Contains("Hello {link},", body);
-        Assert.Contains("\"Shop {name}\"", body);
+        Assert.Contains("Hi {link},", body.Text);
+        Assert.Contains("Hi {link},", body.Html);
+        Assert.Contains("\"Shop {name}\"", body.Text);
     }
 
     // A temporary copy of the templates, for the startup check.

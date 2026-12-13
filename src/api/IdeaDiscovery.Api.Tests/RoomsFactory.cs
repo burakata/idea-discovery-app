@@ -157,7 +157,11 @@ public sealed class RoomsFactory : WebApplicationFactory<Program>
     {
         const string marker = "#t=";
         Assert.StartsWith(BaseUrl + "/sign-in" + marker, link);
-        return link[(link.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+        var fragment = link[(link.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+        var token = fragment.Split('&')[0];
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", token);
+        if (fragment.Length > token.Length) Assert.StartsWith("&next=%2Fprojects%2F", fragment[token.Length..]);
+        return token;
     }
 
     // Signs a person in through the public endpoint and returns them.

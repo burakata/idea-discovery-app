@@ -33,9 +33,9 @@ public class OpsLogTests
 
     private sealed class FailingSender : IEmailSender
     {
-        public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken) =>
+        public Task SendAsync(string to, string subject, EmailBody body, CancellationToken cancellationToken) =>
             // Deliberately holds the address and body, and so the link: logging the message would leak them.
-            throw new EmailDeliveryException($"refused {to} {body}", 3, 503);
+            throw new EmailDeliveryException($"refused {to} {body.Text} {body.Html}", 3, 503);
     }
 
     [Fact]

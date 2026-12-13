@@ -1,13 +1,18 @@
-Subject: You are invited to Idea Discovery Rooms
+Subject: {inviter} invited you to discuss your business idea
 
-Hello {name},
+Hi {name},
 
-{inviter} has invited you to talk about "{project}" on Idea Discovery Rooms. It is a shared space where you can describe your idea in your own words.
+I’ve created a private space for "{project}" where we can explore your business idea together.
 
-Use this link to join:
+You can share your thoughts, answer a few questions and review our progress whenever it suits you.
 
+{inviter}
+
+Open my project
 {link}
 
-It works once and expires in {days} days. Do not forward this email: anyone who opens the link can sign in as you.
+There’s no password to create and nothing to install.
 
-If you were not expecting this, you can ignore this email.
+Your personal invitation works once and expires in {days} days. Please don’t forward it. Anyone with the link can sign in as you.
+
+If you weren’t expecting this invitation, you can ignore this email.
