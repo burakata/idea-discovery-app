@@ -83,7 +83,9 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
 
   const failureNotice = problem ? (
     <>
-      <NoticeBox tone="amber">{t.errors[problem instanceof ApiError ? problem.key : 'generic']}</NoticeBox>
+      <div role="alert">
+        <NoticeBox tone="amber">{t.errors[problem instanceof ApiError ? problem.key : 'generic']}</NoticeBox>
+      </div>
       <div>
         <Button
           onClick={() => {

@@ -624,6 +624,7 @@ function Thread({ room }: { room: Room }) {
                 }
                 time={time(message.createdAt)}
                 text={message.text}
+                textLang={message.language}
                 tone={tone}
                 mine={message.authorId === me?.id}
                 tag={message.tag === 'scripted' ? demo?.discussion.scripted : undefined}

@@ -44,7 +44,7 @@ export default function Projects() {
       )}
       {projectsError && (
         <>
-          <div className={styles.notice}>
+          <div className={styles.notice} role="alert">
             <NoticeBox tone="amber">{t.errors[projectsError]}</NoticeBox>
           </div>
           <Button onClick={() => void reloadProjects?.()}>{t.app.tryAgain}</Button>
