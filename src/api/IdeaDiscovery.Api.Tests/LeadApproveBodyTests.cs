@@ -44,8 +44,12 @@ public class LeadApproveBodyTests
         Assert.Equal(0, f.WithDb(db => db.Messages.Count(m => m.AuthorKind == MessageAuthorKind.Assistant)));
     }
 
-    [Fact]
-    public async Task A_chunked_non_json_edit_cannot_approve_the_original_summary_proposal()
+    [Theory]
+    [InlineData("text/plain", "A different wording.")]
+    [InlineData("application/json", "{\"txt\":{\"en\":\"Edited\"}}")]
+    [InlineData("application/json", "{\"text\":{\"EN\":\"Edited\"}}")]
+    [InlineData("application/json", "{\"text\":{\"en\":\"Edited\",\"xx\":\"Another edit\"}}")]
+    public async Task An_unreadable_or_unknown_edit_cannot_approve_the_original_summary_proposal(string type, string content)
     {
         using var f = new RoomsFactory();
         var r = await NewProposalRoom(f);
@@ -55,10 +59,10 @@ public class LeadApproveBodyTests
         var id = Assert.Single(run.Proposals).GetProperty("id").GetGuid();
         var url = ProposalUrl(r.ProjectId, id, "approve");
 
-        var refused = await PostRaw(r.Burak, url, new ChunkedContent("A different wording."), "text/plain");
+        var refused = await PostRaw(r.Burak, url, new ChunkedContent(content), type);
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Single((await r.Burak.ReadProposals(r.ProjectId)).Proposals);
+        Assert.Equal(id, Assert.Single((await r.Burak.ReadProposals(r.ProjectId)).Proposals).GetProperty("id").GetGuid());
         Assert.Equal(HttpStatusCode.OK, (await PostRaw(r.Burak, url, null, null)).StatusCode);
     }
 

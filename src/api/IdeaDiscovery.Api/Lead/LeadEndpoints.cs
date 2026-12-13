@@ -23,8 +23,8 @@ public static class LeadEndpoints
     // `options` is absent (keep the draft's), null or [] (a plain question), or Burak's edited list.
     private sealed record ApproveRequest(string? Text, System.Text.Json.JsonElement Options);
 
-    // Web defaults, but a property other than `text` is refused, so a misspelt edit never approves the unedited draft.
-    private static readonly System.Text.Json.JsonSerializerOptions ApproveOptions =
+    // Refuse unknown properties so a misspelt edit never approves an unedited draft or proposal.
+    internal static readonly System.Text.Json.JsonSerializerOptions ApproveOptions =
         new(System.Text.Json.JsonSerializerDefaults.Web)
         {
             UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
