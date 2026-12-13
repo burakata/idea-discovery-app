@@ -298,7 +298,7 @@ const en = {
     link: 'Privacy notice',
     back: 'Back',
     title: 'Privacy notice',
-    updated: 'Last updated: 10 December 2026',
+    updated: 'Last updated: 12 December 2026',
     intro:
       'A software consultant uses this app to clarify a business idea together with the people they invite. This page says what is done with your personal data.',
     responsibleTitle: 'Who is responsible',
@@ -368,7 +368,7 @@ const en = {
       {
         title: 'Cookies',
         paragraphs: [
-          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser.',
+          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser. A message you have typed but not sent is kept in your browser on your device until you send it, clear it or sign out.',
         ],
         points: [],
       },
