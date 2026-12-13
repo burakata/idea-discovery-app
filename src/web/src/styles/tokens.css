@@ -6,11 +6,11 @@
   --color-bg-soft: #f9fbfe;
   --color-paper: #ffffff;
   --color-ink: #17243a;
-  --color-muted: #6c7b92;
+  --color-muted: #607089;
   --color-muted-strong: #52627a;
   --color-line: #e3e9f2;
   --color-line-strong: #cbdcf5;
-  --color-focus: #a8ccff;
+  --color-focus: #3b7ddd;
 
   --color-navy: #111f36;
   --color-navy-raised: rgba(255, 255, 255, 0.12);
@@ -26,7 +26,7 @@
   --color-link: #306bd7;
   --color-accent-tint: #eaf2ff;
 
-  --color-green: #11836e;
+  --color-green: #0f7762;
   --color-green-tint: #eef9f1;
   --color-green-line: #d7eedf;
 

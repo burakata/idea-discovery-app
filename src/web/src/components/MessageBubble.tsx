@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Lang } from '../languages'
 import { Avatar, type AvatarTone } from './Avatar'
 import { Icon } from './Icon'
 import styles from './MessageBubble.module.css'
@@ -26,6 +27,8 @@ interface Props {
   role?: string
   time: string
   text: string
+  // The language the text was written in, so a screen reader pronounces it as such.
+  textLang?: Lang
   tone: AvatarTone
   mine?: boolean
   tag?: string
@@ -36,7 +39,7 @@ interface Props {
   children?: ReactNode
 }
 
-export function MessageBubble({ name, role, time, text, tone, mine, tag, translation, note, children }: Props) {
+export function MessageBubble({ name, role, time, text, textLang, tone, mine, tag, translation, note, children }: Props) {
   const classes = [styles.message, mine && styles.mine, tone === 'assistant' && styles.assistant]
     .filter(Boolean)
     .join(' ')
@@ -50,7 +53,9 @@ export function MessageBubble({ name, role, time, text, tone, mine, tag, transla
         </div>
         <div className={styles.bubble}>
           {note && <p className={styles.note}>{note}</p>}
-          <p className={styles.text}>{text}</p>
+          <p className={styles.text} lang={textLang}>
+            {text}
+          </p>
           {translation && <TranslationLine {...translation} />}
         </div>
         {children}

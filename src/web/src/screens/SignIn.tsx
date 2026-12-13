@@ -60,7 +60,9 @@ export default function SignIn() {
       {phase === 'invalid' ? (
         <Card className={styles.card}>
           <h1>{t.auth.signIn.invalidTitle}</h1>
-          <p className={styles.lead}>{t.errors.linkNotValid}</p>
+          <p role="alert" className={styles.lead}>
+            {t.errors.linkNotValid}
+          </p>
           <p className={styles.lead}>{t.auth.signIn.invalidHelp}</p>
           <RequestLinkForm />
         </Card>
@@ -69,7 +71,11 @@ export default function SignIn() {
           {__DEMO__ && <SampleNote />}
           <h1>{t.auth.signIn.title}</h1>
           <p className={styles.lead}>{t.auth.signIn.explain}</p>
-          {error && <p className={styles.error}>{error}</p>}
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error}
+            </p>
+          )}
           <div>
             <Button variant="primary" iconRight="arrowRight" disabled={phase === 'working'} onClick={signIn}>
               {t.auth.signIn.button}

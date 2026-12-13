@@ -272,7 +272,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
         {isConsultant && room && <NavList items={consultantItems} className={styles.strip} compact />}
 
         {actionError && (
-          <div className={styles.alert}>
+          <div className={styles.alert} role="alert">
             <NoticeBox tone="amber">{t.errors[actionError]}</NoticeBox>
           </div>
         )}

@@ -11,10 +11,13 @@ export interface ActionItem {
 }
 
 // One button that opens a short list of actions, so a row of them takes the room of one.
-// Closes after a choice, on Escape and on a press outside.
+// Closes after a choice, on Escape and on a press outside. After a choice and on Escape the
+// keyboard focus goes back to the menu's button; a press outside leaves it where it went.
 export function ActionMenu({ label, items }: { label: string; items: ActionItem[] }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  // The menu's button is the first one inside.
+  const focusButton = () => root.current?.querySelector('button')?.focus()
 
   useEffect(() => {
     if (!open) return
@@ -22,7 +25,9 @@ export function ActionMenu({ label, items }: { label: string; items: ActionItem[
       if (!root.current?.contains(event.target as Node)) setOpen(false)
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      focusButton()
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', escape)
@@ -47,6 +52,8 @@ export function ActionMenu({ label, items }: { label: string; items: ActionItem[
                 disabled={item.disabled}
                 onClick={() => {
                   setOpen(false)
+                  // Before the action, so a dialog it opens can give focus back to the button.
+                  focusButton()
                   item.onSelect()
                 }}
               >

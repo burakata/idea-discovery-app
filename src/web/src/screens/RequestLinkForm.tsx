@@ -76,7 +76,7 @@ export function RequestLinkForm() {
         aria-describedby={missing ? 'sign-in-email-error' : undefined}
       />
       {missing && (
-        <p id="sign-in-email-error" className={styles.error}>
+        <p id="sign-in-email-error" role="alert" className={styles.error}>
           {t.auth.home.emailMissing}
         </p>
       )}
