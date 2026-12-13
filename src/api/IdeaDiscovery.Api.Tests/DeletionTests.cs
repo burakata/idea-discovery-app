@@ -86,6 +86,43 @@ public sealed class DeletionTests
     }
 
     [Fact]
+    public async Task Deleting_a_former_member_without_reactions_clears_private_notes_even_when_messages_stay()
+    {
+        using var f = new RoomsFactory();
+        var spoke = f.SeedEverything("spoke");
+        var left = f.SeedEverything("left");
+        var other = f.SeedEverything("other");
+        var former = f.SeedOwner("former@example.test", "Former owner");
+        var burak = await f.ConsultantSignedIn();
+        // Two independent traces: only a message in one project, only a removal in the other.
+        f.WithDb(db =>
+        {
+            db.Messages.Single(m => m.Id == spoke.OwnerMessage).AuthorId = former;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid(), Action = "member_removed", ProjectId = left.Project,
+                ActorUserId = f.ConsultantId(), Details = $"user:{former}", CreatedAt = f.Now,
+            });
+            return db.SaveChanges();
+        });
+
+        var response = await burak.Post(PersonUrl(former), new { confirmName = "Former owner", withMessages = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        f.WithDb(db =>
+        {
+            Assert.True(db.Messages.Any(m => m.Id == spoke.OwnerMessage && m.AuthorId == former));
+            Assert.Equal(other.Project, db.AgentRuns.Single().ProjectId);
+            Assert.Equal(other.OwnerMessage, db.AgentRunSources.Single().MessageId);
+            Assert.Equal(other.Project, db.LeadDrafts.Single().ProjectId);
+            Assert.Equal(other.Project, db.SummaryProposals.Single().ProjectId);
+            Assert.Equal(SummaryProposalRunState.Closed, db.SummaryProposalRuns.Single(r => r.Id == left.SummaryRun).State);
+            return 0;
+        });
+        Assert.Equal(0, BrokenReferences(f));
+    }
+
+    [Fact]
     public async Task Deleting_a_person_with_their_messages_removes_them_and_nobody_elses()
     {
         using var f = new RoomsFactory();

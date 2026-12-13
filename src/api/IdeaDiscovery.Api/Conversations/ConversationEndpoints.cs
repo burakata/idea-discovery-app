@@ -55,13 +55,26 @@ public static partial class ConversationEndpoints
 
             var afterSequence = 0;
             DateTimeOffset? afterTime = null;
-            if (after is not null && !TryParseCursor(after, conversation.Number, out afterSequence, out afterTime))
+            Anchor? expected = null;
+            if (after is not null && !TryParseCursor(after, conversation.Number, out afterSequence, out afterTime, out expected))
                 return Results.BadRequest(new { error = "invalid_cursor" });
 
             // Taken before the reads, so a translation stored while they run is still seen next time.
             var readAt = clock.GetUtcNow();
             var reader = await ReaderLanguage(db, http.User);
             var messages = await ReadMessages(db, project.Id, conversation.Id, afterSequence, null, reader);
+            // Check after reading the new messages, so a deletion during that read cannot be
+            // hidden by advancing the cursor past it. A changed history needs a full replacement.
+            var previous = afterSequence == 0 ? new Anchor(Guid.Empty, 0)
+                : await ReadAnchor(db, project.Id, conversation.Id, afterSequence);
+            var reset = previous is null || (expected is not null && previous != expected);
+            if (reset)
+            {
+                afterTime = null;
+                afterSequence = 0;
+                previous = new Anchor(Guid.Empty, 0);
+                messages = await ReadMessages(db, project.Id, conversation.Id, 0, null, reader);
+            }
             // Translations arrive after their message was read: the messages the reader already has
             // that gained a translation (or a corrected language) since a moment before the last read.
             var updated = afterTime is { } since
@@ -69,11 +82,13 @@ public static partial class ConversationEndpoints
                     upToSequence: afterSequence, changedSince: since.UtcDateTime.AddSeconds(-UpdatedWindowSeconds))
                 : [];
             var last = messages.Count == 0 ? afterSequence : messages[^1].Sequence;
+            var anchor = messages.Count == 0 ? previous! : new Anchor(messages[^1].Id, previous!.Count + messages.Count);
             return Results.Ok(new
             {
                 messages = messages.Select(m => m.Body),
                 updated = updated.Select(m => m.Body),
-                cursor = Cursor(conversation.Number, last, readAt),
+                reset,
+                cursor = Cursor(conversation.Number, last, readAt, anchor),
             });
         });
 
@@ -283,7 +298,7 @@ public static partial class ConversationEndpoints
         catch (BadHttpRequestException) { return null; }
     }
 
-    internal sealed record Row(int Sequence, object Body);
+    internal sealed record Row(Guid Id, int Sequence, object Body);
 
     // The signed-in person's language, which picks the translation they are shown.
     internal static async Task<string> ReaderLanguage(AppDbContext db, System.Security.Claims.ClaimsPrincipal user)
@@ -326,7 +341,7 @@ public static partial class ConversationEndpoints
             // Only a question carries `question`, and only an answer `answersOption`.
             if (questions.TryGetValue(r.Id, out var question)) body["question"] = question;
             if (r.AnswersOptionId is { } answers) body["answersOption"] = answers;
-            return new Row(r.Sequence, body);
+            return new Row(r.Id, r.Sequence, body);
         }).ToList();
     }
 
@@ -411,33 +426,46 @@ public static partial class ConversationEndpoints
                 translation == null ? null : translation.Text, m.AnswersOptionId)).ToListAsync();
     }
 
-    // The cursor is opaque to clients: the conversation's number, the last
-    // sequence seen and the server time of the read (milliseconds since 1970). Sequences
-    // are dense and unique per conversation, so the order is exact even for messages
-    // stored in the same instant. The time says from when to look for translations that
-    // arrived after their message; an older cursor without it is still accepted. A cursor
-    // from another conversation is refused rather than skipping messages here.
-    private static string Cursor(int number, int sequence, DateTimeOffset readAt) =>
-        $"{number}-{sequence}-{readAt.ToUnixTimeMilliseconds()}";
+    // A deletion can leave a gap or let a new message take the last message's sequence.
+    // Count detects a gap, and the id detects reuse even when the count is unchanged.
+    private sealed record Anchor(Guid Id, int Count);
+
+    private static Task<Anchor?> ReadAnchor(AppDbContext db, Guid projectId, Guid conversationId, int sequence)
+    {
+        var prefix = from m in db.Messages.AsNoTracking()
+                     join c in db.Conversations on m.ConversationId equals c.Id
+                     where c.ProjectId == projectId && c.Id == conversationId && m.Sequence <= sequence
+                     select m;
+        return prefix.Where(m => m.Sequence == sequence)
+            .Select(m => new Anchor(m.Id, prefix.Count())).SingleOrDefaultAsync();
+    }
+
+    // Clients pass the cursor back unchanged. Older cursors without an anchor or time
+    // still work. The time says when to look for newly arrived translations.
+    private static string Cursor(int number, int sequence, DateTimeOffset readAt, Anchor anchor) =>
+        $"{number}-{sequence}-{readAt.ToUnixTimeMilliseconds()}-{anchor.Count}-{anchor.Id:N}";
 
     // How far before the last read translations are looked for again: a duplicate is
     // harmless, a missed translation is not.
     private const int UpdatedWindowSeconds = 30;
 
-    private static bool TryParseCursor(string cursor, int number, out int sequence, out DateTimeOffset? time)
+    private static bool TryParseCursor(string cursor, int number, out int sequence, out DateTimeOffset? time, out Anchor? anchor)
     {
         sequence = 0;
         time = null;
+        anchor = null;
         var match = CursorPattern().Match(cursor);
         if (!match.Success
             || int.Parse(match.Groups[1].Value) != number
             || !int.TryParse(match.Groups[2].Value, out sequence)) return false;
         if (match.Groups[3].Success)
             time = DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(match.Groups[3].Value));
+        if (match.Groups[4].Success)
+            anchor = new Anchor(Guid.ParseExact(match.Groups[5].Value, "N"), int.Parse(match.Groups[4].Value));
         return true;
     }
 
-    [GeneratedRegex(@"^([0-9]{1,9})-([0-9]{1,9})(?:-([0-9]{1,13}))?$")]
+    [GeneratedRegex(@"^([0-9]{1,9})-([0-9]{1,9})(?:-([0-9]{1,13})(?:-([0-9]{1,9})-([0-9a-f]{32}))?)?$")]
     private static partial Regex CursorPattern();
 
     // The trimmed text when it is 1 to 4000 characters (or `maxLength`) with no control

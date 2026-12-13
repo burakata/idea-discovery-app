@@ -135,11 +135,10 @@ if [ "$replay_status" -ne 0 ]; then
     *) echo "NOT STARTED. Re-applying the removals failed before it changed anything." >&2
        echo "1. Read the error above and fix its cause (a missing sqlite3, a wrong path, a full" >&2
        echo "   disk), then run again: sudo bash ./cleanup.sh replay \"$data_dir/idea-discovery.db\" \"$replaced_db\"" >&2
-       echo "2. Only if that cannot work: start the app, list what was removed after the copy" >&2
-       echo "   with the audit-log query in docs/deployment.md ('Roll back'), and repeat each in" >&2
-       echo "   the app at once. Until that is done, a removed person who asks for a link could get in." >&2 ;;
+       echo "2. If replay still fails, keep the app CLOSED. Follow docs/deployment.md ('Roll back')" >&2
+       echo "   to check the audit log and verify all removals offline before reopening." >&2 ;;
   esac
-  echo "The new token key is set and everyone is signed out. After the above, start the app with:" >&2
+  echo "The new token key is set and everyone is signed out. Only after verifying all removals, run:" >&2
   echo "docker compose up -d" >&2
   exit 1
 fi
