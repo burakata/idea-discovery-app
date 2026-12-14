@@ -42,9 +42,9 @@ Check every screen at 390px and 1280px.
 | | Phone (390px) | Desktop (1280px) |
 |---|---|---|
 | Navigation | Bottom bar: The idea, Discussion, Shared summary | Left sidebar |
-| Header | Project name, language switch | Breadcrumb, status pill, language switch |
+| Header | One row: project name, language switch, account menu (who is signed in, My projects, email notifications, privacy notice, sign out) | Breadcrumb, status pill, language switch |
 | The idea | Single column; diagram stacks vertically | Hero with illustration; cards in a row |
-| Discussion | Full-height thread; input fixed at the bottom; participants behind a people button | Thread with participants panel on the right |
+| Discussion | The conversation's topic (or number) once, with a small people button; full-height thread; input fixed at the bottom; participants behind the people button | Thread with participants panel on the right |
 | Shared summary | Three groups stacked, each collapsible | Three columns |
 | Burak's queue | Separate screen with a count badge | Panel or screen with a count badge |
 
@@ -56,6 +56,15 @@ languages at both sizes.
 Card, pill, button (primary, secondary, quiet), message bubble, translation
 line, statement card with reactions, job-flow step, participant row, notice
 box, language switch, count badge, scene sketch (M3).
+
+## Replying
+- One message box and one send button. A chosen multiple-choice option shows
+  above the box, which then takes an optional note; the button reads
+  "Send answer". The question stays where it is.
+- "Ask the AI assistant" is a quiet on/off button beside the box, not a second
+  send button. It does what typing `@Lead` does.
+- A new message scrolls the thread only when the reader is at the bottom or has
+  just sent one. Otherwise a floating "New message" button appears.
 
 ## Message bubble
 - Name and role above the text.

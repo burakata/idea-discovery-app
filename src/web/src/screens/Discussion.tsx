@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Navigate, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiError, type ErrorKey } from '../api/client'
 import { ActionMenu, type ActionItem } from '../components/ActionMenu'
@@ -26,7 +26,11 @@ import {
   roomPath,
   shownConversation,
   showsAfterSend,
+  withLeadAsk,
 } from '../state/roomRules'
+import { answerText, optionLabel } from '../state/questionRules'
+import { markReadersNoteSeen, readersNoteSeen } from '../state/readersNote'
+import { isNearBottom, scrollAfterResize, threadMove } from '../state/threadScroll'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
 import { forgetSent, leftBehind, readUnsent, saveUnsent, stillSentDraft } from '../state/unsentText'
@@ -107,7 +111,16 @@ function Thread({ room }: { room: Room }) {
   const drafts = useDrafts()
   // `queued` is a refusal because a draft already waits, so the line links to it.
   const [ask, setAsk] = useState<{ number: number; line: string | null; queued: boolean; text: string } | null>(null)
-  const endRef = useRef<HTMLLIElement>(null)
+  // The answer option picked in the thread, sent from the message box. It belongs to one conversation.
+  const [choice, setChoice] = useState<{ number: number; messageId: string; optionId: string } | null>(null)
+  // The conversation in which "Ask the AI assistant" is pressed.
+  const [askLeadIn, setAskLeadIn] = useState<number | null>(null)
+  const [readersNote, setReadersNote] = useState(() => !readersNoteSeen(me?.id ?? ''))
+  const threadRef = useRef<HTMLUListElement>(null)
+  // Whether the thread follows new messages: the reader is at its bottom, or has just sent.
+  const following = useRef(true)
+  const scrolled = useRef({ number: 0, count: 0 })
+  const [newBelow, setNewBelow] = useState(false)
 
   const messages = state?.messages ?? []
   const lastMessage = messages[messages.length - 1]
@@ -147,9 +160,44 @@ function Thread({ room }: { room: Room }) {
     setDraftFrom(from)
   }
 
+  const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
+
+  // The thread element scrolls, never the window.
+  const toBottom = () => {
+    following.current = true
+    setNewBelow(false)
+    const thread = threadRef.current
+    if (thread) thread.scrollTop = thread.scrollHeight
+  }
+
+  useLayoutEffect(() => {
+    const before = scrolled.current
+    const switched = before.number !== number
+    if (switched) following.current = true
+    scrolled.current = { number, count: messages.length }
+    const move = threadMove(following.current, !switched && messages.length > before.count)
+    if (move === 'bottom') toBottom()
+    else if (move === 'offer') setNewBelow(true)
+  }, [number, state?.messages, waitingForReply])
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length])
+    const thread = threadRef.current
+    if (!thread) return
+    const observer = new ResizeObserver(() => {
+      if (!following.current) return
+      const chosen = thread.querySelector('[aria-pressed="true"]')
+      const top = chosen ? chosen.getBoundingClientRect().top - thread.getBoundingClientRect().top : null
+      thread.scrollTop = scrollAfterResize(thread, top)
+    })
+    observer.observe(thread)
+    return () => observer.disconnect()
+  }, [])
+
+  const onScroll = () => {
+    if (!threadRef.current) return
+    following.current = isNearBottom(threadRef.current)
+    if (following.current) setNewBelow(false)
+  }
 
   // The sidebar and the participants follow the list this screen keeps up to date.
   const polled = state?.conversations
@@ -201,24 +249,52 @@ function Thread({ room }: { room: Room }) {
     setParams(next, { replace: true })
   }
 
+  const canAnswer = controls.canWrite && !isConsultant
+  const picked =
+    canAnswer && choice?.number === number
+      ? messages.find((message) => message.id === choice.messageId)?.question?.options.find((option) => option.id === choice.optionId)
+      : undefined
+  const pickedLabel = picked
+    ? optionLabel(picked, lang, { somethingElse: t.discussion.somethingElse, notDecided: t.discussion.notDecided })
+    : null
+  // Owners only: Burak has his own menu for asking.
+  const canAsk = !isConsultant && !off && !picked
+  const asking = canAsk && askLeadIn === number
+  // What Send would post: an answer with the typed note, or the typed message.
+  const outgoing = pickedLabel !== null ? answerText(pickedLabel, draft) : withLeadAsk(draft.trim(), asking)
+  const tooLong = outgoing.length > MAX_MESSAGE_LENGTH
+
+  const chooseOption = (messageId: string, optionId: string) => {
+    setSendError(null)
+    setChoice((current) =>
+      current?.number === number && current.optionId === optionId ? null : { number, messageId, optionId },
+    )
+  }
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    const text = draft.trim()
-    if (!text || sending || !feed || draft.length > MAX_MESSAGE_LENGTH) return
+    const typed = draft.trim()
+    if (!outgoing || sending || !feed || tooLong) return
     const from = draftFrom
+    const answered = picked ? choice : null
     setSending(true)
     setSendError(null)
     try {
+      const posted = await store.postMessage(room.id, number, outgoing, picked?.id)
+      // Whoever sends sees their own message, wherever they were reading.
+      toBottom()
       // Shown only if this conversation is still the one shown; the feed checks.
-      feed.add(number, await store.postMessage(room.id, number, text))
-      forgetSent(placeOf(number), text)
-      if (from !== null && from !== number) forgetSent(placeOf(from), text)
+      feed.add(number, posted)
+      forgetSent(placeOf(number), typed)
+      if (from !== null && from !== number) forgetSent(placeOf(from), typed)
       // The typed text goes only if it was still typed for the conversation sent to, or is
       // still the carried text just sent.
-      if (stillSentDraft(draftFromRef.current, draftRef.current, number, from, text)) {
+      if (stillSentDraft(draftFromRef.current, draftRef.current, number, from, typed)) {
         setDraft('')
         setDraftFrom(null)
       }
+      if (answered) setChoice((current) => (current === answered ? null : current))
+      else setAskLeadIn(null)
       // Look again at once, so a message never sits under a conversation just finished.
       feed.refresh()
     } catch (failure) {
@@ -226,35 +302,16 @@ function Thread({ room }: { room: Room }) {
       // conversation was finished meanwhile: the text stays, read-only, with a notice.
       if (failure instanceof ApiError && failure.status === 404) setGone(true)
       else if (failure instanceof ApiError && failure.status === 409) {
+        // An answer is kept whole, the chosen option with its note, like any unsent message.
+        if (pickedLabel !== null) {
+          keepDraft(answerText(pickedLabel, draftRef.current), number)
+          setChoice(null)
+        }
         setRefused(number)
         feed.refresh()
       } else setSendError({ number, key: actionKey(failure) })
     } finally {
       setSending(false)
-    }
-  }
-
-  // An answer to a question is the person's own message, sent like any other. Returns what went
-  // wrong, shown under the options; a finished conversation is left to the screen's own notice.
-  const answer = async (optionId: string, text: string): Promise<ErrorKey | null> => {
-    if (!feed) return 'generic'
-    try {
-      feed.add(number, await store.postMessage(room.id, number, text, optionId))
-      feed.refresh()
-      return null
-    } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 404) setGone(true)
-      if (failure instanceof ApiError && failure.status === 409) {
-        // Finished meanwhile: the answer is kept like any unsent message, with the notice.
-        // Text already waiting for another conversation stays that conversation's.
-        const typed = draftRef.current
-        const from = draftFromRef.current
-        keepDraft(typed.trim() ? `${typed}\n${text}` : text, from !== null && typed.trim() ? from : number)
-        setRefused(number)
-        feed.refresh()
-        return null
-      }
-      return actionKey(failure)
     }
   }
 
@@ -350,16 +407,19 @@ function Thread({ room }: { room: Room }) {
   const hasDraft = draft.trim() !== ''
   // Only where the text was typed: in another conversation it waits for the writer's return.
   const stranded = hasDraft && draftFrom === number && (!controls.canWrite || refused === number)
-  const tooLong = draft.length > MAX_MESSAGE_LENGTH
   const carried = hasDraft && !stranded && draftFrom !== null && draftFrom !== number
   const newer = shownConversation(conversations)
   const newerNumber = newer && newer.state === 'active' && newer.number !== number ? newer.number : null
   const showSend = sendError?.number === number ? sendError.key : null
 
+  const composerShown = controls.canWrite && !stranded
+  useEffect(() => {
+    if (readersNote && composerShown) markReadersNoteSeen(userId)
+  }, [readersNote, composerShown, userId])
+
   if (gone || state?.gone) return <Navigate to="/" replace />
 
   const askShown = isConsultant && ask?.number === number ? ask : null
-  const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
   const paused = showsPausedLine(me, shown, controls.canWrite)
   const modeSwitch = (hideLabel: boolean) => (
     <ModeSwitch
@@ -439,9 +499,10 @@ function Thread({ room }: { room: Room }) {
       <section className={styles.panel}>
         <header className={styles.head}>
           <div>
+            {/* On phones the topic is the heading; the picker below carries the number and status. */}
             <h1>
-              {numberText(number)}
-              {shown && (
+              {!wide && shown?.topic ? pick(shown.topic).text : numberText(number)}
+              {wide && shown && (
                 <Pill tone={shown.state === 'active' ? 'green' : 'neutral'}>
                   {shown.state === 'active' ? t.room.active : t.room.finished}
                 </Pill>
@@ -592,8 +653,9 @@ function Thread({ room }: { room: Room }) {
           {announcement}
         </p>
 
-        <ul className={styles.thread}>
-          {shown?.topic && (
+        <div className={styles.threadWrap}>
+        <ul className={styles.thread} ref={threadRef} onScroll={onScroll}>
+          {wide && shown?.topic && (
             <li className={styles.topic}>{fill(t.discussion.nextTopic, { topic: pick(shown.topic).text })}</li>
           )}
           {!state?.loaded && (
@@ -634,7 +696,8 @@ function Thread({ room }: { room: Room }) {
                   <Question
                     question={message.question}
                     // Owners answer, in the active conversation only; others read who answered what.
-                    onAnswer={controls.canWrite && !isConsultant ? answer : undefined}
+                    chosen={picked && choice?.messageId === message.id ? picked.id : undefined}
+                    onChoose={canAnswer ? (optionId) => chooseOption(message.id, optionId) : undefined}
                   />
                 )}
               </MessageBubble>
@@ -643,10 +706,15 @@ function Thread({ room }: { room: Room }) {
           {waitingForReply && (
             <li className={styles.replyNote}>{paused ? t.discussion.sentPlain : t.discussion.replyMayFollow}</li>
           )}
-          <li ref={endRef} aria-hidden="true" />
         </ul>
+          {newBelow && (
+            <Button size="sm" icon="arrowDown" className={styles.jump} onClick={toBottom}>
+              {t.discussion.jumpToNew}
+            </Button>
+          )}
+        </div>
 
-        {controls.canWrite && !stranded ? (
+        {composerShown ? (
           <form className={styles.composer} onSubmit={submit}>
             {paused && <p className={styles.pausedNote}>{t.discussion.aiPaused}</p>}
             {carried && (
@@ -659,24 +727,56 @@ function Thread({ room }: { room: Room }) {
                 <NoticeBox tone="amber">{t.errors[showSend]}</NoticeBox>
               </div>
             )}
+            {readersNote && (
+              <div className={styles.readers}>
+                <p>{t.discussion.readersNote}</p>
+                <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => setReadersNote(false)}>
+                  {t.discussion.close}
+                </Button>
+              </div>
+            )}
+            {pickedLabel !== null && (
+              <div className={styles.chipRow}>
+                <div className={styles.chip}>
+                  <span>{pickedLabel}</span>
+                  <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => setChoice(null)}>
+                    {t.discussion.clearAnswer}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {canAsk && (
+              <div className={styles.chipRow}>
+                <Button
+                  size="sm"
+                  icon={asking ? 'check' : 'assistant'}
+                  className={styles.askToggle}
+                  aria-pressed={asking}
+                  onClick={() => setAskLeadIn(asking ? null : number)}
+                >
+                  {t.discussion.ask}
+                </Button>
+              </div>
+            )}
             <TextArea
-              rows={1}
+              // On phones the longer button leaves the note's hint too little room for one line.
+              rows={pickedLabel !== null && !wide ? 2 : 1}
               value={draft}
               onChange={(event) => keepDraft(event.target.value, number)}
               onKeyDown={sendOnEnter}
-              placeholder={off ? t.discussion.placeholder : t.discussion.placeholderAsk}
-              aria-label={t.discussion.messageLabel}
+              placeholder={pickedLabel !== null ? t.discussion.answerNoteLabel : t.discussion.placeholder}
+              aria-label={pickedLabel !== null ? t.discussion.answerNoteLabel : t.discussion.messageLabel}
             />
-            <Button variant="primary" type="submit" icon="send" disabled={!draft.trim() || sending || tooLong}>
-              {t.discussion.send}
+            <Button variant="primary" type="submit" icon="send" disabled={!outgoing || sending || tooLong}>
+              {pickedLabel !== null ? t.discussion.sendAnswer : t.discussion.send}
             </Button>
             {tooLong && (
               <div className={styles.sendError} role="alert">
                 <NoticeBox tone="amber">{t.errors.messageTooLong}</NoticeBox>
               </div>
             )}
-            {draft.length >= COUNT_FROM && (
-              <p className={styles.count}>{fill(t.discussion.charCount, { count: String(draft.length), max: String(MAX_MESSAGE_LENGTH) })}</p>
+            {outgoing.length >= COUNT_FROM && (
+              <p className={styles.count}>{fill(t.discussion.charCount, { count: String(outgoing.length), max: String(MAX_MESSAGE_LENGTH) })}</p>
             )}
           </form>
         ) : (

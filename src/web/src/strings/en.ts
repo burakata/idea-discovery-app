@@ -43,6 +43,8 @@ const en = {
   },
   auth: {
     signOut: 'Sign out',
+    // The phone header's menu button.
+    account: 'Account',
     home: {
       title: 'Work out your idea together',
       intro:
@@ -197,9 +199,14 @@ const en = {
     close: 'Close',
     messageLabel: 'Message',
     placeholder: 'Write a message',
-    // Shown while the assistant is not paused.
-    placeholderAsk: 'Message, or ask with @Lead',
     send: 'Send',
+    // The send button while an answer option is chosen, and the control that clears the choice.
+    sendAnswer: 'Send answer',
+    clearAnswer: 'Clear answer',
+    // Over the thread when something arrives while the reader is further up.
+    jumpToNew: 'New message',
+    // Once, above the message box.
+    readersNote: 'Everyone in this discussion can read your messages.',
     replyMayFollow: 'Sent. A reply may appear here later; there’s no need to wait.',
     // After sending while the assistant is paused: no reply is promised.
     sentPlain: 'Sent. Others will see it when they next look.',
@@ -269,7 +276,7 @@ const en = {
     notDecided: 'Not decided',
     answerOptions: 'Your answer',
     answerNoteLabel: 'Add a note (optional)',
-    answerHint: 'Tap one and press Send, or write your own below.',
+    answerHint: 'Tap one and press Send answer, or write your own below.',
     answerToEarlier: 'Answer to an earlier question',
   },
   // The page made for printing: the idea and the shared summary together.

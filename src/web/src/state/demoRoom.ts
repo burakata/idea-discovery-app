@@ -5,6 +5,7 @@ import { emptyContent } from '../api/room'
 import { DEFAULT_LANG } from '../languages'
 import type { Bilingual } from '../projects/types'
 import { scriptLine } from '../demo/script'
+import { mentionsLead } from './roomRules'
 import type {
   AiMode,
   ConversationStage,
@@ -79,8 +80,7 @@ const summaryOf =
 
 const isConsultant = (state: AppState) => state.people[state.viewAs].role === 'consultant'
 
-// `@Lead` as a word, in any case, in anyone's message. Other @names call nothing.
-export const mentionsLead = (text: string): boolean => /(^|[^\p{L}\p{N}_])@lead(?![\p{L}\p{N}_])/iu.test(text)
+export { mentionsLead }
 
 // Throws a 404 when the project does not exist, or when the viewer is an owner who is not
 // in it: the same answer for both, so a room's existence is not revealed.

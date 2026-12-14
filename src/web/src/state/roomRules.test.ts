@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationSummary, Room } from './context'
-import { conversationToShow, hasDiscussion, participantCount, participantRows, roomPath, shownConversation, showsAfterSend } from './roomRules'
+import { conversationToShow, hasDiscussion, participantCount, participantRows, roomPath, shownConversation, showsAfterSend, withLeadAsk } from './roomRules'
 
 const conversation = (number: number, state: ConversationSummary['state']): ConversationSummary => ({
   number,
   state,
   startedAt: '2026-11-10T10:00:00Z',
   finishedAt: state === 'finished' ? '2026-11-19T10:00:00Z' : null,
+})
+
+describe('asking the assistant with the button', () => {
+  it('puts @Lead in front only while it is pressed', () => {
+    expect(withLeadAsk('What next?', true)).toBe('@Lead What next?')
+    expect(withLeadAsk('What next?', false)).toBe('What next?')
+  })
+
+  it('does not add a second mention, and never sends the mention alone', () => {
+    expect(withLeadAsk('Thanks @lead, what next?', true)).toBe('Thanks @lead, what next?')
+    expect(withLeadAsk('', true)).toBe('')
+  })
 })
 
 describe('roomPath', () => {

@@ -12,6 +12,7 @@ import { Switch } from './Field'
 import { Icon, type IconName } from './Icon'
 import { LanguageSwitch } from './LanguageSwitch'
 import { CountBadge, Pill } from './Pill'
+import { useMenu } from './useMenu'
 import styles from './AppShell.module.css'
 
 // Only the first room after sign-in shows the hint. A reload or a return from the list
@@ -95,6 +96,37 @@ function EmailSwitch({ className }: { className: string }) {
       </label>
       {/* The demo sends nothing, and must not look as if it did. */}
       {__DEMO__ && <SimulatedNote />}
+    </div>
+  )
+}
+
+// On phones, what the header has no room for.
+function AccountMenu() {
+  const { me, signOut } = useStore()
+  const { t } = useT()
+  const { open, setOpen, root } = useMenu()
+  if (!me) return null
+  const close = () => setOpen(false)
+  return (
+    <div className={styles.account} ref={root}>
+      <Button variant="quiet" iconOnly icon="account" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t.auth.account}
+      </Button>
+      {open && (
+        <div className={styles.accountMenu}>
+          <p>{fill(t.auth.signedInAs, { name: me.displayName })}</p>
+          <Link to={me.isConsultant ? '/' : '/projects'} onClick={close}>
+            {t.nav.projects}
+          </Link>
+          <EmailSwitch className={styles.menuSwitch} />
+          <Link to="/privacy" onClick={close}>
+            {t.privacy.link}
+          </Link>
+          <Button variant="quiet" icon="signOut" onClick={() => void signOut()}>
+            {t.auth.signOut}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -250,8 +282,6 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
             <span className={room ? styles.crumbName : `${styles.crumbName} ${styles.desktopOnly}`}>
               {title}
             </span>
-            {/* On desktop the sidebar already says it. */}
-            {conversationLine && <small className={`${styles.crumbSub} ${styles.phoneOnly}`}>{conversationLine}</small>}
           </div>
           <div className={styles.topRight}>
             {signedInAs && me && (
@@ -285,17 +315,10 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
             >
               {t.auth.signOut}
             </Button>
+            <AccountMenu />
           </div>
         </header>
 
-        {signedInAs && (
-          <p className={styles.whoPhone}>
-            <span>{signedInAs}</span>
-            {room && !isConsultant && <Link to="/projects">{t.nav.projects}</Link>}
-            <Link to="/privacy">{t.privacy.link}</Link>
-          </p>
-        )}
-        {signedInAs && <EmailSwitch className={styles.notifyPhone} />}
         {isConsultant && room && <NavList items={consultantItems} className={styles.strip} compact />}
 
         {actionError && (
