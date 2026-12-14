@@ -2,7 +2,8 @@
 // An answer is the person's own message linked to an option; it never decides anything.
 import { LANGS, type Lang } from '../languages'
 import type { Bilingual } from '../projects/types'
-import type { MessageQuestion, QuestionOption } from './context'
+import type { MessageQuestion, QuestionOption, RoomMessage } from './context'
+import type { AnswerChoice } from './unsentText'
 
 export const MIN_OPTIONS = 2
 export const MAX_OPTIONS = 5
@@ -11,6 +12,12 @@ export const MAX_OPTION_LENGTH = 80
 export interface AppOptionLabels {
   somethingElse: string
   notDecided: string
+}
+
+// A saved choice carries no label. Only the matching question in the current thread supplies it.
+export function selectedOption(messages: Pick<RoomMessage, 'id' | 'question'>[], choice: AnswerChoice) {
+  const question = messages.find((message) => message.id === choice.messageId)?.question
+  return question?.options.find((option) => option.id === choice.optionId)
 }
 
 // What an option reads as: the given ones in the reader's language, the app's two from the strings.

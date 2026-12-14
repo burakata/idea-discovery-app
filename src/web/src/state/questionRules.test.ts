@@ -3,7 +3,7 @@ import { toDraft } from '../api/drafts'
 import { toMessage } from '../api/room'
 import { projects } from '../projects'
 import { createDraftActions, createInitialState, createRoomActions, reducer } from './demoStore'
-import { answerText, cleanOptions } from './questionRules'
+import { answerText, cleanOptions, selectedOption } from './questionRules'
 
 const given = { id: 'o1', kind: 'given', text: { en: 'Collect', tr: 'Gel al' } }
 const other = { id: 'o2', kind: 'given', text: { en: 'Delivery', tr: 'Teslimat' } }
@@ -49,6 +49,15 @@ describe('a question from the API', () => {
 })
 
 describe('an answer’s text', () => {
+  it('restores a choice only when both the question and the option are present', () => {
+    const messages = [toMessage(row([given, other]))!]
+    const choice = { messageId: 'm1', optionId: 'o1' }
+    expect(selectedOption(messages, choice)?.text).toEqual(given.text)
+    expect(selectedOption([], choice)).toBeUndefined()
+    expect(selectedOption(messages, { ...choice, messageId: 'different' })).toBeUndefined()
+    expect(selectedOption(messages, { ...choice, optionId: 'removed' })).toBeUndefined()
+  })
+
   it('is the label, with the note on a new line when there is one', () => {
     expect(answerText('Not decided', '  ')).toBe('Not decided')
     expect(answerText('Not decided', ' We have not talked about it. ')).toBe('Not decided\nWe have not talked about it.')

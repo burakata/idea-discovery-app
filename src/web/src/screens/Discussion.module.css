@@ -229,8 +229,20 @@
 
 /* The chosen answer, or the ask button, on its own row above the box. */
 .chipRow {
+  display: flex;
   flex: 1 0 100%;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
+}
+
+.chipRow > span {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
+.askToggle {
+  flex: none;
 }
 
 .chip {

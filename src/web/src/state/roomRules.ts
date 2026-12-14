@@ -31,7 +31,7 @@ export function showsHeroImage(imageVersion: string | null, failedVersion: strin
 // `@Lead` as a word, in any case, in anyone's message. Other @names call nothing.
 export const mentionsLead = (text: string): boolean => /(^|[^\p{L}\p{N}_])@lead(?![\p{L}\p{N}_])/iu.test(text)
 
-// What is sent when "Ask the AI assistant" is pressed: the same message with @Lead in front,
+// What is sent while "Mention AI" is on: the same message with @Lead in front,
 // so it takes the ordinary @Lead path. Nothing typed stays nothing.
 export const withLeadAsk = (text: string, ask: boolean): string =>
   ask && text && !mentionsLead(text) ? `@Lead ${text}` : text

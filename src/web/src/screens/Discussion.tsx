@@ -29,12 +29,12 @@ import {
   shownConversation,
   showsAfterSend,
 } from '../state/roomRules'
-import { optionLabel } from '../state/questionRules'
+import { optionLabel, selectedOption } from '../state/questionRules'
 import { markReadersNoteSeen, readersNoteSeen } from '../state/readersNote'
 import { isNearBottom, scrollAfterResize, threadMove } from '../state/threadScroll'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
-import { forgetSent, leftBehind, readUnsent, saveUnsent, stillSentDraft } from '../state/unsentText'
+import { forgetDraft, leftBehind, readDraft, saveDraft, stillSentDraft, type UnsentDraft } from '../state/unsentText'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
 import { useDrafts } from '../state/useDraftFeed'
@@ -57,8 +57,8 @@ const sendsOnEnter = () => window.matchMedia('(pointer: fine), (min-width: 900px
 export default function Discussion() {
   const room = useOutletContext<Room>()
   const { me } = useStore()
-  // Keyed by the person: the demo's View as must not leave one person's typing in another's box.
-  return hasDiscussion(room) ? <Thread key={me?.id} room={room} /> : <Navigate to={roomPath(room.id)} replace />
+  // Neither switching projects nor the demo's View as may leave a draft in the wrong box.
+  return hasDiscussion(room) ? <Thread key={`${room.id}/${me?.id}`} room={room} /> : <Navigate to={roomPath(room.id)} replace />
 }
 
 function actionKey(failure: unknown): ErrorKey {
@@ -82,17 +82,11 @@ function Thread({ room }: { room: Room }) {
     lang,
   )
 
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState<UnsentDraft & { number: number | null }>({ number: null, text: '', choice: null })
   const [sending, setSending] = useState(false)
   // Both belong to one conversation, so neither shows above another.
   const [sendError, setSendError] = useState<{ number: number; key: ErrorKey } | null>(null)
   const [refused, setRefused] = useState<number | null>(null)
-  // The conversation the unsent text was typed for.
-  const [draftFrom, setDraftFrom] = useState<number | null>(null)
-  const draftFromRef = useRef(draftFrom)
-  draftFromRef.current = draftFrom
-  const draftRef = useRef(draft)
-  draftRef.current = draft
   const userId = me?.id ?? ''
   const placeOf = (conversation: number) => ({ userId, projectId: room.id, number: conversation })
   const [gone, setGone] = useState(false)
@@ -112,9 +106,7 @@ function Thread({ room }: { room: Room }) {
   const drafts = useDrafts()
   // `queued` is a refusal because a draft already waits, so the line links to it.
   const [ask, setAsk] = useState<{ number: number; line: string | null; queued: boolean; text: string } | null>(null)
-  // The answer option picked in the thread, sent from the message box. It belongs to one conversation.
-  const [choice, setChoice] = useState<{ number: number; messageId: string; optionId: string } | null>(null)
-  // The conversation in which "Ask the AI assistant" is pressed.
+  // Address only the next shared message to the assistant. Never restore this from storage.
   const [askLeadIn, setAskLeadIn] = useState<number | null>(null)
   const [readersNote, setReadersNote] = useState(() => !readersNoteSeen(me?.id ?? ''))
   const threadRef = useRef<HTMLUListElement>(null)
@@ -134,31 +126,25 @@ function Thread({ room }: { room: Room }) {
   const stage = shown?.stage ?? 'understanding'
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
 
-  // Text kept on this device comes back when its conversation is shown. With none kept, what is
-  // in the box stays, carried to this conversation; an empty box in the active one takes what
-  // was left in a finished one. The list, and so whether this one is active, may arrive later.
+  // Only plain text can carry over from a finished conversation. An answer and its note
+  // always stay with the question, including when the writer returns to a finished thread.
   const shownActive = shown?.state === 'active'
-  useEffect(() => {
-    if (draftFromRef.current === number) return
-    const saved = readUnsent(placeOf(number))
-    const found = saved
-      ? { number, text: saved }
-      : draftRef.current.trim()
-        ? null
-        : leftBehind(placeOf(number), conversations)
-    if (!found) return
-    setDraft(found.text)
-    setDraftFrom(found.number)
+  useLayoutEffect(() => {
+    if (draft.number === number) return
+    const saved = readDraft(placeOf(number))
+    if (saved.text || saved.choice) {
+      setDraft({ ...saved, number })
+    } else if (draft.choice || !draft.text.trim()) {
+      const carried = leftBehind(placeOf(number), conversations)
+      setDraft({ text: carried?.text ?? '', number: carried?.number ?? null, choice: null })
+    }
   }, [userId, room.id, number, shownActive])
 
-  // Every change to the typed text goes through here, so what is kept follows the box.
-  const keepDraft = (text: string, from: number) => {
-    const before = draftFromRef.current
-    // Text carried from another conversation and typed on now belongs to this one.
-    if (before !== null && before !== from) saveUnsent(placeOf(before), '')
-    saveUnsent(placeOf(from), text)
-    setDraft(text)
-    setDraftFrom(from)
+  const keepDraft = (next: UnsentDraft) => {
+    // Editing carried text moves it here, unless another tab has already changed the original.
+    if (draft.number !== null && draft.number !== number) forgetDraft(placeOf(draft.number), draft)
+    saveDraft(placeOf(number), next)
+    setDraft({ ...next, number })
   }
 
   const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
@@ -250,44 +236,35 @@ function Thread({ room }: { room: Room }) {
     setParams(next, { replace: true })
   }
 
-  const canAnswer = controls.canWrite && !isConsultant
-  const chosen =
-    choice?.number === number
-      ? messages.find((message) => message.id === choice.messageId)?.question?.options.find((option) => option.id === choice.optionId)
-      : undefined
+  const canAnswer = controls.canWrite && refused !== number && !isConsultant
+  const choice = draft.number === number ? draft.choice : null
+  const chosen = choice && loaded ? selectedOption(messages, choice) : undefined
   const chosenLabel = chosen
     ? optionLabel(chosen, lang, { somethingElse: t.discussion.somethingElse, notDecided: t.discussion.notDecided })
     : null
   const picked = canAnswer ? chosen : undefined
-  const pickedLabel = picked ? chosenLabel : null
-  // Owners only: Burak has his own menu for asking.
-  const canAsk = !isConsultant && !off && !picked
+  // Never treat a note as a standalone message while loading, or if the question has gone.
+  const unresolved = choice !== null && !picked
+  const canAsk = canAnswer && !off && !choice
   const asking = canAsk && askLeadIn === number
-  const { text: outgoing, tooLong } = outgoingMessage(draft, pickedLabel, asking)
+  const { text: outgoing, tooLong } = outgoingMessage(draft.text, chosenLabel, asking)
+  const canSend = controls.canWrite && !unresolved && !!outgoing && !sending && !tooLong
+  const placeholder = choice ? t.discussion.answerNoteLabel : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
 
-  // Found finished by polling while an option was chosen: the choice goes into the kept text,
-  // once. A send under way decides for itself. Text typed for another conversation is never
-  // overwritten; the choice then waits until the box is free.
   useEffect(() => {
-    if (controls.canWrite || sending || chosenLabel === null) return
-    if (draftFrom !== number && draft.trim()) return
-    keepDraft(keptOnFinish(draft, chosenLabel), number)
-    setChoice(null)
-  }, [controls.canWrite, sending, chosenLabel, number, draftFrom, draft])
+    if (!asking) setAskLeadIn(null)
+  }, [asking])
 
   const chooseOption = (messageId: string, optionId: string) => {
     setSendError(null)
-    setChoice((current) =>
-      current?.number === number && current.optionId === optionId ? null : { number, messageId, optionId },
-    )
+    setAskLeadIn(null)
+    const clear = choice?.messageId === messageId && choice.optionId === optionId
+    keepDraft({ text: draft.text, choice: clear ? null : { messageId, optionId } })
   }
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    const typed = draft.trim()
-    if (!outgoing || sending || !feed || tooLong) return
-    const from = draftFrom
-    const answered = picked ? choice : null
+    if (!canSend || !feed) return
     setSending(true)
     setSendError(null)
     try {
@@ -296,15 +273,14 @@ function Thread({ room }: { room: Room }) {
       toBottom()
       // Shown only if this conversation is still the one shown; the feed checks.
       feed.add(number, posted)
-      forgetSent(placeOf(number), typed)
-      if (from !== null && from !== number) forgetSent(placeOf(from), typed)
-      // The typed text goes only if it was still typed for the conversation sent to, or is
-      // still the carried text just sent.
-      if (stillSentDraft(draftFromRef.current, draftRef.current, number, from, typed)) {
-        setDraft('')
-        setDraftFrom(null)
-      }
-      if (answered) setChoice((current) => (current === answered ? null : current))
+      forgetDraft(placeOf(number), draft)
+      if (draft.number !== null && draft.number !== number) forgetDraft(placeOf(draft.number), draft)
+      // A different answer or new text may already be in the box.
+      setDraft((current) =>
+        stillSentDraft(current.number, current, number, draft.number, draft)
+          ? { number: null, text: '', choice: null }
+          : current,
+      )
       setAskLeadIn(null)
       // Look again at once, so a message never sits under a conversation just finished.
       feed.refresh()
@@ -313,11 +289,6 @@ function Thread({ room }: { room: Room }) {
       // conversation was finished meanwhile: the text stays, read-only, with a notice.
       if (failure instanceof ApiError && failure.status === 404) setGone(true)
       else if (failure instanceof ApiError && failure.status === 409) {
-        // An answer is kept whole, the chosen option with its note, like any unsent message.
-        if (pickedLabel !== null) {
-          keepDraft(keptOnFinish(draftRef.current, pickedLabel), number)
-          setChoice(null)
-        }
         setRefused(number)
         feed.refresh()
       } else setSendError({ number, key: actionKey(failure) })
@@ -415,10 +386,10 @@ function Thread({ room }: { room: Room }) {
 
   // Unsent text that cannot go where it was written: shown read-only, or carried to another
   // conversation, always with the notice.
-  const hasDraft = draft.trim() !== ''
+  const hasDraft = draft.text.trim() !== '' || !!choice
   // Only where the text was typed: in another conversation it waits for the writer's return.
-  const stranded = hasDraft && draftFrom === number && (!controls.canWrite || refused === number)
-  const carried = hasDraft && !stranded && draftFrom !== null && draftFrom !== number
+  const stranded = hasDraft && draft.number === number && (!controls.canWrite || refused === number)
+  const carried = hasDraft && !stranded && draft.number !== null && draft.number !== number
   const newer = shownConversation(conversations)
   const newerNumber = newer && newer.state === 'active' && newer.number !== number ? newer.number : null
   const showSend = sendError?.number === number ? sendError.key : null
@@ -747,7 +718,7 @@ function Thread({ room }: { room: Room }) {
                 <NoticeBox tone="amber">{t.errors[showSend]}</NoticeBox>
               </div>
             )}
-            {readersNote && (
+            {readersNote && !asking && (
               <div className={styles.readers}>
                 <p>{t.discussion.readersNote}</p>
                 <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => setReadersNote(false)}>
@@ -755,11 +726,11 @@ function Thread({ room }: { room: Room }) {
                 </Button>
               </div>
             )}
-            {pickedLabel !== null && (
+            {choice && loaded && (
               <div className={styles.chipRow}>
                 <div className={styles.chip}>
-                  <span>{pickedLabel}</span>
-                  <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => setChoice(null)}>
+                  {unresolved ? <span role="alert">{t.discussion.answerMissing}</span> : <span>{chosenLabel}</span>}
+                  <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => keepDraft({ text: draft.text, choice: null })}>
                     {t.discussion.clearAnswer}
                   </Button>
                 </div>
@@ -772,23 +743,29 @@ function Thread({ room }: { room: Room }) {
                   icon={asking ? 'check' : 'assistant'}
                   className={styles.askToggle}
                   aria-pressed={asking}
-                  onClick={() => setAskLeadIn(asking ? null : number)}
+                  disabled={sending}
+                  onClick={(event) => {
+                    setAskLeadIn(asking ? null : number)
+                    event.currentTarget.form?.querySelector('textarea')?.focus()
+                  }}
                 >
-                  {t.discussion.ask}
+                  {t.discussion.mention}
                 </Button>
+                {asking && <span id="question-audience" role="status">{t.discussion.questionAudience}</span>}
               </div>
             )}
             <TextArea
               // On phones the longer button leaves the note's hint too little room for one line.
-              rows={pickedLabel !== null && !wide ? 2 : 1}
-              value={draft}
-              onChange={(event) => keepDraft(event.target.value, number)}
+              rows={choice && !wide ? 2 : 1}
+              value={draft.text}
+              onChange={(event) => keepDraft({ text: event.target.value, choice })}
               onKeyDown={sendOnEnter}
-              placeholder={pickedLabel !== null ? t.discussion.answerNoteLabel : t.discussion.placeholder}
-              aria-label={pickedLabel !== null ? t.discussion.answerNoteLabel : t.discussion.messageLabel}
+              placeholder={placeholder}
+              aria-label={choice || asking ? placeholder : t.discussion.messageLabel}
+              aria-describedby={asking ? 'question-audience' : undefined}
             />
-            <Button variant="primary" type="submit" icon="send" disabled={!outgoing || sending || tooLong}>
-              {pickedLabel !== null ? t.discussion.sendAnswer : t.discussion.send}
+            <Button variant="primary" type="submit" icon="send" disabled={!canSend}>
+              {choice ? t.discussion.sendAnswer : asking ? t.discussion.sendQuestion : t.discussion.send}
             </Button>
             {tooLong && (
               <div className={styles.sendError} role="alert">
@@ -804,7 +781,7 @@ function Thread({ room }: { room: Room }) {
             {stranded ? (
               <>
                 <NoticeBox tone="amber">{isConsultant ? t.discussion.draftKeptConsultant : t.discussion.draftKept}</NoticeBox>
-                <TextArea readOnly value={draft} aria-label={t.discussion.messageLabel} />
+                <TextArea readOnly value={keptOnFinish(draft.text, chosenLabel)} aria-label={t.discussion.messageLabel} />
               </>
             ) : (
               <NoticeBox>
