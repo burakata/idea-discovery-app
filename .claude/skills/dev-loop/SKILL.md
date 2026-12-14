@@ -103,6 +103,16 @@ area the change does not touch:
 | owner-tester subagent | Changes to `prompts/`, owner-facing text, the idea page content, seeded demo data or the chat flow |
 | design-review skill | Changes to layout or styling: 390px and 1280px, English and Turkish, with screenshots |
 | scope-guard subagent | Again, if the change grew beyond the approved plan |
+| Codex second opinion (optional) | Changes to sign-in, membership, privacy, deletion or the AI rules, and only if `codex login status` says it is signed in. See below |
+
+**Codex second opinion.** OpenAI's Codex CLI, signed in with Burak's ChatGPT
+plan, so it costs no Claude usage. From the task's worktree, after committing:
+`codex exec -s read-only --ephemeral -o <scratch file> review --base main`
+(run it in the background; it takes a few minutes). It sends the code it reads
+to OpenAI, so never point it at `.env` files, `tools/deploy.local.psd1` or real
+pilot data. Sort its findings like the others, and check each one in the code
+before fixing: it reviews the diff without the brief. In its first test it
+found a real gap that the code and security reviewers had missed.
 
 Sort the findings:
 - **must-fix:** breaks a core rule, the brief or the plan;
