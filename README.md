@@ -24,7 +24,10 @@ What works against the real API:
   browser. Either works once. Owners with one project go straight into it. A bookmark
   or notification opens the requested room after sign-in and a membership check.
 - **The room:** the idea page (with an optional project image), the shared
-  discussion and the shared summary.
+  discussion and the shared summary. The idea page gives each owner one
+  next step based on their unsent reply, the discussion and their feedback
+  on the current summary. Before inviting people, open the first discussion
+  to write a question or request a private AI draft and review it.
 - **The Lead:** in Review mode it writes drafts that only Burak sees, and
   nothing reaches owners until he approves it in his queue. Each discussion
   has an AI mode that only Burak changes: Off (the AI stays silent), Review

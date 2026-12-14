@@ -57,7 +57,17 @@ Card, pill, button (primary, secondary, quiet), message bubble, translation
 line, statement card with reactions, job-flow step, participant row, notice
 box, language switch, count badge, scene sketch (M3).
 
+## Project home
+Keep the project title, introduction and image together on The idea. Give
+owners one prominent next step. Keep general guidance under "How this works"
+and show project sections as content becomes available. A question preview
+uses the published wording and its translation when available. Keep the
+discussion and shared summary accessible in the normal navigation.
+
 ## Replying
+- In the first empty discussion, give the owner a short writing prompt
+  outside the message history. The consultant can write the opening or
+  explicitly request a draft for review when the assistant is available.
 - One message box and one send button. A chosen multiple-choice option shows
   above the box, which then takes an optional note; the button reads
   "Send answer". The question stays where it is.
@@ -69,7 +79,7 @@ box, language switch, count badge, scene sketch (M3).
   Check the option against the loaded question before enabling Send.
   If the option is missing, explain what happened and let the writer change
   or clear the selection before sending. Once a conversation finishes, keep
-  the unsent answer there so the writer can copy or discard it. Never move
+  the unsent answer there so the writer can copy it or choose "Discard answer". Never move
   its note into the next conversation.
 - A new message scrolls the thread only when the reader is at the bottom or has
   just sent one. Otherwise a floating "New message" button appears.

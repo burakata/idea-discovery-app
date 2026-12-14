@@ -39,6 +39,14 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   - **Reset demo** puts everything back to the start, signed out.
 - **EN | TR** is the real language switch. It is per person: switch View as
   and you get that person's language.
+- To see the personalised home, open **The idea** as an owner. Choose a
+  reply in **Discussion**, leave it unsent and return to **The idea**.
+  Follow the main action back to your reply. Switch owners to see that
+  each person has their own next step.
+- For a first interview, create a fresh project as Burak and open its empty
+  **Discussion**. Choose **Draft first question** and review the scripted
+  draft before approving it. You can also write your own first question.
+  An owner who arrives before anyone posts sees a writing prompt.
 - Things to try:
   1. Press **Try the demo**, then open "Home-cooked meals" from the project
      list.

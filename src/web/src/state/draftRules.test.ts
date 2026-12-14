@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Draft, DraftState, Room } from './context'
-import { canReject, canSeeQueue, draftFeedEnabled, newestDraft, queueView, showsAsk, waitingCount } from './draftRules'
+import { canReject, canSeeQueue, draftFeedEnabled, firstQuestionAction, newestDraft, queueView, showsAsk, waitingCount } from './draftRules'
 
 const draft = (state: DraftState, change: Partial<Draft> = {}): Draft => ({
   id: `d-${state}`,
@@ -22,6 +22,22 @@ describe('who has a queue', () => {
     expect(canSeeQueue({ isConsultant: true })).toBe(true)
     expect(canSeeQueue({ isConsultant: false })).toBe(false)
     expect(canSeeQueue(null)).toBe(false)
+  })
+})
+
+describe('the consultant’s first question', () => {
+  it('offers only manual writing when off or while the mode or queue is unknown', () => {
+    expect(firstQuestionAction(null, [])).toBe('manual')
+    expect(firstQuestionAction('off', [draft('ready')])).toBe('manual')
+    expect(firstQuestionAction('review', undefined)).toBe('manual')
+  })
+
+  it.each(['review', 'automatic'] as const)('uses the queue in %s and never asks twice', (mode) => {
+    expect(firstQuestionAction(mode, [])).toBe('draft')
+    expect(firstQuestionAction(mode, [draft('rejected')])).toBe('draft')
+    for (const state of ['queued', 'drafting', 'ready'] as const) {
+      expect(firstQuestionAction(mode, [draft(state)])).toBe('review')
+    }
   })
 })
 

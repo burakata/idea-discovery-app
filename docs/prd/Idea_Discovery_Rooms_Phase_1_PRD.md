@@ -1,8 +1,8 @@
 # Idea Discovery Rooms
 ## Phase 1 Product Requirements Document & Future Roadmap
 
-**Version:** 0.9.4 — Phase 1 with simpler customer sign-in and project return paths.
-**Prepared:** 19 November 2026, updated 13 December 2026.
+**Version:** 0.9.5 — Phase 1 with a personalised project home and guided first question.
+**Prepared:** 19 November 2026, updated 14 December 2026.
 **Status:** Planning document; not a development contract or an approved technical architecture  
 **Product owner / initial consultant:** Private-tool owner  
 **First pilot:** A pallet-transport business-idea discussion (project-specific content, not part of the generic app)
@@ -134,7 +134,9 @@ Each project room has three sections for owners: **The idea**, **Discussion** an
   - what we understand so far, clearly marked as needing confirmation;
   - similar businesses, as reference examples only;
   - a link to the printable version;
-  - a prominent "Join discussion" button.
+  - one prominent next step for the signed-in owner. Help them resume an unsent reply, answer a published question, check their outstanding summary points or return to the discussion. Keep Discussion available in the room navigation.
+
+  In an empty first discussion the consultant can prepare an opening question for review or write one personally. An owner can start in their own words with a short writing prompt. The prompt is interface guidance and never appears in the conversation history. Opening a page neither requests nor publishes an AI message.
 
   Where the idea page's content comes from:
 
@@ -505,3 +507,4 @@ When an item changes, record: decision date, who confirmed it, the old and new s
 | 0.9.2 | 7 December 2026 | Burak | §11, Milestone 3: the shared summary without AI (R12, R13, R27) is built ahead of Milestone 3, alongside Milestone 2b. The AI's summary proposals stay in Milestone 3. | The pilot needs a place for the confirmed understanding now; the consultant writes it himself until the AI proposes changes. | None: A11 and A14 stay in the M3 exit. | None. |
 | 0.9.3 | 10 December 2026 | Burak | §11: Milestone 4 hardening (action-needed emails, deletion inside the app, error flows, operational logs, accessibility QA) is built alongside Milestone 3, not after it; the re-check of retention, backups and the privacy notice comes last. The concept prototype (R23) stays Phase 1-late. §2.3: the email delivery rules are decided. | A pilot is already running since Milestone 2a; hardening for real owners should not wait for the specialists and outputs, and it touches different parts of the app. | None: the M3 and M4 exits are unchanged. | None: R21 stays P1; digests, reminders and other channels stay F12. |
 | 0.9.4 | 13 December 2026 | Burak | §§2, 4.4, 5 R02 and 9. Add a six-digit code to requested emails, synchronise tabs, simplify returning to a project and personalise bilingual emails. | Customers can read mail on one device and continue on another. | Extend R02 and R24 regression coverage. A15 remains in force. | None. |
+| 0.9.5 | 14 December 2026 | Burak | §4.4. Personalise the next step on The idea and guide the opening question. | Owners need to know how to start and where to resume. | Check both roles, both languages, unanswered questions and current summary reactions. | None. |
