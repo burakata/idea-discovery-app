@@ -34,7 +34,7 @@ import { markReadersNoteSeen, readersNoteSeen } from '../state/readersNote'
 import { isNearBottom, scrollAfterResize, threadMove } from '../state/threadScroll'
 import { useRoomSync } from '../state/roomSync'
 import { useStore } from '../state/store'
-import { forgetDraft, leftBehind, readDraft, saveDraft, stillSentDraft, type UnsentDraft } from '../state/unsentText'
+import { answerLeftBehind, forgetDraft, leftBehind, readDraft, saveDraft, stillSentDraft, type UnsentDraft } from '../state/unsentText'
 import { DEMO_POLL_MS } from '../state/conversationFeed'
 import { useConversationFeed } from '../state/useConversationFeed'
 import { useDrafts } from '../state/useDraftFeed'
@@ -139,6 +139,12 @@ function Thread({ room }: { room: Room }) {
       setDraft({ text: carried?.text ?? '', number: carried?.number ?? null, choice: null })
     }
   }, [userId, room.id, number, shownActive])
+
+  // Editing or sending carried text can leave an earlier answer as the newest draft.
+  const [answerNumber, setAnswerNumber] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    setAnswerNumber(answerLeftBehind(placeOf(number), conversations))
+  }, [userId, room.id, number, conversations, draft.number])
 
   const keepDraft = (next: UnsentDraft) => {
     // Editing carried text moves it here, unless another tab has already changed the original.
@@ -716,6 +722,16 @@ function Thread({ room }: { room: Room }) {
             }}
           >
             {paused && <p className={styles.pausedNote}>{t.discussion.aiPaused}</p>}
+            {answerNumber !== null && (
+              <div className={styles.sendError}>
+                <NoticeBox tone="amber">
+                  {fill(t.discussion.answerLeftBehind, { number: String(answerNumber) })}{' '}
+                  <Link to={`${roomPath(room.id, 'discussion')}?c=${answerNumber}`} replace>
+                    {t.discussion.viewAnswer}
+                  </Link>
+                </NoticeBox>
+              </div>
+            )}
             {carried && (
               <div className={styles.sendError}>
                 <NoticeBox tone="amber">{isConsultant ? t.discussion.draftKeptConsultant : t.discussion.draftKept}</NoticeBox>

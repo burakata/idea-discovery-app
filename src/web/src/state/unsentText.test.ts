@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createApiSession } from './apiSession'
-import { forgetDraft, forgetUnsent, leftBehind, readDraft, saveDraft, stillSentDraft } from './unsentText'
+import { answerLeftBehind, forgetDraft, forgetUnsent, leftBehind, readDraft, saveDraft, stillSentDraft } from './unsentText'
 
 function fakeStorage() {
   const items = new Map<string, string>()
@@ -51,6 +51,44 @@ describe('unsent answers', () => {
       { number: 2, state: 'active' },
     ], storage)).toBeNull()
     expect(readDraft(here, storage)).toEqual(answer)
+  })
+
+  it.each(['', answer.text])('points only the writer to the finished answer, with note "%s"', (text) => {
+    const storage = fakeStorage()
+    const active = { ...here, number: 2 }
+    const list = [{ number: 1, state: 'finished' as const }, { number: 2, state: 'active' as const }]
+    const draft = { ...answer, text }
+    saveDraft(here, draft, storage)
+    expect(answerLeftBehind(active, list, storage)).toBe(1)
+    expect(leftBehind(active, list, storage)).toBeNull()
+    saveDraft(active, plain('In progress'), storage)
+    expect(answerLeftBehind(active, list, storage)).toBe(1)
+    expect(answerLeftBehind(here, list, storage)).toBeNull()
+    expect(answerLeftBehind({ ...active, userId: 'u2' }, list, storage)).toBeNull()
+    expect(answerLeftBehind({ ...active, projectId: 'p2' }, list, storage)).toBeNull()
+    expect(readDraft(here, storage)).toEqual(draft)
+    expect(readDraft(active, storage)).toEqual(plain('In progress'))
+    forgetDraft(here, draft, storage)
+    expect(answerLeftBehind(active, list, storage)).toBeNull()
+  })
+
+  it('only points to an answer if it is the newest draft in a finished conversation', () => {
+    const storage = fakeStorage()
+    const active = { ...here, number: 4 }
+    const list = [
+      { number: 1, state: 'finished' as const },
+      { number: 4, state: 'active' as const },
+      { number: 3, state: 'finished' as const },
+      { number: 2, state: 'finished' as const },
+    ]
+    saveDraft(here, answer, storage)
+    saveDraft({ ...here, number: 2 }, answer, storage)
+    expect(answerLeftBehind(active, list, storage)).toBe(2)
+    saveDraft({ ...here, number: 3 }, plain('Later'), storage)
+    expect(answerLeftBehind(active, list, storage)).toBeNull()
+    expect(leftBehind(active, list, storage)).toEqual({ number: 3, text: 'Later' })
+    forgetDraft({ ...here, number: 3 }, plain('Later'), storage)
+    expect(answerLeftBehind(active, list, storage)).toBe(2)
   })
 
   it('leaves a newer draft alone even when only its question or option changed', () => {

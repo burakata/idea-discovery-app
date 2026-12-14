@@ -239,6 +239,8 @@ const tr: Strings = {
     loading: 'Mesajlar yükleniyor…',
     emptyFinished: 'Bu görüşmede mesaj yazılmadı.',
     finishedNoneConsultant: 'Bu görüşme tamamlandı. Okuyabilir ya da yukarıdan yenisini başlatabilirsiniz.',
+    answerLeftBehind: '{number}. görüşmede göndermediğiniz bir yanıt var.',
+    viewAnswer: 'Yanıtı gör',
     draftKept:
       'Mesajınız gönderilmeden önce danışmanınız bu görüşmeyi tamamladı. Yazdıklarınız burada duruyor, kopyalayabilirsiniz.',
     draftKeptConsultant:

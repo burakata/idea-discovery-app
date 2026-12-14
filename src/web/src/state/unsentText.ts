@@ -61,20 +61,39 @@ export function readDraft(place: Place, storage?: Reading): UnsentDraft {
   }
 }
 
-// Text left in a conversation that was finished while its writer was away, for the active one
-// being shown: the newest finished conversation that has any. An answer stays with its question.
-export function leftBehind(
+type Conversations = Pick<ConversationSummary, 'number' | 'state'>[]
+
+function newestFinishedDraft(
   shown: Place,
-  conversations: Pick<ConversationSummary, 'number' | 'state'>[],
+  conversations: Conversations,
+  kind: 'plain' | 'any',
   storage?: Reading,
-): { number: number; text: string } | null {
+): { number: number; draft: Stored } | null {
   if (!conversations.some((c) => c.number === shown.number && c.state === 'active')) return null
+  let drafts
+  try {
+    drafts = readAll(shown.userId, storage ?? window.localStorage)
+  } catch {
+    return null
+  }
   for (const { number, state } of [...conversations].sort((a, b) => b.number - a.number)) {
     if (state !== 'finished') continue
-    const { text, choice } = readDraft({ ...shown, number }, storage)
-    if (text && !choice) return { number, text }
+    const draft = drafts[slot({ ...shown, number })]
+    if (draft && (kind === 'any' || typeof draft === 'string')) return { number, draft }
   }
   return null
+}
+
+// Carry only the newest plain text. An answer and its note stay with their question.
+export function leftBehind(shown: Place, conversations: Conversations, storage?: Reading) {
+  const saved = newestFinishedDraft(shown, conversations, 'plain', storage)
+  return typeof saved?.draft === 'string' ? { number: saved.number, text: saved.draft } : null
+}
+
+// Point back to an answer only when it is the newest finished draft of either kind.
+export function answerLeftBehind(shown: Place, conversations: Conversations, storage?: Reading) {
+  const saved = newestFinishedDraft(shown, conversations, 'any', storage)
+  return saved && typeof saved.draft !== 'string' ? saved.number : null
 }
 
 // A choice alone is a complete draft. Store only its identifiers and resolve the label in the thread.

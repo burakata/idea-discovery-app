@@ -260,6 +260,8 @@ const en = {
     loading: 'Loading messages…',
     emptyFinished: 'No messages were written in this conversation.',
     finishedNoneConsultant: 'This conversation is finished. You can read it, or start a new one above.',
+    answerLeftBehind: 'You left an unsent answer in conversation {number}.',
+    viewAnswer: 'View answer',
     draftKept:
       'Your consultant finished this conversation before your message was sent. Your text is still here, so you can copy it.',
     draftKeptConsultant:
