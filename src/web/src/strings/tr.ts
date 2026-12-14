@@ -192,6 +192,8 @@ const tr: Strings = {
     sendAnswer: 'Yanıtı gönder',
     clearAnswer: 'Seçimi kaldır',
     answerMissing: 'Bu seçenek artık yok. Başka bir seçenek seçin veya seçiminizi kaldırın.',
+    finishedAnswerMissing: 'Bu görüşme tamamlandı. Seçtiğiniz seçenek artık mevcut değil.',
+    discardDraft: 'Taslağı sil',
     mention: 'Yapay zekâyı etiketle',
     questionAudience: 'Sohbette herkes sorunuzu görebilir.',
     questionPlaceholder: 'Sorunuzu yazın',

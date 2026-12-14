@@ -68,7 +68,9 @@ box, language switch, count badge, scene sketch (M3).
 - A reload restores the chosen option with its note in the same conversation.
   Check the option against the loaded question before enabling Send.
   If the option is missing, explain what happened and let the writer change
-  or clear the selection before sending.
+  or clear the selection before sending. Once a conversation finishes, keep
+  the unsent answer there so the writer can copy or discard it. Never move
+  its note into the next conversation.
 - A new message scrolls the thread only when the reader is at the bottom or has
   just sent one. Otherwise a floating "New message" button appears.
 

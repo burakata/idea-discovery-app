@@ -396,7 +396,13 @@ function Thread({ room }: { room: Room }) {
   const newerNumber = newer && newer.state === 'active' && newer.number !== number ? newer.number : null
   const showSend = sendError?.number === number ? sendError.key : null
 
-  const composerShown = controls.canWrite && !stranded
+  const discardAnswer = () => {
+    forgetDraft(placeOf(number), draft)
+    setDraft({ number: null, text: '', choice: null })
+  }
+
+  // A 409 closes the box immediately, even if the writer discards the draft before the next poll.
+  const composerShown = controls.canWrite && refused !== number
   useEffect(() => {
     if (readersNote && composerShown) markReadersNoteSeen(userId)
   }, [readersNote, composerShown, userId])
@@ -786,10 +792,21 @@ function Thread({ room }: { room: Room }) {
           </form>
         ) : (
           <div className={styles.finished}>
-            {stranded ? (
+            {stranded && (!choice || loaded) ? (
               <>
-                <NoticeBox tone="amber">{isConsultant ? t.discussion.draftKeptConsultant : t.discussion.draftKept}</NoticeBox>
-                <TextArea readOnly value={keptOnFinish(draft.text, chosenLabel)} aria-label={t.discussion.messageLabel} />
+                <NoticeBox tone="amber">
+                  {choice && !chosen
+                    ? t.discussion.finishedAnswerMissing
+                    : isConsultant ? t.discussion.draftKeptConsultant : t.discussion.draftKept}
+                </NoticeBox>
+                {(chosen || draft.text.trim()) && (
+                  <TextArea readOnly value={keptOnFinish(draft.text, chosenLabel)} aria-label={t.discussion.messageLabel} />
+                )}
+                {choice && (
+                  <Button variant="quiet" size="sm" onClick={discardAnswer}>
+                    {t.discussion.discardDraft}
+                  </Button>
+                )}
               </>
             ) : (
               <NoticeBox>

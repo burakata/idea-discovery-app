@@ -204,6 +204,8 @@ const en = {
     sendAnswer: 'Send answer',
     clearAnswer: 'Clear answer',
     answerMissing: 'That option is no longer available. Choose another or clear your selection.',
+    finishedAnswerMissing: 'This conversation has finished. The option you chose is no longer available.',
+    discardDraft: 'Discard draft',
     mention: 'Mention AI',
     questionAudience: 'Everyone here can read your question.',
     questionPlaceholder: 'Write your question',
