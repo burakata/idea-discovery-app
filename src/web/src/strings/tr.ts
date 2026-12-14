@@ -369,7 +369,7 @@ const tr: Strings = {
       {
         title: 'Çerezler',
         paragraphs: [
-          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır.',
+          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır. Tarayıcınız, mesajlarınızı başkalarının okuyabileceğini söyleyen satırı gördüğünüzü de hatırlar.',
         ],
         points: [],
       },

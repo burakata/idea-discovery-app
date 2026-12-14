@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { Room } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
@@ -105,15 +105,16 @@ function AccountMenu() {
   const { me, signOut } = useStore()
   const { t } = useT()
   const { open, setOpen, root } = useMenu()
+  const panelId = useId()
   if (!me) return null
   const close = () => setOpen(false)
   return (
     <div className={styles.account} ref={root}>
-      <Button variant="quiet" iconOnly icon="account" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="quiet" iconOnly icon="account" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
         {t.auth.account}
       </Button>
       {open && (
-        <div className={styles.accountMenu}>
+        <div className={styles.accountMenu} id={panelId}>
           <p>{fill(t.auth.signedInAs, { name: me.displayName })}</p>
           <Link to={me.isConsultant ? '/' : '/projects'} onClick={close}>
             {t.nav.projects}

@@ -459,3 +459,10 @@
     display: none;
   }
 }
+
+/* A short screen with the keyboard up: the thread needs the room more than this line. */
+@media (max-width: 899px) and (max-height: 560px) {
+  .composer:has(textarea:focus) .readers {
+    display: none;
+  }
+}

@@ -20,15 +20,16 @@ import { leadCommands, reviewerFocuses } from '../state/facilitator'
 import {
   conversationControls,
   hasDiscussion,
+  keptOnFinish,
   MAX_MESSAGE_LENGTH,
+  outgoingMessage,
   participantCount,
   participantRows,
   roomPath,
   shownConversation,
   showsAfterSend,
-  withLeadAsk,
 } from '../state/roomRules'
-import { answerText, optionLabel } from '../state/questionRules'
+import { optionLabel } from '../state/questionRules'
 import { markReadersNoteSeen, readersNoteSeen } from '../state/readersNote'
 import { isNearBottom, scrollAfterResize, threadMove } from '../state/threadScroll'
 import { useRoomSync } from '../state/roomSync'
@@ -250,19 +251,29 @@ function Thread({ room }: { room: Room }) {
   }
 
   const canAnswer = controls.canWrite && !isConsultant
-  const picked =
-    canAnswer && choice?.number === number
+  const chosen =
+    choice?.number === number
       ? messages.find((message) => message.id === choice.messageId)?.question?.options.find((option) => option.id === choice.optionId)
       : undefined
-  const pickedLabel = picked
-    ? optionLabel(picked, lang, { somethingElse: t.discussion.somethingElse, notDecided: t.discussion.notDecided })
+  const chosenLabel = chosen
+    ? optionLabel(chosen, lang, { somethingElse: t.discussion.somethingElse, notDecided: t.discussion.notDecided })
     : null
+  const picked = canAnswer ? chosen : undefined
+  const pickedLabel = picked ? chosenLabel : null
   // Owners only: Burak has his own menu for asking.
   const canAsk = !isConsultant && !off && !picked
   const asking = canAsk && askLeadIn === number
-  // What Send would post: an answer with the typed note, or the typed message.
-  const outgoing = pickedLabel !== null ? answerText(pickedLabel, draft) : withLeadAsk(draft.trim(), asking)
-  const tooLong = outgoing.length > MAX_MESSAGE_LENGTH
+  const { text: outgoing, tooLong } = outgoingMessage(draft, pickedLabel, asking)
+
+  // Found finished by polling while an option was chosen: the choice goes into the kept text,
+  // once. A send under way decides for itself. Text typed for another conversation is never
+  // overwritten; the choice then waits until the box is free.
+  useEffect(() => {
+    if (controls.canWrite || sending || chosenLabel === null) return
+    if (draftFrom !== number && draft.trim()) return
+    keepDraft(keptOnFinish(draft, chosenLabel), number)
+    setChoice(null)
+  }, [controls.canWrite, sending, chosenLabel, number, draftFrom, draft])
 
   const chooseOption = (messageId: string, optionId: string) => {
     setSendError(null)
@@ -294,7 +305,7 @@ function Thread({ room }: { room: Room }) {
         setDraftFrom(null)
       }
       if (answered) setChoice((current) => (current === answered ? null : current))
-      else setAskLeadIn(null)
+      setAskLeadIn(null)
       // Look again at once, so a message never sits under a conversation just finished.
       feed.refresh()
     } catch (failure) {
@@ -304,7 +315,7 @@ function Thread({ room }: { room: Room }) {
       else if (failure instanceof ApiError && failure.status === 409) {
         // An answer is kept whole, the chosen option with its note, like any unsent message.
         if (pickedLabel !== null) {
-          keepDraft(answerText(pickedLabel, draftRef.current), number)
+          keepDraft(keptOnFinish(draftRef.current, pickedLabel), number)
           setChoice(null)
         }
         setRefused(number)
@@ -715,7 +726,16 @@ function Thread({ room }: { room: Room }) {
         </div>
 
         {composerShown ? (
-          <form className={styles.composer} onSubmit={submit}>
+          <form
+            className={styles.composer}
+            data-composer
+            onSubmit={submit}
+            // A press on a button here leaves the focus in the box: otherwise what a short screen
+            // hides while typing comes back and moves the button before the click lands.
+            onMouseDown={(event) => {
+              if ((event.target as Element).closest('button')) event.preventDefault()
+            }}
+          >
             {paused && <p className={styles.pausedNote}>{t.discussion.aiPaused}</p>}
             {carried && (
               <div className={styles.sendError}>

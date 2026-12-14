@@ -395,7 +395,7 @@ const en = {
       {
         title: 'Cookies',
         paragraphs: [
-          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser. A message you have typed but not sent is kept in your browser on your device until you send it, clear it or sign out.',
+          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser. A message you have typed but not sent is kept in your browser on your device until you send it, clear it or sign out. Your browser also remembers that you have seen the line saying others can read your messages.',
         ],
         points: [],
       },
