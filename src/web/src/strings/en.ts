@@ -268,7 +268,7 @@ const en = {
     start: 'Start conversation {number}',
     empty: 'No messages yet. The first question will appear here, or you can write first.',
     firstPrompt: 'Who would you like to help with your idea?',
-    firstHint: 'A short answer in your own words is enough.',
+    firstHint: 'One short sentence is enough. You could start with “I’d like to help…”',
     firstManual: 'Write your first question below.',
     firstDraft: 'Write a question below or review a private AI draft before sharing it.',
     firstPrivate: 'Only you can see the draft until you approve it.',

@@ -78,6 +78,7 @@ export default function Idea() {
   const room = useOutletContext<Room>()
   const { t, pick } = useT()
   const { projectImageUrl, loadIdea, me, languageSaves } = useStore()
+  const summary = useContext(RoomSummaryContext)
   const owner = me && !me.isConsultant ? me : null
   const conversation = shownConversation(room.conversations)
   // The version that failed to load: that image is replaced by the illustration.
@@ -85,19 +86,20 @@ export default function Idea() {
 
   // The page's own content, read for this project. Until it is read, or when it cannot be, the page
   // says so: never an empty page that reads as "nothing here".
-  const [read, setRead] = useState<{ id: string; content: IdeaPageContent | null } | null>(null)
+  const [read, setRead] = useState<{ summary: typeof summary; content: IdeaPageContent | null }>()
   useEffect(() => {
+    if (!summary) return
     let current = true
-    loadIdea(room.id).then(
-      (content) => current && setRead({ id: room.id, content }),
-      () => current && setRead({ id: room.id, content: null }),
+    loadIdea(room.id, summary).then(
+      (content) => current && setRead({ summary, content }),
+      () => current && setRead({ summary, content: null }),
     )
     return () => {
       current = false
     }
     // The demo's loadIdea changes identity with its state, and the page then reads again.
-  }, [room.id, loadIdea])
-  const content = read?.id === room.id ? read.content : undefined
+  }, [room.id, summary, loadIdea])
+  const content = summary && (read?.summary === summary ? read.content : undefined)
   const printable = !!content && hasPrintContent(content, content.hasStatements)
   const heroVersion = showsHeroImage(room.imageVersion, failedVersion) ? room.imageVersion : null
   const needsConfirmation = <Pill tone="amber">{t.status.needsConfirmation}</Pill>

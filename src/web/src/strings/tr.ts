@@ -247,7 +247,7 @@ const tr: Strings = {
     start: 'Yeni görüşme başlat (Görüşme {number})',
     empty: 'Henüz mesaj yok. İlk soru burada görünecek; isterseniz ilk siz yazabilirsiniz.',
     firstPrompt: 'Fikrinizle kime yardımcı olmak istersiniz?',
-    firstHint: 'Kendi sözlerinizle kısa bir yanıt yazmanız yeterli.',
+    firstHint: 'Kısa bir cümle yeterli. Örneğin, “… yardımcı olmak istiyorum.”',
     firstManual: 'İlk sorunuzu aşağıya yazın.',
     firstDraft: 'Sorunuzu aşağıya yazın veya yapay zekânın hazırladığı taslağı paylaşmadan önce inceleyin.',
     firstPrivate: 'Siz onaylayana kadar taslağı yalnızca siz görebilirsiniz.',

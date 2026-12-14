@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useMatch } from 'react-router-dom'
 import type { Room, SummaryStatement } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
 import { useStore } from '../state/store'
@@ -204,25 +204,28 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
     : null
   // The draft pill belongs to the room's three sections, not to Join or Burak's screens.
   const signedInAs = me ? fill(t.auth.signedInAs, { name: me.displayName }) : null
-  const onSection = sections.some((section) => section.to === pathname.replace(/\/$/, ''))
+  const onIdea = useMatch('/projects/:projectId') !== null
+  const onSection = onIdea || sections.some((section) => section.to === pathname.replace(/\/+$/, ''))
 
   // A return from the summary starts a fresh read, even if a previous one is still in flight.
   const latest = useRef(store)
   latest.current = store
-  const [read, setRead] = useState<{ location: typeof location; userId: string; rows: SummaryStatement[] | null }>()
+  const [read, setRead] = useState<{
+    location: typeof location
+    roomId: string
+    userId: string
+    rows: SummaryStatement[] | null
+  }>()
   const roomId = room?.id
   const userId = me?.id
-  const summary = read?.location === location && read.userId === userId ? read.rows : undefined
+  const summary = read?.location === location && read.roomId === roomId && read.userId === userId ? read.rows : undefined
   useEffect(() => {
     if (!roomId || !onSection || !userId) return
     let current = true
     const save = (rows: SummaryStatement[] | null) => {
-      if (current) setRead({ location, userId, rows })
+      if (current) setRead({ location, roomId, userId, rows })
     }
-    latest.current.loadSummary(roomId).then(
-      save,
-      () => save(null),
-    )
+    latest.current.loadSummary(roomId).then(save, () => save(null))
     return () => {
       current = false
     }
