@@ -203,6 +203,13 @@ const en = {
     // The send button while an answer option is chosen, and the control that clears the choice.
     sendAnswer: 'Send answer',
     clearAnswer: 'Clear answer',
+    answerMissing: 'That option is no longer available. Choose another or clear your selection.',
+    finishedAnswerMissing: 'This conversation has finished. The option you chose is no longer available.',
+    discardDraft: 'Discard draft',
+    mention: 'Mention AI',
+    questionAudience: 'Everyone here can read your question.',
+    questionPlaceholder: 'Write your question',
+    sendQuestion: 'Send question',
     // Over the thread when something arrives while the reader is further up.
     jumpToNew: 'New message',
     // Once, above the message box.
@@ -222,7 +229,6 @@ const en = {
     assistantRole: 'Asks questions to understand the idea',
     // Burak's menu in the discussion: more actions, and asking the assistant for a draft.
     more: 'More',
-    ask: 'Ask the AI assistant',
     askOff: 'Off in this discussion',
     // Burak's AI mode switch. {mode} is the current mode's name.
     aiMode: 'AI mode',
@@ -254,6 +260,8 @@ const en = {
     loading: 'Loading messages…',
     emptyFinished: 'No messages were written in this conversation.',
     finishedNoneConsultant: 'This conversation is finished. You can read it, or start a new one above.',
+    answerLeftBehind: 'You left an unsent answer in conversation {number}.',
+    viewAnswer: 'View answer',
     draftKept:
       'Your consultant finished this conversation before your message was sent. Your text is still here, so you can copy it.',
     draftKeptConsultant:
@@ -395,7 +403,7 @@ const en = {
       {
         title: 'Cookies',
         paragraphs: [
-          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser. A message you have typed but not sent is kept in your browser on your device until you send it, clear it or sign out. Your browser also remembers that you have seen the line saying others can read your messages.',
+          'We use only the cookies needed to keep you signed in, to remember a request to join while it waits for an answer, and to protect your account. We do not track you or count visits. Your language choice is remembered in your browser. Your browser keeps unsent messages on this device, including any answer you select and any note you add, until you send them, clear them or sign out. Your browser also remembers that you have seen the line saying others can read your messages.',
         ],
         points: [],
       },

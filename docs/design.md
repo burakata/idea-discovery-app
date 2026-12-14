@@ -61,8 +61,16 @@ box, language switch, count badge, scene sketch (M3).
 - One message box and one send button. A chosen multiple-choice option shows
   above the box, which then takes an optional note; the button reads
   "Send answer". The question stays where it is.
-- "Ask the AI assistant" is a quiet on/off button beside the box, not a second
-  send button. It does what typing `@Lead` does.
+- "Mention AI" focuses the box and makes clear that everyone in the
+  discussion will see the question. Only "Send question" or the usual
+  keyboard shortcut sends it, with the same effect as typing `@Lead`.
+  Choosing an answer cancels the mention.
+- A reload restores the chosen option with its note in the same conversation.
+  Check the option against the loaded question before enabling Send.
+  If the option is missing, explain what happened and let the writer change
+  or clear the selection before sending. Once a conversation finishes, keep
+  the unsent answer there so the writer can copy or discard it. Never move
+  its note into the next conversation.
 - A new message scrolls the thread only when the reader is at the bottom or has
   just sent one. Otherwise a floating "New message" button appears.
 

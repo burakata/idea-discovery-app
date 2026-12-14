@@ -1,6 +1,5 @@
-// Text typed in the discussion's message box and not yet sent, kept on this device so an ended
-// session or a reload does not lose it. One entry per person, holding one text per project and
-// conversation, so nobody is shown another's. Storage may be unavailable: then nothing is kept.
+// Unsent discussion replies stay on this device across reloads and expired sessions.
+// One entry per person holds a draft for each project and conversation.
 import type { ConversationSummary } from './context'
 
 const PREFIX = 'idea-discovery-rooms-unsent:'
@@ -14,69 +13,123 @@ export interface Place {
   number: number
 }
 
+export interface AnswerChoice {
+  messageId: string
+  optionId: string
+}
+
+export interface UnsentDraft {
+  text: string
+  choice: AnswerChoice | null
+}
+
 const slot = (place: Place) => `${place.projectId}/${place.number}`
 
-// What is read back is checked: only an object's text values are taken.
-function readAll(userId: string, storage: Reading): Record<string, string> {
+// Plain text stays in its original format. A note is never read without its choice.
+type Stored = string | { text: string; choice: AnswerChoice }
+
+function readAll(userId: string, storage: Reading): Record<string, Stored> {
+  const raw = storage.getItem(PREFIX + userId)
+  const drafts: Record<string, Stored> = Object.create(null)
+  let stored: unknown
   try {
-    const stored: unknown = JSON.parse(storage.getItem(PREFIX + userId) ?? 'null')
-    if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return {}
-    return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    stored = JSON.parse(raw ?? 'null')
   } catch {
-    return {}
+    // Allow the next save to replace unreadable data.
+    return drafts
+  }
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return drafts
+  for (const [key, value] of Object.entries(stored)) {
+    if (typeof value === 'string') {
+      drafts[key] = value
+    } else if (typeof value?.text === 'string') {
+      const { messageId, optionId } = value.choice ?? {}
+      if (typeof messageId === 'string' && messageId.trim() && typeof optionId === 'string' && optionId.trim()) {
+        drafts[key] = { text: value.text, choice: { messageId, optionId } }
+      }
+    }
+  }
+  return drafts
+}
+
+export function readDraft(place: Place, storage?: Reading): UnsentDraft {
+  try {
+    const saved = readAll(place.userId, storage ?? window.localStorage)[slot(place)] ?? ''
+    return typeof saved === 'string' ? { text: saved, choice: null } : saved
+  } catch {
+    return { text: '', choice: null }
   }
 }
 
-export function readUnsent(place: Place, storage?: Reading): string {
-  try {
-    return readAll(place.userId, storage ?? window.localStorage)[slot(place)] ?? ''
-  } catch {
-    return ''
-  }
-}
+type Conversations = Pick<ConversationSummary, 'number' | 'state'>[]
 
-// Text left in a conversation that was finished while its writer was away, for the active one
-// being shown: the newest finished conversation that has any.
-export function leftBehind(
+function newestFinishedDraft(
   shown: Place,
-  conversations: Pick<ConversationSummary, 'number' | 'state'>[],
+  conversations: Conversations,
+  kind: 'plain' | 'any',
   storage?: Reading,
-): { number: number; text: string } | null {
+): { number: number; draft: Stored } | null {
   if (!conversations.some((c) => c.number === shown.number && c.state === 'active')) return null
+  let drafts
+  try {
+    drafts = readAll(shown.userId, storage ?? window.localStorage)
+  } catch {
+    return null
+  }
   for (const { number, state } of [...conversations].sort((a, b) => b.number - a.number)) {
-    const text = state === 'finished' ? readUnsent({ ...shown, number }, storage) : ''
-    if (text) return { number, text }
+    if (state !== 'finished') continue
+    const draft = drafts[slot({ ...shown, number })]
+    if (draft && (kind === 'any' || typeof draft === 'string')) return { number, draft }
   }
   return null
 }
 
-// An emptied box removes the text.
-export function saveUnsent(place: Place, text: string, storage?: Writing): void {
+// Carry only the newest plain text. An answer and its note stay with their question.
+export function leftBehind(shown: Place, conversations: Conversations, storage?: Reading) {
+  const saved = newestFinishedDraft(shown, conversations, 'plain', storage)
+  return typeof saved?.draft === 'string' ? { number: saved.number, text: saved.draft } : null
+}
+
+// Point back to an answer only when it is the newest finished draft of either kind.
+export function answerLeftBehind(shown: Place, conversations: Conversations, storage?: Reading) {
+  const saved = newestFinishedDraft(shown, conversations, 'any', storage)
+  return saved && typeof saved.draft !== 'string' ? saved.number : null
+}
+
+// A choice alone is a complete draft. Store only its identifiers and resolve the label in the thread.
+export function saveDraft(place: Place, { text, choice }: UnsentDraft, storage?: Writing): void {
   try {
     const target = storage ?? window.localStorage
     const all = readAll(place.userId, target)
-    if (text.trim()) all[slot(place)] = text
+    if (choice) all[slot(place)] = { text, choice: { messageId: choice.messageId, optionId: choice.optionId } }
+    else if (text.trim()) all[slot(place)] = text
     else delete all[slot(place)]
     if (Object.keys(all).length > 0) target.setItem(PREFIX + place.userId, JSON.stringify(all))
     else target.removeItem(PREFIX + place.userId)
   } catch {
-    // Not keeping the text is all that happens.
+    // Continue with the in-memory draft when storage is unavailable.
   }
+}
+
+export function sameDraft(a: UnsentDraft, b: UnsentDraft): boolean {
+  return a.text.trim() === b.text.trim()
+    && a.choice?.messageId === b.choice?.messageId
+    && a.choice?.optionId === b.choice?.optionId
 }
 
 // A send may finish while the writer edits the same box or moves to another conversation.
 export function stillSentDraft(
-  current: number | null, typed: string, to: number, from: number | null, sent: string,
+  current: number | null, draft: UnsentDraft, to: number, from: number | null, sent: UnsentDraft,
 ): boolean {
-  return (current === to || current === from) && typed.trim() === sent
+  return (current === to || current === from) && sameDraft(draft, sent)
 }
 
-// After sending: only the text that was sent goes, never something typed since.
-export function forgetSent(place: Place, sent: string, storage?: Writing): void {
-  if (readUnsent(place, storage).trim() === sent) saveUnsent(place, '', storage)
+// After sending: only the draft that was sent goes, never something chosen or typed since.
+export function forgetDraft(place: Place, sent: UnsentDraft, storage?: Writing): void {
+  if (sameDraft(readDraft(place, storage), sent)) saveDraft(place, { text: '', choice: null }, storage)
 }
 
-// A deliberate sign-out: everything this person typed and did not send.
+// A deliberate sign-out clears all this person's drafts.
 export function forgetUnsent(userId: string, storage?: Partial<Pick<Storage, 'removeItem'>>): void {
   try {
     const target = storage ?? window.localStorage

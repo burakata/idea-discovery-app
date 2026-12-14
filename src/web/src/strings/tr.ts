@@ -191,6 +191,13 @@ const tr: Strings = {
     send: 'Gönder',
     sendAnswer: 'Yanıtı gönder',
     clearAnswer: 'Seçimi kaldır',
+    answerMissing: 'Bu seçenek artık yok. Başka bir seçenek seçin veya seçiminizi kaldırın.',
+    finishedAnswerMissing: 'Bu görüşme tamamlandı. Seçtiğiniz seçenek artık mevcut değil.',
+    discardDraft: 'Taslağı sil',
+    mention: 'Yapay zekâyı etiketle',
+    questionAudience: 'Sohbette herkes sorunuzu görebilir.',
+    questionPlaceholder: 'Sorunuzu yazın',
+    sendQuestion: 'Soruyu gönder',
     jumpToNew: 'Yeni mesaj',
     readersNote: 'Bu sohbetteki herkes mesajlarınızı okuyabilir.',
     replyMayFollow: 'Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize gerek yok.',
@@ -202,7 +209,6 @@ const tr: Strings = {
     formerParticipant: 'Eski katılımcı',
     assistantRole: 'Fikri anlamak için sorular sorar',
     more: 'Diğer',
-    ask: 'Yapay zekâ yardımcısına sor',
     askOff: 'Bu sohbette kapalı',
     aiMode: 'Yapay zekâ modu',
     aiModeMenu: 'Yapay zekâ modu: {mode}',
@@ -233,6 +239,8 @@ const tr: Strings = {
     loading: 'Mesajlar yükleniyor…',
     emptyFinished: 'Bu görüşmede mesaj yazılmadı.',
     finishedNoneConsultant: 'Bu görüşme tamamlandı. Okuyabilir ya da yukarıdan yenisini başlatabilirsiniz.',
+    answerLeftBehind: '{number}. görüşmede göndermediğiniz bir yanıt var.',
+    viewAnswer: 'Yanıtı gör',
     draftKept:
       'Mesajınız gönderilmeden önce danışmanınız bu görüşmeyi tamamladı. Yazdıklarınız burada duruyor, kopyalayabilirsiniz.',
     draftKeptConsultant:
@@ -369,7 +377,7 @@ const tr: Strings = {
       {
         title: 'Çerezler',
         paragraphs: [
-          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır. Tarayıcınız, mesajlarınızı başkalarının okuyabileceğini söyleyen satırı gördüğünüzü de hatırlar.',
+          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Göndermediğiniz mesajlar, seçtiğiniz yanıtlar ve eklediğiniz notlar, siz onları gönderene, silene veya çıkış yapana kadar bu cihazdaki tarayıcınızda saklanır. Tarayıcınız, mesajlarınızı başkalarının okuyabileceğini söyleyen satırı gördüğünüzü de hatırlar.',
         ],
         points: [],
       },
