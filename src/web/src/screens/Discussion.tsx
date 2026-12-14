@@ -244,12 +244,14 @@ function Thread({ room }: { room: Room }) {
     : null
   const picked = canAnswer ? chosen : undefined
   // Never treat a note as a standalone message while loading, or if the question has gone.
-  const unresolved = choice !== null && !picked
+  const unresolved = draft.choice !== null && !picked
   const canAsk = canAnswer && !off && !choice
   const asking = canAsk && askLeadIn === number
   const { text: outgoing, tooLong } = outgoingMessage(draft.text, chosenLabel, asking)
   const canSend = controls.canWrite && !unresolved && !!outgoing && !sending && !tooLong
-  const placeholder = choice ? t.discussion.answerNoteLabel : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
+  const placeholder = choice
+    ? t.discussion.answerNoteLabel
+    : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
 
   useEffect(() => {
     if (!asking) setAskLeadIn(null)
@@ -730,7 +732,13 @@ function Thread({ room }: { room: Room }) {
               <div className={styles.chipRow}>
                 <div className={styles.chip}>
                   {unresolved ? <span role="alert">{t.discussion.answerMissing}</span> : <span>{chosenLabel}</span>}
-                  <Button variant="quiet" size="sm" iconOnly icon="close" onClick={() => keepDraft({ text: draft.text, choice: null })}>
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    iconOnly
+                    icon="close"
+                    onClick={() => keepDraft({ text: draft.text, choice: null })}
+                  >
                     {t.discussion.clearAnswer}
                   </Button>
                 </div>
