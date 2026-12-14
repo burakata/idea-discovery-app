@@ -2,6 +2,7 @@
 import { ApiError, statusEffect } from '../api/client'
 import type { Text } from '../projects/types'
 import type { ConversationSummary, Room, RoomMember } from './context'
+import { answerText } from './questionRules'
 
 // Where a project's room lives. The one place that builds these addresses.
 export function roomPath(projectId: string, section = ''): string {
@@ -27,8 +28,28 @@ export function showsHeroImage(imageVersion: string | null, failedVersion: strin
   return imageVersion !== null && imageVersion !== failedVersion
 }
 
+// `@Lead` as a word, in any case, in anyone's message. Other @names call nothing.
+export const mentionsLead = (text: string): boolean => /(^|[^\p{L}\p{N}_])@lead(?![\p{L}\p{N}_])/iu.test(text)
+
+// What is sent when "Ask the AI assistant" is pressed: the same message with @Lead in front,
+// so it takes the ordinary @Lead path. Nothing typed stays nothing.
+export const withLeadAsk = (text: string, ask: boolean): string =>
+  ask && text && !mentionsLead(text) ? `@Lead ${text}` : text
+
 // The API's limit on a message's length, also used for a draft Burak edits.
 export const MAX_MESSAGE_LENGTH = 4000
+
+// What Send posts: with an answer chosen, its label and the typed note; otherwise the typed
+// message, with @Lead in front while asking. The limit is on the whole of it.
+export function outgoingMessage(typed: string, answerLabel: string | null, askLead: boolean): { text: string; tooLong: boolean } {
+  const text = answerLabel !== null ? answerText(answerLabel, typed) : withLeadAsk(typed.trim(), askLead)
+  return { text, tooLong: text.length > MAX_MESSAGE_LENGTH }
+}
+
+// What stays in the box when the conversation is found finished: a chosen answer goes in with
+// its note, so the choice is not lost. Anything else stays as typed.
+export const keptOnFinish = (typed: string, answerLabel: string | null): string =>
+  answerLabel !== null ? answerText(answerLabel, typed) : typed
 
 // The conversation the room's header names: the active one, else the latest.
 export function shownConversation(conversations: ConversationSummary[]): ConversationSummary | undefined {

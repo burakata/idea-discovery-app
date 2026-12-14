@@ -30,7 +30,8 @@ What works against the real API:
   has an AI mode that only Burak changes: Off (the AI stays silent), Review
   (the default) or Automatic (the Lead's chat replies go out without
   approval, and it may choose not to reply). Anyone in the discussion can call
-  it by writing `@Lead`.
+  it by writing `@Lead`; owners also have an **Ask the AI assistant** button
+  beside the message box.
 - **Short multiple-choice questions:** the Lead may offer a few options with a
   question (Burak can edit or remove them before approving). The app adds
   "Something else" and "Not decided"; an owner's answer is their own message,

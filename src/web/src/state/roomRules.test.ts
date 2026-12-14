@@ -1,12 +1,46 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationSummary, Room } from './context'
-import { conversationToShow, hasDiscussion, participantCount, participantRows, roomPath, shownConversation, showsAfterSend } from './roomRules'
+import { conversationToShow, hasDiscussion, participantCount, participantRows, roomPath, shownConversation, showsAfterSend, withLeadAsk, keptOnFinish, MAX_MESSAGE_LENGTH, outgoingMessage } from './roomRules'
 
 const conversation = (number: number, state: ConversationSummary['state']): ConversationSummary => ({
   number,
   state,
   startedAt: '2026-11-10T10:00:00Z',
   finishedAt: state === 'finished' ? '2026-11-19T10:00:00Z' : null,
+})
+
+describe('asking the assistant with the button', () => {
+  it('puts @Lead in front only while it is pressed', () => {
+    expect(withLeadAsk('What next?', true)).toBe('@Lead What next?')
+    expect(withLeadAsk('What next?', false)).toBe('What next?')
+  })
+
+  it('does not add a second mention, and never sends the mention alone', () => {
+    expect(withLeadAsk('Thanks @lead, what next?', true)).toBe('Thanks @lead, what next?')
+    expect(withLeadAsk('', true)).toBe('')
+  })
+})
+
+describe('what the message box sends and keeps', () => {
+  it('sends the chosen answer with its note, without @Lead', () => {
+    expect(outgoingMessage(' Mostly evenings. ', 'Nearby', true).text).toBe('Nearby\nMostly evenings.')
+    expect(outgoingMessage('', 'Nearby', false).text).toBe('Nearby')
+    expect(outgoingMessage(' Hello ', null, true).text).toBe('@Lead Hello')
+    expect(outgoingMessage('  ', null, true).text).toBe('')
+  })
+
+  it('counts the label or the prefix in the length limit', () => {
+    const full = 'a'.repeat(MAX_MESSAGE_LENGTH)
+    expect(outgoingMessage(full, null, false).tooLong).toBe(false)
+    expect(outgoingMessage(full, null, true).tooLong).toBe(true)
+    expect(outgoingMessage(full, 'Nearby', false).tooLong).toBe(true)
+  })
+
+  it('keeps the chosen answer in the text of a finished conversation', () => {
+    expect(keptOnFinish('A note', 'Nearby')).toBe('Nearby\nA note')
+    expect(keptOnFinish('', 'Nearby')).toBe('Nearby')
+    expect(keptOnFinish('A note', null)).toBe('A note')
+  })
 })
 
 describe('roomPath', () => {

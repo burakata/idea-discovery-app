@@ -35,6 +35,7 @@ const tr: Strings = {
   },
   auth: {
     signOut: 'Çıkış yap',
+    account: 'Hesap',
     home: {
       title: 'Fikrinizi birlikte netleştirin',
       intro:
@@ -187,8 +188,11 @@ const tr: Strings = {
     close: 'Kapat',
     messageLabel: 'Mesaj',
     placeholder: 'Mesaj yazın',
-    placeholderAsk: "Mesaj ya da @Lead'e sorun",
     send: 'Gönder',
+    sendAnswer: 'Yanıtı gönder',
+    clearAnswer: 'Seçimi kaldır',
+    jumpToNew: 'Yeni mesaj',
+    readersNote: 'Bu sohbetteki herkes mesajlarınızı okuyabilir.',
     replyMayFollow: 'Gönderildi. Daha sonra burada bir yanıt görünebilir; beklemenize gerek yok.',
     sentPlain: 'Gönderildi. Diğerleri bir sonraki girişlerinde görecek.',
     aiPaused: 'Yapay zekâ yardımcısı bu sohbette şimdilik yanıt vermiyor. Mesajlarınızı danışmanınız ve diğer katılımcılar yine görür.',
@@ -249,7 +253,7 @@ const tr: Strings = {
     notDecided: 'Henüz karar verilmedi',
     answerOptions: 'Cevabınız',
     answerNoteLabel: 'Not ekleyin (isteğe bağlı)',
-    answerHint: 'Birini seçip Gönder’e basın ya da aşağıya kendiniz yazın.',
+    answerHint: 'Birini seçip Yanıtı gönder’e basın ya da aşağıya kendiniz yazın.',
     answerToEarlier: 'Önceki bir sorunun cevabı',
   },
   print: {
@@ -365,7 +369,7 @@ const tr: Strings = {
       {
         title: 'Çerezler',
         paragraphs: [
-          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır.',
+          'Yalnızca oturumunuzu açık tutmak, katılma isteğinizi yanıtlanana kadar hatırlamak ve hesabınızı korumak için gereken çerezleri kullanırız. Sizi izlemeyiz, ziyaretleri saymayız. Dil seçiminiz tarayıcınızda hatırlanır. Yazıp göndermediğiniz bir mesaj, siz onu gönderene, silene veya çıkış yapana kadar cihazınızdaki tarayıcınızda saklanır. Tarayıcınız, mesajlarınızı başkalarının okuyabileceğini söyleyen satırı gördüğünüzü de hatırlar.',
         ],
         points: [],
       },

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
 import { Button } from './Button'
+import { useMenu } from './useMenu'
 import styles from './ActionMenu.module.css'
 
 export interface ActionItem {
@@ -14,28 +14,7 @@ export interface ActionItem {
 // Closes after a choice, on Escape and on a press outside. After a choice and on Escape the
 // keyboard focus goes back to the menu's button; a press outside leaves it where it went.
 export function ActionMenu({ label, items }: { label: string; items: ActionItem[] }) {
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  // The menu's button is the first one inside.
-  const focusButton = () => root.current?.querySelector('button')?.focus()
-
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      focusButton()
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [open])
+  const { open, setOpen, root, focusButton } = useMenu()
 
   return (
     <div className={styles.root} ref={root}>

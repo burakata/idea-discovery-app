@@ -43,7 +43,8 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   1. Press **Try the demo**, then open "Home-cooked meals" from the project
      list.
   2. Switch View as to Tom, open the Discussion, tap an option under the
-     first customers question and press Send; his name appears beneath it. A
+     first customers question and press **Send answer** (the chosen option shows
+     above the message box, where a note can be added); his name appears beneath it. A
      later scripted draft ("How would the business make money?") comes with
      options that Burak can edit or remove in his queue before approving.
   3. Switch View as to Hasan, switch to TR, open the Discussion ("Sohbet")
@@ -63,7 +64,9 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   5. In the Discussion, set the AI mode to **Automatic** (Burak's
      participants panel on desktop, **More** › **AI mode** on phones), switch
      to an owner and send another message. The reply arrives by itself after
-     a moment. Writing `@Lead` calls the assistant in any mode but Off. Set the
+     a moment. Writing `@Lead` calls the assistant in any mode but Off; owners
+     can turn on **Ask the AI assistant** beside the message box instead, which
+     does the same. Set the
      mode to **Off** and the owners see a line that the assistant is not
      replying for now; nothing is drafted.
      In the Discussion, Burak's **More** menu has **Ask the AI assistant**
