@@ -80,3 +80,71 @@
   font-size: var(--text-sm);
   color: var(--color-muted-strong);
 }
+
+/* Only the welcome page spans the full illustration and the three steps. */
+.page[data-welcome] {
+  --gutter: var(--space-5);
+  --width: 1088px;
+  --color-ink: #132743;
+  --color-muted-strong: #4c607b;
+  --color-accent: #215acd;
+  --color-line: #dbe3f1;
+  background: #f6f8fc;
+  color: var(--color-ink);
+  font-family: 'Segoe UI', Arial, sans-serif;
+  line-height: 1.55;
+}
+
+[data-welcome] .header {
+  min-height: 73px;
+  padding: var(--space-2) max(var(--gutter), (100% - var(--width)) / 2);
+  background: var(--color-paper);
+  border-bottom: 1px solid var(--color-line);
+  gap: var(--space-2);
+}
+
+[data-welcome] .brand { gap: var(--space-2); }
+[data-welcome] .brand strong {
+  font-size: var(--text-body);
+  line-height: 1.15;
+  letter-spacing: -0.45px;
+}
+
+[data-welcome] .mark {
+  flex-basis: var(--size-control-sm);
+  height: var(--size-control-sm);
+}
+
+[data-welcome] .body {
+  flex: none;
+  padding: 0 var(--gutter);
+}
+
+[data-welcome] .inner {
+  max-width: var(--width);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-welcome] .inner > :first-child:not(:only-child) {
+  margin-top: var(--space-5);
+}
+
+[data-welcome] .footer {
+  width: min(var(--width), 100% - 2 * var(--gutter));
+  margin: var(--space-5) auto 0;
+  border-top: 1px solid var(--color-line);
+  padding: 18px 0;
+  justify-content: start;
+}
+
+@media (min-width: 761px) {
+  .page[data-welcome] { --gutter: 36px; }
+  [data-welcome] .header { min-height: 85px; }
+  [data-welcome] .brand { gap: var(--space-3); }
+  [data-welcome] .brand strong { font-size: var(--text-lg); }
+  [data-welcome] .mark {
+    flex-basis: var(--size-control);
+    height: var(--size-control);
+  }
+  [data-welcome] .footer { margin-top: var(--size-control-sm); }
+}

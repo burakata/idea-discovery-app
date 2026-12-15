@@ -29,3 +29,17 @@
     min-height: var(--size-control-sm);
   }
 }
+
+[data-welcome] .switch {
+  padding: 3px;
+  border: 0;
+  background: var(--color-bubble);
+}
+
+[data-welcome] .switch button {
+  min-height: var(--size-touch);
+  min-width: clamp(var(--size-touch), 5vw, 47px);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+}

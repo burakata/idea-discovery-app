@@ -6,6 +6,8 @@ its source. This file says what to keep, what to change and how each screen
 behaves at both sizes.
 
 ## Feel
+For the signed-out home, follow the [approved welcome page references](design/README.md).
+
 A professional product that is still welcoming to someone with no technical
 background. Calm, roomy, clear. Nothing playful, nothing dense.
 

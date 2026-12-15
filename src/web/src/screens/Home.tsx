@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '../languages'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
-import { Icon } from '../components/Icon'
+import { Welcome } from './Welcome'
 import { Pill } from '../components/Pill'
 import { PublicPage } from '../components/PublicPage'
 import { useStore } from '../state/store'
@@ -38,25 +38,33 @@ export default function Home({ destination }: { destination?: string }) {
   const { t } = useT()
   const [chosen, setChosen] = useState<Lang | null>(null)
 
+  const [view, setView] = useState<'initial' | 'signIn' | 'back'>('initial')
+  const welcome = !destination && view !== 'signIn'
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (view !== 'initial') heading.current?.focus()
+  }, [view])
+
   return (
-    <PublicPage onLanguageChange={setChosen}>
+    <PublicPage welcome={welcome} onLanguageChange={setChosen}>
       {notice && <NoticeBox tone="amber">{t.notices[notice]}</NoticeBox>}
-      <div className={styles.landing}>
-        <div className={styles.intro}>
-          <h1>{t.auth.home.title}</h1>
-          <p><Icon name="discussion" />{t.auth.home.discussion}</p>
-          <p><Icon name="summary" />{t.auth.home.summary}</p>
-        </div>
-        <div className={styles.entry}>
-          {/* The demo's way in comes first: the email form does nothing there. */}
-          {__DEMO__ && <TryDemo />}
+      {__DEMO__ && <TryDemo />}
+      {/* Keep the pending code and resend timer when someone goes back to read the example. */}
+      {(destination || view !== 'initial') && (
+        <div hidden={welcome}>
           <Card className={styles.card}>
-            <h2>{t.auth.signIn.title}</h2>
+            <h1 ref={welcome ? undefined : heading} tabIndex={-1}>{t.auth.signIn.title}</h1>
             <RequestLinkForm destination={destination} chosen={chosen} />
             <p className={styles.small}>{t.auth.home.invitationNote}</p>
+            {!destination && (
+              <Button variant="quiet" icon="back" onClick={() => setView('back')}>
+                {t.auth.home.back}
+              </Button>
+            )}
           </Card>
         </div>
-      </div>
+      )}
+      {welcome && <Welcome heading={heading} onSignIn={() => setView('signIn')} />}
     </PublicPage>
   )
 }
