@@ -22,7 +22,6 @@ import {
   hasDiscussion,
   keptOnFinish,
   MAX_MESSAGE_LENGTH,
-  outgoingMessage,
   participantCount,
   participantRows,
   roomPath,
@@ -30,6 +29,7 @@ import {
   showsAfterSend,
 } from '../state/roomRules'
 import { optionLabel, selectedOption } from '../state/questionRules'
+import { composeReply, draftStatus, emptyReply, restoreReply, toggleAnswer } from '../state/replyRules'
 import { markReadersNoteSeen, readersNoteSeen } from '../state/readersNote'
 import { isNearBottom, scrollAfterResize, threadMove } from '../state/threadScroll'
 import { useRoomSync } from '../state/roomSync'
@@ -42,6 +42,7 @@ import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { useDemoT } from '../strings/demo'
 import { draftError } from './draftErrors'
+import { FirstQuestion } from './FirstQuestion'
 import styles from './Discussion.module.css'
 
 // The text box stops at the API's limit and a count shows near it.
@@ -82,7 +83,7 @@ function Thread({ room }: { room: Room }) {
     lang,
   )
 
-  const [draft, setDraft] = useState<UnsentDraft & { number: number | null }>({ number: null, text: '', choice: null })
+  const [draft, setDraft] = useState(emptyReply)
   const [sending, setSending] = useState(false)
   // Both belong to one conversation, so neither shows above another.
   const [sendError, setSendError] = useState<{ number: number; key: ErrorKey } | null>(null)
@@ -126,18 +127,10 @@ function Thread({ room }: { room: Room }) {
   const stage = shown?.stage ?? 'understanding'
   const noneActive = !conversations.some((conversation) => conversation.state === 'active')
 
-  // Only plain text can carry over from a finished conversation. An answer and its note
-  // always stay with the question, including when the writer returns to a finished thread.
   const shownActive = shown?.state === 'active'
   useLayoutEffect(() => {
-    if (draft.number === number) return
-    const saved = readDraft(placeOf(number))
-    if (saved.text || saved.choice) {
-      setDraft({ ...saved, number })
-    } else if (draft.choice || !draft.text.trim()) {
-      const carried = leftBehind(placeOf(number), conversations)
-      setDraft({ text: carried?.text ?? '', number: carried?.number ?? null, choice: null })
-    }
+    const place = placeOf(number)
+    setDraft(restoreReply(number, draft, readDraft(place), leftBehind(place, conversations)))
   }, [userId, room.id, number, shownActive])
 
   // Editing or sending carried text can leave an earlier answer as the newest draft.
@@ -242,19 +235,15 @@ function Thread({ room }: { room: Room }) {
     setParams(next, { replace: true })
   }
 
-  const canAnswer = controls.canWrite && refused !== number && !isConsultant
-  const choice = draft.number === number ? draft.choice : null
+  const { choice, composerShown, stranded, carried } = draftStatus(draft, number, controls.canWrite, refused)
   const chosen = choice && loaded ? selectedOption(messages, choice) : undefined
   const chosenLabel = chosen
     ? optionLabel(chosen, lang, { somethingElse: t.discussion.somethingElse, notDecided: t.discussion.notDecided })
     : null
+  const { canAnswer, canAsk, asking, unresolved, outgoing, tooLong, canSend } = composeReply(draft, {
+    composerShown, isConsultant, off, mention: askLeadIn === number, sending, chosenLabel,
+  })
   const picked = canAnswer ? chosen : undefined
-  // Never treat a note as a standalone message while loading, or if the question has gone.
-  const unresolved = draft.choice !== null && !picked
-  const canAsk = canAnswer && !off && !choice
-  const asking = canAsk && askLeadIn === number
-  const { text: outgoing, tooLong } = outgoingMessage(draft.text, chosenLabel, asking)
-  const canSend = controls.canWrite && !unresolved && !!outgoing && !sending && !tooLong
   const placeholder = choice
     ? t.discussion.answerNoteLabel
     : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
@@ -266,8 +255,7 @@ function Thread({ room }: { room: Room }) {
   const chooseOption = (messageId: string, optionId: string) => {
     setSendError(null)
     setAskLeadIn(null)
-    const clear = choice?.messageId === messageId && choice.optionId === optionId
-    keepDraft({ text: draft.text, choice: clear ? null : { messageId, optionId } })
+    keepDraft({ text: draft.text, choice: toggleAnswer(choice, { messageId, optionId }) })
   }
 
   const submit = async (event?: FormEvent) => {
@@ -285,9 +273,7 @@ function Thread({ room }: { room: Room }) {
       if (draft.number !== null && draft.number !== number) forgetDraft(placeOf(draft.number), draft)
       // A different answer or new text may already be in the box.
       setDraft((current) =>
-        stillSentDraft(current.number, current, number, draft.number, draft)
-          ? { number: null, text: '', choice: null }
-          : current,
+        stillSentDraft(current.number, current, number, draft.number, draft) ? emptyReply : current,
       )
       setAskLeadIn(null)
       // Look again at once, so a message never sits under a conversation just finished.
@@ -392,23 +378,15 @@ function Thread({ room }: { room: Room }) {
       () => setParams(new URLSearchParams(), { replace: true }),
     )
 
-  // Unsent text that cannot go where it was written: shown read-only, or carried to another
-  // conversation, always with the notice.
-  const hasDraft = draft.text.trim() !== '' || !!choice
-  // Only where the text was typed: in another conversation it waits for the writer's return.
-  const stranded = hasDraft && draft.number === number && (!controls.canWrite || refused === number)
-  const carried = hasDraft && !stranded && draft.number !== null && draft.number !== number
   const newer = shownConversation(conversations)
   const newerNumber = newer && newer.state === 'active' && newer.number !== number ? newer.number : null
   const showSend = sendError?.number === number ? sendError.key : null
 
   const discardAnswer = () => {
     forgetDraft(placeOf(number), draft)
-    setDraft({ number: null, text: '', choice: null })
+    setDraft(emptyReply)
   }
 
-  // A 409 closes the box immediately, even if the writer discards the draft before the next poll.
-  const composerShown = controls.canWrite && refused !== number
   useEffect(() => {
     if (readersNote && composerShown) markReadersNoteSeen(userId)
   }, [readersNote, composerShown, userId])
@@ -661,7 +639,21 @@ function Thread({ room }: { room: Room }) {
           )}
           {state?.loaded && messages.length === 0 && (
             <li>
-              <Empty>{shown?.state === 'finished' ? t.discussion.emptyFinished : t.discussion.empty}</Empty>
+              {shown?.state === 'active' && number === 1 ? (
+                <FirstQuestion
+                  consultant={isConsultant}
+                  mode={mode}
+                  busy={busy || sending}
+                  queue={roomPath(room.id, 'queue')}
+                  request={(button) => void askWith(async () => {
+                    await store.askLead(room.id, number)
+                    // A slow request must not bring someone back after they have left.
+                    if (button.isConnected) navigate(roomPath(room.id, 'queue'))
+                  })}
+                />
+              ) : (
+                <Empty>{shown?.state === 'finished' ? t.discussion.emptyFinished : t.discussion.empty}</Empty>
+              )}
             </li>
           )}
           {messages.map((message) => {

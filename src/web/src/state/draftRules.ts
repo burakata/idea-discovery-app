@@ -1,5 +1,5 @@
 // Small rules of Burak's queue, as plain code so they can be tested.
-import type { Draft, ProposalList, Room } from './context'
+import type { AiMode, Draft, ProposalList, Room } from './context'
 import { hasDiscussion } from './roomRules'
 
 // Drafts are Burak's alone. Owners never ask for them, never poll them and have no queue,
@@ -23,6 +23,13 @@ export function postedDrafts(drafts: Draft[], limit = 3): Draft[] {
 // (the server closes queued, drafting and ready drafts; a failed or empty one is left).
 export function hasOpenDraft(drafts: Draft[]): boolean {
   return drafts.some((draft) => draft.state === 'queued' || draft.state === 'drafting' || draft.state === 'ready')
+}
+
+// A consultant's opening question follows the same approval path even in Automatic.
+// Until the queue is known, do not offer a second request.
+export function firstQuestionAction(mode: AiMode | null, drafts: Draft[] | undefined) {
+  if (!mode || mode === 'off' || !drafts) return 'manual'
+  return hasOpenDraft(drafts) ? 'review' : 'draft'
 }
 
 // What the queue shows for the newest draft.

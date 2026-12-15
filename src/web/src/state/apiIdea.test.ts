@@ -8,10 +8,11 @@ const both = (en: string) => ({ en, tr: en + ' (tr)' })
 const statement = (id: string, group: string, en: string) => ({ id, group, version: 1, text: both(en), source: 'discussion' })
 
 // A fake server for one project; `seen` collects the calls so a test can look at what was sent.
-async function signedIn(seen: Array<{ method: string; url: string; body: unknown }> = []) {
+async function signedIn(seen: Array<{ method: string; url: string; body: unknown }> = [], reads: string[] = []) {
   const send = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const method = init?.method ?? 'GET'
+    if (method === 'GET') reads.push(url)
     if (method !== 'GET') seen.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (url === '/api/auth/csrf') return json({ token: 'T' })
     if (url === '/api/auth/me') return json({ id: 'u1', displayName: 'Burak', uiLanguage: 'en', isConsultant: true })
@@ -56,6 +57,20 @@ describe('the idea page’s own read from the API', () => {
   it('takes "still unclear" from the summary’s open statements only', async () => {
     const room = await (await signedIn()).loadIdea('p1')
     expect(room.openQuestions).toEqual([both('How is payment taken?'), both('Who delivers?')])
+  })
+
+  it('reuses the supplied summary for open questions and print availability, even when empty', async () => {
+    const reads: string[] = []
+    const session = await signedIn([], reads)
+    const summary = await session.loadSummary('p1')
+    reads.length = 0
+    const content = await session.loadIdea('p1', summary.filter((row) => row.id === 'a'))
+    expect(content.openQuestions).toEqual([both('How is payment taken?')])
+    expect(content.hasStatements).toBe(true)
+    const empty = await session.loadIdea('p1', [])
+    expect(empty.openQuestions).toEqual([])
+    expect(empty.hasStatements).toBe(false)
+    expect(reads).toEqual(['/api/projects/p1/idea', '/api/projects/p1/idea'])
   })
 })
 

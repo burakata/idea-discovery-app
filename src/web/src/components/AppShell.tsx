@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
-import type { Room } from '../state/context'
+import { Link, NavLink, useLocation, useMatch } from 'react-router-dom'
+import type { Room, SummaryStatement } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
@@ -18,6 +18,9 @@ import styles from './AppShell.module.css'
 // Only the first room after sign-in shows the hint. A reload or a return from the list
 // should not bring it back. Keep the flag in memory, separate from the room's address.
 export const BookmarkContext = createContext<RefObject<boolean> | null>(null)
+
+// The idea page reuses the read behind the header pill. Undefined is loading, null is a failed read.
+export const RoomSummaryContext = createContext<SummaryStatement[] | null | undefined>(undefined)
 
 function BookmarkHelp({ to }: { to: string }) {
   const pending = useContext(BookmarkContext)
@@ -147,7 +150,8 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
   const store = useStore()
   const { me, setLanguage, signOut, actionError } = store
   const { t, lang, englishOnly, pick } = useT()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const isConsultant = me?.isConsultant === true
   const base = room ? roomPath(room.id) : ''
 
@@ -200,29 +204,32 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
     : null
   // The draft pill belongs to the room's three sections, not to Join or Burak's screens.
   const signedInAs = me ? fill(t.auth.signedInAs, { name: me.displayName }) : null
-  const onSection = sections.some((section) => section.to === pathname)
+  const onIdea = useMatch('/projects/:projectId') !== null
+  const onSection = onIdea || sections.some((section) => section.to === pathname.replace(/\/+$/, ''))
 
-  // The draft pill says the summary has statements. The room's content is empty in the api build, so
-  // the summary is read through the store, as the Summary screen does, whenever the person is on a section.
+  // A return from the summary starts a fresh read, even if a previous one is still in flight.
   const latest = useRef(store)
   latest.current = store
-  // Kept with the room it was read for, so another room's answer is never shown.
-  const [read, setRead] = useState<{ roomId: string; has: boolean } | null>(null)
+  const [read, setRead] = useState<{
+    location: typeof location
+    roomId: string
+    userId: string
+    rows: SummaryStatement[] | null
+  }>()
   const roomId = room?.id
-  const hasStatements = read !== null && read.roomId === roomId && read.has
+  const userId = me?.id
+  const summary = read?.location === location && read.roomId === roomId && read.userId === userId ? read.rows : undefined
   useEffect(() => {
-    if (!roomId || !onSection) return
+    if (!roomId || !onSection || !userId) return
     let current = true
-    latest.current.loadSummary(roomId).then(
-      (statements) => {
-        if (current) setRead({ roomId, has: statements.length > 0 })
-      },
-      () => {},
-    )
+    const save = (rows: SummaryStatement[] | null) => {
+      if (current) setRead({ location, roomId, userId, rows })
+    }
+    latest.current.loadSummary(roomId).then(save, () => save(null))
     return () => {
       current = false
     }
-  }, [roomId, onSection, pathname, me?.id])
+  }, [roomId, onSection, location, userId])
 
   return (
     <div className={styles.shell}>
@@ -294,7 +301,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
                 </span>
               </span>
             )}
-            {onSection && room && hasStatements && (
+            {onSection && room && !!summary?.length && (
               <span className={styles.status}>
                 <Pill tone="amber">{t.status.draft}</Pill>
               </span>
@@ -331,7 +338,9 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
         {alert && <div className={styles.alert}>{alert}</div>}
         {room && !isConsultant && onSection && <BookmarkHelp key={pathname} to={base} />}
 
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          <RoomSummaryContext.Provider value={summary}>{children}</RoomSummaryContext.Provider>
+        </div>
 
         {room && <NavList items={sections} className={styles.bottomNav} />}
       </div>

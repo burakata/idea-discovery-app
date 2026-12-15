@@ -29,6 +29,7 @@ import type {
   IdeaPageContent,
   Room,
   SessionStatus,
+  SummaryStatement,
 } from './context'
 
 const LANGUAGE_KEY = 'idea-discovery-rooms-language'
@@ -358,10 +359,9 @@ export function createApiSession(options: SessionOptions = {}) {
         content: emptyContent(),
       }
     },
-    // What the idea page shows, read by that page alone. The open questions are the shared summary's
-    // own, read as its screen does.
-    async loadIdea(projectId: string): Promise<IdeaPageContent> {
-      const [idea, statements] = await Promise.all([ideaApi.read(projectId), summaryApi.list(projectId)])
+    // Reuse the room's summary for the open questions and print link when available.
+    async loadIdea(projectId: string, summary?: SummaryStatement[]): Promise<IdeaPageContent> {
+      const [idea, statements] = await Promise.all([ideaApi.read(projectId), summary ?? summaryApi.list(projectId)])
       const { snapshot, ...rest } = idea
       return {
         ...rest,

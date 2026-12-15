@@ -554,7 +554,7 @@ export interface Store {
   loadRoom: (projectId: string) => Promise<Room>
   // The idea page's own content (job flow, similar businesses, what is still unclear, and the
   // understanding). A failed read throws an ApiError; the page says so and never shows an empty one.
-  loadIdea: (projectId: string) => Promise<IdeaPageContent>
+  loadIdea: (projectId: string, summary?: SummaryStatement[]) => Promise<IdeaPageContent>
   // The discussion (M1 PR 8b). Refusals throw an ApiError; the screens show text for its `key`.
   // Without a cursor, readMessages gives the whole conversation. Only Burak may finish or start.
   listConversations: (projectId: string) => Promise<ConversationSummary[]>

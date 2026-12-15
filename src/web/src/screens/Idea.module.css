@@ -1,11 +1,19 @@
 .hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   padding: var(--space-6) var(--space-5);
   background: var(--gradient-hero);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-hero);
   box-shadow: var(--shadow-soft);
+  overflow-wrap: anywhere;
+}
+
+.welcome {
+  margin-bottom: var(--space-2);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-medium);
 }
 
 .hero h1 {
@@ -27,6 +35,59 @@
   align-items: flex-start;
   gap: var(--space-3);
   margin-top: var(--space-5);
+}
+
+.next {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.preview {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.preview > p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.prompt {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  white-space: pre-line;
+}
+
+.by {
+  color: var(--color-muted-strong);
+  font-size: var(--text-sm);
+}
+
+.tools {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.guide {
+  flex: auto;
+}
+
+.guide summary {
+  width: fit-content;
+  min-height: var(--size-touch);
+  padding: var(--space-3) 0;
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
 }
 
 /* Small and under the text on phones, so it never covers it. */
@@ -145,14 +206,9 @@
 
 @media (min-width: 900px) {
   .hero {
-    grid-template-columns: 1.25fr 0.75fr;
+    grid-template-columns: minmax(0, 1.25fr) 0.75fr;
     align-items: center;
     padding: var(--space-7) var(--space-8);
-  }
-
-  .actions {
-    flex-direction: row;
-    flex-wrap: wrap;
   }
 
   .photo {
