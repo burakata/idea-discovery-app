@@ -31,7 +31,7 @@ interface Props {
 export function StatementCard({ text, meta, status, confirmation, reactions = [], sources, children }: Props) {
   const [showSources, setShowSources] = useState(false)
   return (
-    <li className={styles.card}>
+    <li>
       <p className={styles.text}>{text}</p>
       {meta && <p className={styles.meta}>{meta}</p>}
       {confirmation && <p className={styles.confirmation}>{confirmation}</p>}

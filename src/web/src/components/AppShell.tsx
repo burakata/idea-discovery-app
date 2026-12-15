@@ -306,7 +306,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
           </div>
           <div className={styles.topRight}>
             {signedInAs && me && (
-              <span className={styles.who}>
+              <span className={styles.who} title={signedInAs}>
                 <span className={styles.whoFull}>{signedInAs}</span>
                 {/* Where the header is tight, only the name shows; screen readers keep the full line. */}
                 <span className={styles.whoName} aria-hidden="true">

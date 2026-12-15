@@ -92,14 +92,14 @@ export default function Projects() {
               <Card className={styles.project}>
                 {heading}
                 {lead}
-                <Button variant="primary" iconRight="arrowRight" to={roomPath(project.id)}>
+                <Button variant="quiet" className={styles.open} iconRight="arrowRight" to={roomPath(project.id)}>
                   {t.projects.open}
                 </Button>
                 <div className={styles.actions}>
-                  <Button variant="secondary" icon="people" to={roomPath(project.id, 'people')}>
+                  <Button variant="quiet" icon="people" to={roomPath(project.id, 'people')}>
                     {c.projects.people}
                   </Button>
-                  <Button variant="secondary" icon="idea" to={roomPath(project.id, 'idea-page')}>
+                  <Button variant="quiet" icon="idea" to={roomPath(project.id, 'idea-page')}>
                     {c.projects.ideaPage}
                   </Button>
                   <Button variant="quiet" icon="edit" to={roomPath(project.id, 'edit')}>

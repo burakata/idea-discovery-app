@@ -1,18 +1,18 @@
-/* Design tokens. Values come from docs/reference/second-prototype/index.html,
+/* Design tokens. Shared with the approved welcome page in docs/design/,
    with type sizes raised as docs/design.md asks. Use only these in CSS. */
 :root {
   /* Colour */
-  --color-bg: #f5f7fb;
+  --color-bg: #f6f8fc;
   --color-bg-soft: #f9fbfe;
   --color-paper: #ffffff;
-  --color-ink: #17243a;
+  --color-ink: #132743;
   --color-muted: #607089;
-  --color-muted-strong: #52627a;
-  --color-line: #e3e9f2;
+  --color-muted-strong: #4c607b;
+  --color-line: #dbe3f1;
   --color-line-strong: #cbdcf5;
   --color-focus: #3b7ddd;
 
-  --color-navy: #111f36;
+  --color-navy: #122744;
   --color-navy-raised: rgba(255, 255, 255, 0.12);
   --color-navy-line: #33445f;
   --color-navy-ink: #eef4ff;
@@ -20,10 +20,10 @@
   --color-navy-muted: #8298b9;
   --color-navy-mark: #2a497b;
 
-  --color-accent: #2563c4;
+  --color-accent: #215acd;
   --color-accent-hover: #154fae;
   --color-accent-ink: #345984;
-  --color-link: #306bd7;
+  --color-link: var(--color-accent);
   --color-accent-tint: #eaf2ff;
 
   --color-green: #0f7762;
@@ -59,7 +59,6 @@
   --color-art-wood: #b0895f;
 
   --color-scrim: rgba(17, 30, 52, 0.55);
-  --gradient-hero: linear-gradient(112deg, #ffffff 53%, #eaf2ff 100%);
 
   /* Spacing */
   --space-1: 4px;
@@ -80,18 +79,19 @@
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-soft: 0 14px 50px rgba(23, 46, 81, 0.055);
+  --shadow-soft: 0 5px 20px rgba(23, 47, 92, 0.025);
   --shadow-raised: 0 18px 60px rgba(23, 46, 81, 0.16);
 
   /* Type. On phones every sentence is at least 16px; only pills, badges and
      time stamps use --text-xs. --text-sm drops to 14px on desktop (below). */
-  --font: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --font: 'Segoe UI', system-ui, Arial, sans-serif;
   --text-xs: 13px;
   --text-sm: 16px;
   --text-body: 16px;
   --text-lg: 19px;
   --text-xl: 24px;
-  --text-hero: clamp(28px, 3vw, 38px);
+  --text-hero: clamp(30px, 2.8vw, 38px);
+  --text-compact: 14px;
   --weight-medium: 600;
   --weight-bold: 700;
 
@@ -109,17 +109,20 @@
   --size-switch-thumb: 24px;
   --size-sidebar: 256px;
   --size-side-panel: 300px;
-  --size-content: 1180px;
+  --size-content: 1088px;
+  --size-header: 71px;
+  --page-gutter: var(--space-5);
   --size-narrow: 760px;
   --size-form: 460px;
   --size-reading: 68ch;
   --size-lead: 56ch;
   --size-art: 320px;
-  --size-art-phone: 100px;
+  --size-art-phone: 80px;
 }
 
 @media (min-width: 900px) {
   :root {
-    --text-sm: 14px;
+    --text-sm: var(--text-compact);
+    --page-gutter: var(--space-7);
   }
 }

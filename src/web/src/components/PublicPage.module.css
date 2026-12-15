@@ -84,20 +84,12 @@
 /* Only the welcome page spans the full illustration and the three steps. */
 .page[data-welcome] {
   --gutter: var(--space-5);
-  --width: 1088px;
-  --color-ink: #132743;
-  --color-muted-strong: #4c607b;
-  --color-accent: #215acd;
-  --color-line: #dbe3f1;
-  background: #f6f8fc;
-  color: var(--color-ink);
-  font-family: 'Segoe UI', Arial, sans-serif;
   line-height: 1.55;
 }
 
 [data-welcome] .header {
   min-height: 73px;
-  padding: var(--space-2) max(var(--gutter), (100% - var(--width)) / 2);
+  padding: var(--space-2) max(var(--gutter), (100% - var(--size-content)) / 2);
   background: var(--color-paper);
   border-bottom: 1px solid var(--color-line);
   gap: var(--space-2);
@@ -121,7 +113,7 @@
 }
 
 [data-welcome] .inner {
-  max-width: var(--width);
+  max-width: var(--size-content);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -130,7 +122,7 @@
 }
 
 [data-welcome] .footer {
-  width: min(var(--width), 100% - 2 * var(--gutter));
+  width: min(var(--size-content), 100% - 2 * var(--gutter));
   margin: var(--space-5) auto 0;
   border-top: 1px solid var(--color-line);
   padding: 18px 0;
