@@ -137,7 +137,7 @@ function SummaryScreen({ room }: { room: Room }) {
     if (open?.kind === 'edit' && open.id === statement.id) {
       const confirmed = statement.group === 'confirmed'
       return (
-        <li key={statement.id} className={styles.formItem}>
+        <li key={statement.id}>
           <SummaryForm
             id={`edit-${statement.id}`}
             title={c.summary.editTitle}

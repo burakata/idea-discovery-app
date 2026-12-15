@@ -11,6 +11,21 @@ For the signed-out home, follow the [approved welcome page references](design/RE
 A professional product that is still welcoming to someone with no technical
 background. Calm, roomy, clear. Nothing playful, nothing dense.
 
+## Shared layout and cards
+
+Use the welcome page palette and typeface throughout. Keep the white header
+and language switch consistent. Mark the active section in the navy sidebar
+or the bottom navigation with a line and a tinted background. Align standard
+pages to a shared 1088px content width. Keep forms narrow and let the
+discussion use the available height.
+
+Use cards for distinct objects or tasks. Give each project one card and
+reserve the filled blue action on the consultant list for creating a project.
+On the idea page, highlight the owner's next step with a blue top edge.
+Keep ordinary explanations and questions in the page flow. In the shared
+summary, use one surface per group and dividers between statements. Leave
+chat messages in their own bubbles. Use plain text for empty states.
+
 ## Keep from the reference
 - White and very light blue-grey backgrounds, navy text and headings.
 - One blue accent for primary buttons and links.
@@ -98,7 +113,7 @@ from sign-in controls. Keep join requests visible even when asking is off.
   "Çeviri".
 - AI messages are visually distinct but not louder than people's messages.
 
-## Statement card (shared summary)
+## Statement (shared summary)
 - The statement text.
 - A status line: "Awaiting confirmation", or who marked it right or not
   right.

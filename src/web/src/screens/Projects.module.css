@@ -8,6 +8,7 @@
 }
 
 .project {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -25,6 +26,16 @@
 .cardLink:focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
+}
+
+.project .open {
+  margin-top: auto;
+  padding-inline: 0;
+  color: var(--color-link);
+}
+
+.project .open:hover {
+  text-decoration: underline;
 }
 
 .open {
@@ -73,12 +84,16 @@
   gap: var(--space-2);
 }
 
+.actions a {
+  padding-inline: var(--space-2);
+}
+
 .notice {
   margin-bottom: var(--space-4);
 }
 
 @media (min-width: 900px) {
   .list {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

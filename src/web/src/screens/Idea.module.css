@@ -2,11 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
-  padding: var(--space-6) var(--space-5);
-  background: var(--gradient-hero);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-hero);
-  box-shadow: var(--shadow-soft);
+  align-items: center;
   overflow-wrap: anywhere;
 }
 
@@ -28,7 +24,6 @@
   color: var(--color-muted-strong);
 }
 
-/* On phones the text, the buttons and then the illustration follow each other. */
 .actions {
   display: flex;
   flex-direction: column;
@@ -37,13 +32,20 @@
   margin-top: var(--space-5);
 }
 
-.next {
+.hero .next {
   display: grid;
   gap: var(--space-3);
   justify-items: start;
   margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
+  border-top: var(--space-1) solid var(--color-accent);
+  min-width: 0;
+}
+
+.reading {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--size-reading);
+  overflow-wrap: anywhere;
 }
 
 .preview {
@@ -90,14 +92,45 @@
   cursor: pointer;
 }
 
-/* Small and under the text on phones, so it never covers it. */
+/* The small illustration shares the title row. Project photos keep their full row. */
+@media (max-width: 899px) {
+  .hero {
+    gap: var(--space-3);
+  }
+
+  .hero:has(.art:not(.artPhoto)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .intro {
+    display: contents;
+  }
+
+  .intro > :not(:first-child) {
+    grid-column: 1 / -1;
+  }
+
+  .hero h1 {
+    margin-bottom: 0;
+  }
+
+  .art:not(.artPhoto) {
+    grid-area: 1 / 2;
+  }
+
+  .hero .next,
+  .actions {
+    margin-top: var(--space-2);
+  }
+}
+
 .art {
   display: flex;
   justify-self: end;
   width: var(--size-art-phone);
 }
 
-/* On phones the image takes the card's full width, under the text. */
+/* On phones the image takes the page's full width, under the text. */
 .artPhoto {
   width: 100%;
   justify-self: stretch;
@@ -207,8 +240,6 @@
 @media (min-width: 900px) {
   .hero {
     grid-template-columns: minmax(0, 1.25fr) 0.75fr;
-    align-items: center;
-    padding: var(--space-7) var(--space-8);
   }
 
   .photo {

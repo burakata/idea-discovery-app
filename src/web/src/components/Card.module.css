@@ -7,12 +7,9 @@
 }
 
 .empty {
-  padding: var(--space-5);
+  padding-block: var(--space-3);
   font-size: var(--text-sm);
   color: var(--color-muted-strong);
-  text-align: center;
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-md);
 }
 
 .notice {

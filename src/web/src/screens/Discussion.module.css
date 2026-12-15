@@ -357,10 +357,10 @@
 @media (min-width: 900px) {
   .layout {
     gap: var(--space-4);
-    max-width: calc(var(--size-content) + 2 * var(--space-7));
+    max-width: calc(var(--size-content) + 2 * var(--page-gutter));
     width: 100%;
     margin: 0 auto;
-    padding: var(--space-3) var(--space-7) var(--space-6);
+    padding: var(--space-5) var(--page-gutter) var(--space-6);
   }
 
   .panel,

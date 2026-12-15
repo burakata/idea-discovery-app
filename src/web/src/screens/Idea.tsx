@@ -48,7 +48,7 @@ function OwnerAction({ room, userId }: { room: Room; userId: string }) {
   const translation = message && translationOf({ lang: message.language, text: message.text, translation: message.translation ?? undefined })
   const label = review ? t.idea.seeSummary : step.kind === 'caughtUp' ? t.idea.read : t.idea[step.kind]
   return (
-    <div className={styles.next}>
+    <Card className={styles.next}>
       {message && (
         <div className={styles.preview}>
           <span className={styles.by}>
@@ -68,7 +68,7 @@ function OwnerAction({ room, userId }: { room: Room; userId: string }) {
       <Button variant="primary" iconRight="arrowRight" to={roomPath(room.id, review ? 'summary' : 'discussion')}>
         {label}
       </Button>
-    </div>
+    </Card>
   )
 }
 
@@ -117,9 +117,11 @@ export default function Idea() {
   return (
     <Page>
       <section className={styles.hero}>
-        <div>
-          {owner && <p className={styles.welcome}>{fill(t.idea.welcome, { name: owner.displayName })}</p>}
-          <h1>{pick(room.title).text}</h1>
+        <div className={styles.intro}>
+          <div>
+            {owner && <p className={styles.welcome}>{fill(t.idea.welcome, { name: owner.displayName })}</p>}
+            <h1>{pick(room.title).text}</h1>
+          </div>
           <p className={styles.lead}>{pick(room.intro).text}</p>
           {owner ? (
             <OwnerAction
@@ -153,7 +155,7 @@ export default function Idea() {
         <details className={styles.guide}>
           <summary>{t.idea.how}</summary>
           <div className={styles.two}>
-            <Card>
+            <div>
               <h2 className={styles.cardTitle}>{t.idea.purposeTitle}</h2>
               <ul className={styles.list}>
                 {t.idea.purposePoints.map((item, index) => (
@@ -162,8 +164,8 @@ export default function Idea() {
                   </li>
                 ))}
               </ul>
-            </Card>
-            <Card>
+            </div>
+            <div>
               <h2 className={styles.cardTitle}>{t.idea.notYetTitle}</h2>
               <ul className={styles.list}>
                 {t.idea.notYetPoints.map((item, index) => (
@@ -173,7 +175,7 @@ export default function Idea() {
                   </li>
                 ))}
               </ul>
-            </Card>
+            </div>
           </div>
         </details>
         {printable && (
@@ -209,11 +211,11 @@ export default function Idea() {
           />
           {content.understanding.length > 0 ? (
             <>
-              <Card>
+              <div className={styles.reading}>
                 {content.understanding.map((paragraph, index) => (
                   <p key={index}>{pick(paragraph).text}</p>
                 ))}
-              </Card>
+              </div>
               <div className={styles.note}>
                 <NoticeBox title={t.idea.noteTitle}>{t.idea.note}</NoticeBox>
                 <Button variant="quiet" iconRight="arrowRight" to={roomPath(room.id, 'summary')}>
@@ -234,16 +236,14 @@ export default function Idea() {
             sub={content.openQuestions.length > 0 ? t.idea.unclearSub : undefined}
           />
           {content.openQuestions.length > 0 ? (
-            <Card>
-              <ul className={styles.list}>
-                {content.openQuestions.map((item, index) => (
-                  <li key={index} className={styles.point}>
-                    <Icon name="question" size={18} />
-                    {pick(item).text}
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            <ul className={styles.list}>
+              {content.openQuestions.map((item, index) => (
+                <li key={index} className={styles.point}>
+                  <Icon name="question" size={18} />
+                  {pick(item).text}
+                </li>
+              ))}
+            </ul>
           ) : (
             <Empty>{t.idea.empty}</Empty>
           )}
