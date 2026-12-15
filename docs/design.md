@@ -46,7 +46,7 @@ Check every screen at 390px and 1280px.
 | The idea | Single column; diagram stacks vertically | Hero with illustration; cards in a row |
 | Discussion | The conversation's topic (or number) once, with a small people button; full-height thread; input fixed at the bottom; participants behind the people button | Thread with participants panel on the right |
 | Shared summary | Three groups stacked, each collapsible | Three columns |
-| Burak's queue | Separate screen with a count badge | Panel or screen with a count badge |
+| Consultant tools | Review drafts with its count and a Manage menu in one row | Review drafts with its count below the room sections, then the Manage group |
 
 Touch targets at least 44px. The language switch is always visible without
 opening a menu. Turkish text is often longer: check buttons and cards in both
