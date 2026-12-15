@@ -81,8 +81,22 @@ and show project sections as content becomes available. A question preview
 uses the published wording and its translation when available. Keep the
 discussion and shared summary accessible in the normal navigation.
 
+## Consultant navigation
+
+Keep People, Edit project, Idea page, Review drafts and AI activity inside
+the project. Use the same sidebar on desktop and the same Manage menu and
+bottom navigation on phones. Management screens are in English. Returning
+to a shared section restores the selected language. Saving or cancelling
+an edit returns to the project. Creation and deletion return to the list.
+
+Keep the specialist switch visible. Fold optional AI instructions and
+reveal them on validation errors. In AI activity, keep the run status,
+requester, time and any failure visible. Put source details under Run details.
+
 ## People
-Offer Invite someone first. Show open invitations and keep past ones folded.
+Offer Invite someone first. Show members alongside open invitations on
+desktop and first on phones. Keep past invitations and join link settings
+folded. Hide empty lists and keep a way to check for new requests.
 Each member's name opens their actions. Separate removal and account deletion
 from sign-in controls. Keep join requests visible even when asking is off.
 

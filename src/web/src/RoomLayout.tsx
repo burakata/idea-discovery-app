@@ -1,7 +1,7 @@
 // The room's frame, the same in both builds: it loads the room through the store and
 // hands it to the screens (the idea page, the shared summary, and the demo's own).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useMatch, useParams } from 'react-router-dom'
 import { ApiError } from './api/client'
 import { AppShell, Page } from './components/AppShell'
 import { Button } from './components/Button'
@@ -33,9 +33,10 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
 
   // Burak's drafts, read for his queue and its badge. Owners never ask for them.
   const shown = room?.id === projectId ? room : null
+  const editingIdea = useMatch('/projects/:projectId/idea-page') !== null
   const drafts = useDraftFeed(
     projectId,
-    draftFeedEnabled(me, shown),
+    draftFeedEnabled(me, shown, editingIdea),
     store,
     __DEMO__ ? DEMO_POLL_MS : undefined,
   )

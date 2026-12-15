@@ -70,10 +70,13 @@ export function proposalsWriting(proposals: ProposalList): boolean {
   return proposals.run?.state === 'queued' || proposals.run?.state === 'drafting'
 }
 
-// Whether the room asks for drafts at all: Burak only, and only once the room has a discussion.
-// Owners get no feed, so no draft is ever requested for them.
-export function draftFeedEnabled(viewer: { isConsultant: boolean } | null, room: Room | null): boolean {
-  return canSeeQueue(viewer) && room !== null && hasDiscussion(room)
+// The idea editor also needs output drafts before the first discussion.
+export function draftFeedEnabled(
+  viewer: { isConsultant: boolean } | null,
+  room: Room | null,
+  editingIdea = false,
+): boolean {
+  return canSeeQueue(viewer) && room !== null && (editingIdea || hasDiscussion(room))
 }
 
 // Whether the discussion offers "Ask the AI assistant": Burak, in the conversation that is active.

@@ -104,3 +104,12 @@
 .plain {
   white-space: pre-line;
 }
+
+.details summary {
+  width: fit-content;
+  min-height: var(--size-touch);
+  padding-block: var(--space-3);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}

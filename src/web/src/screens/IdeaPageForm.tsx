@@ -6,7 +6,7 @@ import { Button } from '../components/Button'
 import { NoticeBox } from '../components/Card'
 import { Select, TextArea, TextInput } from '../components/Field'
 import type { Lang } from '../languages'
-import { emptyBilingual, type Bilingual } from '../projects/types'
+import { emptyBilingual } from '../projects/types'
 import type {
   ConversationSummary,
   JobFlowContent,
@@ -25,11 +25,9 @@ import {
   type OutputError,
   type OutputErrors,
 } from '../state/outputRules'
-import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
-import { DEMO_POLL_MS } from '../state/conversationFeed'
-import { useDraftFeed, type DraftsView } from '../state/useDraftFeed'
-import { fill, useT } from '../strings'
+import { useDrafts, type DraftsView } from '../state/useDraftFeed'
+import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
 import { DraftWithAi } from './OutputDraftPanel'
 import { formGroups } from './projectFormRules'
@@ -84,40 +82,10 @@ export interface EditorProps<K extends OutputKind> {
 // that owners see at once.
 export default function IdeaPageForm() {
   const { projectId = '' } = useParams()
-  const store = useStore()
-  const { getProject } = store
-  const drafts = useDraftFeed(projectId, true, store, __DEMO__ ? DEMO_POLL_MS : undefined)
-  const { pick } = useT()
-  // Which project this is for, as the People screen says it. A failed read leaves the line out: the
-  // sections below say what is wrong with their own reads.
-  const [title, setTitle] = useState<{ id: string; text: Bilingual } | null>(null)
-  useEffect(() => {
-    let current = true
-    getProject(projectId).then(
-      (project) => current && setTitle({ id: projectId, text: project.title }),
-      () => {},
-    )
-    return () => {
-      current = false
-    }
-    // Loaded once per project: the store's functions change identity as the demo state changes.
-  }, [projectId])
+  const drafts = useDrafts()
   return (
     <Page narrow>
-      <PageTitle
-        title={t.title}
-        sub={title?.id === projectId ? `${pick(title.text).text} · ${t.sub}` : t.sub}
-        aside={
-          <div className={styles.titleActions}>
-            <Button variant="quiet" icon="back" to="/">
-              {t.back}
-            </Button>
-            <Button icon="idea" to={roomPath(projectId)}>
-              {t.openRoom}
-            </Button>
-          </div>
-        }
-      />
+      <PageTitle title={t.title} sub={t.sub} />
       <div className={styles.form}>
         <OutputSection
           projectId={projectId}

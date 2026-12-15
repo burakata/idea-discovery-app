@@ -67,7 +67,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      (with the message it rests on; "Suggest summary changes" simulates a run and finds one more),
      and a job-flow change that records one owner's view while the step stays
      a question.
-     Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. Under "Manage", "AI activity" lists every run. On a phone, open "Manage" above the discussion. On the project form, the switch "The assistant may consult the specialists privately" makes later drafts in Review mode come with a simulated consult ("The assistant consulted the Clarity Reviewer", with what it said on request).
+     Below the summary suggestions, the "Specialists" card has "Ask the Clarity Reviewer" and "Ask the Domain Specialist" (with a topic): each shows a simulated answer after a moment, and "Send to my queue" turns its suggested question into a draft. Under "Manage", "AI activity" lists every run. Expand "Run details" to see what the assistant read. On a phone, open "Manage" above the discussion. On the project form, the switch "The assistant may consult the specialists privately" makes later drafts in Review mode come with a simulated consult ("The assistant consulted the Clarity Reviewer", with what it said on request).
      On the "Idea page" screen, "Draft with AI" under the idea snapshot or the next conversation shows a simulated Summary Editor draft, labelled as scripted, with what it rests on; edit both languages, then approve or reject it. A waiting draft is also counted in the queue, with a "Review" link. The job flow (Visual Mapper) and the similar businesses (Domain Specialist, with an optional focus, marked "General knowledge, not checked") have the same button.
      In the discussion, the "Ask the AI assistant" menu (Burak only) holds the facilitator controls: "Draft a reply", Clarify, Real example, Pause questions and Correct (a scripted draft in the queue, labelled with the command), Find gaps, Check agreement and Review pacing (a simulated reviewer run with that focus), Summarise, Call specialist (opens the topic field on the queue page) and a "Stay high-level" switch. All of it is simulated. The demo's Pause questions is a scripted draft; the real build may end in no reply.
   5. In the Discussion, set the AI mode to **Automatic** (Burak's
@@ -93,12 +93,12 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
      such as `tom@example.test` (the demo people's addresses are
      `<name>@example.test`, so Tom is added at once), copy a link (a labelled
      sample), look at someone's sign-ins and end one, remove a member, and **Delete account** (type the name to confirm).
-  10. As Burak, on **People**, press **Turn on and copy link** under "Asking
-     to join", open that link (or `/join/demo-home-meals`), and ask to join
+  10. As Burak, on **People**, expand **Asking to join** and press
+     **Turn on and copy link**. Open that link (or `/join/demo-home-meals`), and ask to join
      as a new person. Switch **View as** back to Burak, approve the request
      on People, then open the link again and press **Continue**: you are in
      as the new person.
-  11. As Burak, press **Edit project** (on People), then choose a PNG, JPEG
+  11. As Burak, open **Edit project** under **Manage**, then choose a PNG, JPEG
       or WebP image under "Project image" (up to 1 MB in the demo; the real
       app takes 5 MB). Open the project's idea page, or View as an owner who
       is a member: the image replaces the illustration. Remove it from the

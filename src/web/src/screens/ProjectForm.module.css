@@ -103,3 +103,17 @@
 .danger:hover:not(:disabled) {
   background: var(--color-red-tint);
 }
+
+.instructions summary {
+  min-height: var(--size-touch);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+
+.instructions .field {
+  margin-top: var(--space-2);
+}
+
+.instructions label {
+  font-weight: var(--weight-medium);
+}

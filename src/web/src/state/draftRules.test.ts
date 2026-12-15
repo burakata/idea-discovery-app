@@ -94,6 +94,14 @@ describe('the draft feed and the Ask button', () => {
     expect(draftFeedEnabled(burak, null)).toBe(false)
   })
 
+  it('keeps output drafts available in the idea editor before a discussion, for the consultant alone', () => {
+    expect(draftFeedEnabled(burak, empty, true)).toBe(true)
+    expect(draftFeedEnabled(burak, null, true)).toBe(false)
+    expect(draftFeedEnabled(owner, empty, true)).toBe(false)
+    expect(draftFeedEnabled(owner, room, true)).toBe(false)
+    expect(draftFeedEnabled(null, room, true)).toBe(false)
+  })
+
   it('shows Ask to Burak where he can finish the conversation, never to an owner', () => {
     expect(showsAsk(burak, { canFinish: true })).toBe(true)
     expect(showsAsk(burak, { canFinish: false })).toBe(false)

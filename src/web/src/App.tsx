@@ -49,7 +49,7 @@ function StartPage({ list = false }: { list?: boolean }) {
 // Burak's screens: anyone else goes back to the list.
 function ConsultantScreen({ children }: { children: ReactNode }) {
   const { me } = useStore()
-  return me?.isConsultant ? <AppShell>{children}</AppShell> : <Navigate to="/" replace />
+  return me?.isConsultant ? children : <Navigate to="/" replace />
 }
 
 // Burak's queue and AI activity: anyone else goes back to the room's idea page.
@@ -111,10 +111,7 @@ function AppRoutes() {
       {openRoutes}
       <Route path="/" element={<StartPage />} />
       <Route path="/projects" element={status === 'signedIn' ? <StartPage list /> : <Navigate to="/" replace />} />
-      <Route path="/projects/new" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
-      <Route path="/projects/:projectId/edit" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
-      <Route path="/projects/:projectId/idea-page" element={<ConsultantScreen><IdeaPageForm /></ConsultantScreen>} />
-      <Route path="/projects/:projectId/people" element={<ConsultantScreen><People /></ConsultantScreen>} />
+      <Route path="/projects/new" element={<ConsultantScreen><AppShell><ProjectForm /></AppShell></ConsultantScreen>} />
       {/* A project's room, for both builds. Rooms are for signed-in people only. */}
       <Route element={<SignedInOnly />}>
         <Route path="/projects/:projectId" element={__DEMO__ ? <DemoRoomLayout /> : <RoomLayout />}>
@@ -122,6 +119,9 @@ function AppRoutes() {
           <Route path="discussion" element={<Discussion />} />
           <Route path="summary" element={<Summary />} />
           <Route path="print" element={<Print />} />
+          <Route path="people" element={<ConsultantScreen><People /></ConsultantScreen>} />
+          <Route path="edit" element={<ConsultantScreen><ProjectForm /></ConsultantScreen>} />
+          <Route path="idea-page" element={<ConsultantScreen><IdeaPageForm /></ConsultantScreen>} />
           <Route path="queue" element={<QueueScreen />} />
           <Route path="activity" element={<QueueScreen activity />} />
           {/* The demo's private notes. */}
