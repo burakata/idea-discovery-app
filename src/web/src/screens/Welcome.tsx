@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { useT } from '../strings'
@@ -22,7 +23,10 @@ function ExampleConversation() {
   )
 }
 
-export function Welcome({ onSignIn }: { onSignIn: () => void }) {
+export function Welcome({ heading, onSignIn }: {
+  heading: Ref<HTMLHeadingElement>
+  onSignIn: () => void
+}) {
   const { t } = useT()
   const copy = t.auth.home
   return (
@@ -30,7 +34,7 @@ export function Welcome({ onSignIn }: { onSignIn: () => void }) {
       <div className={styles.hero}>
         <div>
           <p className={styles.label}><Icon name="lock" size={21} />{copy.access}</p>
-          <h1>{copy.title}</h1>
+          <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
           <p className={styles.intro}>{copy.intro}</p>
           <div className={styles.actions}>
             <Button variant="primary" iconRight="arrowRight" onClick={onSignIn}>
