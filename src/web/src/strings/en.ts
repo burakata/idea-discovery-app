@@ -46,9 +46,9 @@ const en = {
     // The phone header's menu button.
     account: 'Account',
     home: {
-      title: 'Work out your idea together',
-      intro:
-        'A shared place where you and your software consultant work out a business idea together. An AI assistant helps by asking questions.',
+      title: 'Clarify your business idea together',
+      discussion: 'Your software consultant and an AI assistant can ask questions. Everyone in the project can read your replies.',
+      summary: 'Check the shared summary to see what’s agreed and flag anything that looks wrong.',
       emailLabel: 'Your email address',
       emailMissing: 'Write your email address to continue.',
       emailInvalid: 'Check your email address. It should look like name@example.com.',
@@ -66,7 +66,7 @@ const en = {
       changeEmail: 'Change address',
       backToCode: 'Enter code',
       invitationNote:
-        'Only people your consultant has invited can sign in. First time here? Open the link in your invitation email.',
+        'First time here? Open the personal link in your consultant’s invitation. Returning? Request a sign-in email.',
     },
     signIn: {
       title: 'Sign in',

@@ -37,9 +37,9 @@ const tr: Strings = {
     signOut: 'Çıkış yap',
     account: 'Hesap',
     home: {
-      title: 'Fikrinizi birlikte netleştirin',
-      intro:
-        'Yazılım danışmanınızla bir iş fikrini birlikte netleştirdiğiniz ortak bir alan. Bir yapay zekâ yardımcısı da sorular sorarak yardımcı olur.',
+      title: 'İş fikrinizi birlikte netleştirin',
+      discussion: 'Yazılım danışmanınız ve yapay zekâ yardımcısı size sorular sorabilir. Projedeki herkes yanıtlarınızı görebilir.',
+      summary: 'Nelerin netleştiğini ortak özette kontrol edin ve yanlış bulduğunuz noktaları işaretleyin.',
       emailLabel: 'E-posta adresiniz',
       emailMissing: 'Devam etmek için e-posta adresinizi yazın.',
       emailInvalid: 'E-posta adresinizi kontrol edin. ad@example.com biçiminde olmalı.',
@@ -57,7 +57,7 @@ const tr: Strings = {
       changeEmail: 'Adresi değiştir',
       backToCode: 'Kodu gir',
       invitationNote:
-        'Yalnızca danışmanınızın davet ettiği kişiler giriş yapabilir. İlk kez mi geliyorsunuz? Davet e-postanızdaki bağlantıyı açın.',
+        'İlk kez mi geliyorsunuz? Danışmanınızın davetindeki size özel bağlantıyı açın. Daha önce giriş yaptıysanız giriş e-postası isteyin.',
     },
     signIn: {
       title: 'Giriş yap',

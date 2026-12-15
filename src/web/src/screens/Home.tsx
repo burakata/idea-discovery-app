@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Lang } from '../languages'
 import { Button } from '../components/Button'
 import { Card, NoticeBox } from '../components/Card'
+import { Icon } from '../components/Icon'
 import { Pill } from '../components/Pill'
 import { PublicPage } from '../components/PublicPage'
 import { useStore } from '../state/store'
@@ -40,14 +41,22 @@ export default function Home({ destination }: { destination?: string }) {
   return (
     <PublicPage onLanguageChange={setChosen}>
       {notice && <NoticeBox tone="amber">{t.notices[notice]}</NoticeBox>}
-      {/* The demo's way in comes first: the email form does nothing there. */}
-      {__DEMO__ && <TryDemo />}
-      <Card className={styles.card}>
-        <h1>{t.auth.home.title}</h1>
-        <p className={styles.lead}>{t.auth.home.intro}</p>
-        <RequestLinkForm destination={destination} chosen={chosen} />
-        <p className={styles.small}>{t.auth.home.invitationNote}</p>
-      </Card>
+      <div className={styles.landing}>
+        <div className={styles.intro}>
+          <h1>{t.auth.home.title}</h1>
+          <p><Icon name="discussion" />{t.auth.home.discussion}</p>
+          <p><Icon name="summary" />{t.auth.home.summary}</p>
+        </div>
+        <div className={styles.entry}>
+          {/* The demo's way in comes first: the email form does nothing there. */}
+          {__DEMO__ && <TryDemo />}
+          <Card className={styles.card}>
+            <h2>{t.auth.signIn.title}</h2>
+            <RequestLinkForm destination={destination} chosen={chosen} />
+            <p className={styles.small}>{t.auth.home.invitationNote}</p>
+          </Card>
+        </div>
+      </div>
     </PublicPage>
   )
 }
