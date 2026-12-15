@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, type ConsultantErrorKey } from '../api/client'
 import { Button } from '../components/Button'
-import { Card, Empty, NoticeBox, SectionTitle } from '../components/Card'
+import { Card, NoticeBox, SectionTitle } from '../components/Card'
 import { Pill } from '../components/Pill'
 import type { CopyResult, JoinRequest } from '../state/context'
 import { useStore } from '../state/store'
@@ -38,11 +38,12 @@ export function AskingToJoin({ projectId, onApproved }: { projectId: string; onA
   // only while its dialog is open.
   const [fallback, setFallback] = useState<string | null>(null)
 
-  const load = async () => {
+  const load = async (refresh = false) => {
     try {
       const [on, list] = await Promise.all([store.joinAsking(projectId), store.listJoinRequests(projectId)])
       setAsking(on)
       setRequests(list)
+      if (refresh) setNote(list.length ? null : { tone: 'info', text: a.none })
     } catch (failure) {
       setNote(errorNote(failure))
     }
@@ -121,83 +122,85 @@ export function AskingToJoin({ projectId, onApproved }: { projectId: string; onA
 
   return (
     <>
-      <SectionTitle title={a.title} sub={a.sub} />
-      <Card>
-        <div className={styles.askingHead}>
+      <details className={styles.joinSettings}>
+        <summary>
+          {a.title}
           {asking !== null && <Pill tone={asking ? 'green' : 'neutral'}>{asking ? a.on : a.off}</Pill>}
-          <div className={styles.actions}>
-            {asking === false && (
+        </summary>
+        <p className={styles.hint}>{a.sub}</p>
+        <div className={styles.actions}>
+          {asking === false && (
+            <Button size="sm" icon="send" disabled={busy} onClick={() => void turnOn()}>
+              {a.turnOn}
+            </Button>
+          )}
+          {asking === true && (
+            <>
               <Button size="sm" icon="send" disabled={busy} onClick={() => void turnOn()}>
-                {a.turnOn}
+                {a.copyLink}
               </Button>
-            )}
-            {asking === true && (
-              <>
-                <Button size="sm" icon="send" disabled={busy} onClick={() => void turnOn()}>
-                  {a.copyLink}
-                </Button>
-                <Button size="sm" icon="reset" disabled={busy} onClick={() => setRenewing({ busy: false, error: null })}>
-                  {a.renew}
-                </Button>
-              </>
-            )}
-            {asking === true && (
-              <Button size="sm" icon="close" disabled={busy} onClick={() => void turnOff()}>
-                {a.turnOff}
+              <Button size="sm" icon="reset" disabled={busy} onClick={() => setRenewing({ busy: false, error: null })}>
+                {a.renew}
               </Button>
-            )}
-          </div>
+            </>
+          )}
+          {asking === true && (
+            <Button size="sm" icon="close" disabled={busy} onClick={() => void turnOff()}>
+              {a.turnOff}
+            </Button>
+          )}
         </div>
-        <p className={styles.hint}>{a.linkNote}</p>
-        <div role="status">{note && <NoticeBox tone={note.tone}>{note.text}</NoticeBox>}</div>
-      </Card>
-
-      <SectionTitle
-        title={a.waiting}
-        sub={a.waitingSub}
-        aside={
-          <Button size="sm" variant="quiet" icon="reset" onClick={() => void load()}>
-            {a.refresh}
-          </Button>
-        }
-      />
-      {requests?.length === 0 && <Empty>{a.none}</Empty>}
-      <ul className={styles.invitations}>
-        {requests?.map((request) => {
-          const warning = nameWarning(request)
-          return (
-            <li key={request.id}>
-              <Card className={styles.invitation}>
-                <div className={styles.name}>
-                  <strong>{request.name}</strong>
-                  <span className={styles.email}>{emailLine(request)}</span>
-                  <span title={request.device ?? undefined}>
-                    {deviceLabel(request.device)} · {fill(a.asked, { time: time(request.createdAt) })}
-                  </span>
-                </div>
-                {warning && <Pill tone="amber">{warning}</Pill>}
-                <div className={styles.actions}>
-                  <Button
-                    size="sm"
-                    icon="check"
-                    onClick={() => setDeciding({ kind: 'approve', request, busy: false, error: null })}
-                  >
-                    {a.approve}
-                  </Button>
-                  <Button
-                    size="sm"
-                    icon="close"
-                    className={styles.danger}
-                    onClick={() => setDeciding({ kind: 'reject', request, busy: false, error: null })}
-                  >
-                    {a.reject}
-                  </Button>
-                </div>
-              </Card>
-            </li>
-          )
-        })}
-      </ul>
+      </details>
+      <div role="status">{note && <NoticeBox tone={note.tone}>{note.text}</NoticeBox>}</div>
+      {requests?.length ? (
+        <section>
+          <SectionTitle
+            title={a.waiting}
+            sub={a.waitingSub}
+            aside={<Button size="sm" variant="quiet" icon="reset" onClick={() => void load(true)}>{a.refresh}</Button>}
+          />
+          <ul className={styles.invitations}>
+            {requests.map((request) => {
+              const warning = nameWarning(request)
+              return (
+                <li key={request.id}>
+                  <Card className={styles.invitation}>
+                    <div className={styles.name}>
+                      <strong>{request.name}</strong>
+                      <span className={styles.email}>{emailLine(request)}</span>
+                      <span title={request.device ?? undefined}>
+                        {deviceLabel(request.device)} · {fill(a.asked, { time: time(request.createdAt) })}
+                      </span>
+                    </div>
+                    {warning && <Pill tone="amber">{warning}</Pill>}
+                    <div className={styles.actions}>
+                      <Button
+                        size="sm"
+                        icon="check"
+                        onClick={() => setDeciding({ kind: 'approve', request, busy: false, error: null })}
+                      >
+                        {a.approve}
+                      </Button>
+                      <Button
+                        size="sm"
+                        icon="close"
+                        className={styles.danger}
+                        onClick={() => setDeciding({ kind: 'reject', request, busy: false, error: null })}
+                      >
+                        {a.reject}
+                      </Button>
+                    </div>
+                  </Card>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : (
+        <Button size="sm" variant="quiet" icon="reset" onClick={() => void load(true)}>
+          {a.refreshRequests}
+        </Button>
+      )}
 
       {renewing && (
         <ConfirmDialog

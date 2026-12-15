@@ -342,12 +342,12 @@ export function createApiSession(options: SessionOptions = {}) {
 
     // The room: the project and its conversations. A 404 or 401 is handled by the api
     // client (the "project gone" notice, or signing out) before it is thrown here.
-    async loadRoom(projectId: string): Promise<Room> {
+    async loadRoom(projectId: string, visit: 'room' | 'management' = 'room'): Promise<Room> {
       const [project, conversations] = await Promise.all([
         consultantApi.getProject(projectId),
         api.get<unknown>(`/projects/${encodeURIComponent(projectId)}/conversations`),
       ])
-      recordOpened(projectId)
+      if (visit === 'room') recordOpened(projectId)
       return {
         id: project.id,
         title: project.title,

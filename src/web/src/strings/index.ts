@@ -12,8 +12,8 @@ const stringsByLang: Record<Lang, Strings> = { en, tr }
 // whole screen stays in English there, whatever his language setting is.
 const consultantScreen = /^\/projects\/[^/]+\/(queue|notes)\/?$/
 
-// Burak's project form and People screen: /projects/new, /projects/<id>/edit, /projects/<id>/people.
-const projectScreens = /^\/projects\/(new|[^/]+\/(edit|people))\/?$/
+// The consultant's management pages share an English shell, even when the room is in Turkish.
+const projectScreens = /^\/projects\/(new|[^/]+\/(edit|people|idea-page|activity))\/?$/
 
 // Burak's project list is the home page ('/') when he is the one signed in.
 export function isEnglishOnly(pathname: string, consultant = false): boolean {

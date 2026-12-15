@@ -7,6 +7,7 @@ import { NoticeBox } from '../components/Card'
 import { Switch, TextArea, TextInput } from '../components/Field'
 import { DEFAULT_LANG } from '../languages'
 import type { ProjectDraft } from '../state/context'
+import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { fill } from '../strings'
 import { consultant as c } from '../strings/consultant'
@@ -21,6 +22,8 @@ export default function ProjectForm() {
   const { createProject, saveProject, getProject, deleteProject, uploadProjectImage, removeProjectImage, projectImageUrl } =
     useStore()
   const navigate = useNavigate()
+  const destination = projectId ? roomPath(projectId) : '/'
+  const instructions = useRef<HTMLDetailsElement>(null)
   const t = c.projectForm
   const [draft, setDraft] = useState<ProjectDraft | null>(projectId ? null : emptyDraft())
   // The saved titles: what must be typed to delete, whatever the form holds now.
@@ -139,14 +142,19 @@ export default function ProjectForm() {
     event.preventDefault()
     if (!draft || busy) return
     setShown(true)
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      if (instructions.current && Object.values(errors).includes('instructionsTooLong')) {
+        instructions.current.open = true
+      }
+      return
+    }
     setBusy(true)
     setFailure(null)
     try {
       const clean = cleanDraft(draft)
       if (projectId) await saveProject(projectId, clean)
       else await createProject(clean)
-      navigate('/')
+      navigate(destination)
     } catch (error) {
       setFailure(error instanceof ApiError ? error.consultantKey : 'generic')
       setBusy(false)
@@ -218,31 +226,31 @@ export default function ProjectForm() {
               label={t.consultLabel}
             />
           </section>
-          <section className={styles.group} aria-labelledby="project-instructions-title">
-            <h2 id="project-instructions-title" className={styles.groupTitle}>
-              {t.instructionsTitle}
-            </h2>
-            <p className={styles.hint}>{t.instructionsHint}</p>
-            {formGroups().map(({ lang, label }) => {
-              const error = shown ? message(errors[`instructions.${lang}`]) : null
-              return (
-                <div key={lang} className={styles.field}>
-                  <label htmlFor={`instructions-${lang}`}>{label}</label>
-                  <TextArea
-                    id={`instructions-${lang}`}
-                    rows={6}
-                    value={draft.instructions?.[lang] ?? ''}
-                    onChange={(event) => change('instructions', lang, event.target.value)}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={`instructions-${lang}-note`}
-                  />
-                  <p id={`instructions-${lang}-note`} className={error ? styles.error : styles.hint}>
-                    {error ?? fill(t.instructionsHintLimit, { max: limits.instructions })}
-                  </p>
-                </div>
-              )
-            })}
-          </section>
+          <details ref={instructions} className={styles.instructions}>
+            <summary className={styles.groupTitle}>{t.instructionsTitle}</summary>
+            <div className={styles.field}>
+              <p className={styles.hint}>{t.instructionsHint}</p>
+              {formGroups().map(({ lang, label }) => {
+                const error = shown ? message(errors[`instructions.${lang}`]) : null
+                return (
+                  <div key={lang} className={styles.field}>
+                    <label htmlFor={`instructions-${lang}`}>{label}</label>
+                    <TextArea
+                      id={`instructions-${lang}`}
+                      rows={6}
+                      value={draft.instructions?.[lang] ?? ''}
+                      onChange={(event) => change('instructions', lang, event.target.value)}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={`instructions-${lang}-note`}
+                    />
+                    <p id={`instructions-${lang}-note`} className={error ? styles.error : styles.hint}>
+                      {error ?? fill(t.instructionsHintLimit, { max: limits.instructions })}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </details>
           {editing && projectId && (
             <section className={styles.group} aria-labelledby="project-image-title">
               <h2 id="project-image-title" className={styles.groupTitle}>
@@ -301,7 +309,7 @@ export default function ProjectForm() {
             <Button variant="primary" type="submit" disabled={busy}>
               {busy ? t.saving : editing ? t.save : t.create}
             </Button>
-            <Button variant="quiet" to="/">
+            <Button variant="quiet" to={destination}>
               {t.cancel}
             </Button>
           </div>

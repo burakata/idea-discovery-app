@@ -195,7 +195,8 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
   const consultantItems: NavItem[] = isConsultant && room
     ? [
         { to: `${base}/people`, icon: 'people', label: t.nav.people },
-        { to: `${base}/idea-page`, icon: 'edit', label: c.nav.ideaPage },
+        { to: `${base}/edit`, icon: 'edit', label: c.projectForm.editTitle },
+        { to: `${base}/idea-page`, icon: 'idea', label: c.nav.ideaPage },
         ...(hasDiscussion(room)
           ? [{ to: `${base}/activity`, icon: 'activity' as const, label: c.nav.activity }]
           : []),

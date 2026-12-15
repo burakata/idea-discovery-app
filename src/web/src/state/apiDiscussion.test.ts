@@ -90,6 +90,16 @@ async function failureOf(run: Promise<unknown>): Promise<ApiError> {
 }
 
 describe('the discussion against the API', () => {
+  it('loads project navigation for management without recording a room visit', async () => {
+    const { session, calls } = await signedIn((url) => {
+      if (url === '/api/projects/p1/conversations') return json([])
+      return url === '/api/projects/p1' ? json({ id: 'p1', members: [] }) : undefined
+    })
+    const room = await session.loadRoom('p1', 'management')
+    expect(room.id).toBe('p1')
+    expect(calls.map((call) => call.url)).not.toContain('/api/projects/p1/opened')
+  })
+
   it('keeps recording the open room as opened while it is polled, at most once a minute', async () => {
     vi.useFakeTimers()
     try {

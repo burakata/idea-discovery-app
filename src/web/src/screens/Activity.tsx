@@ -98,16 +98,19 @@ function RunCard({ run }: { run: AgentRun }) {
           </p>
         )}
         <p>{fill(a.discussion, { number: String(run.conversationNumber) })}</p>
-        <p>
-          {[
-            read,
-            ...(context.leftOut > 0 ? [fill(a.leftOut, { count: String(context.leftOut) })] : []),
-            ...(context.summaryIncluded ? [a.summaryIncluded] : []),
-            ...(context.instructionsVersion !== null
-              ? [fill(a.instructions, { version: String(context.instructionsVersion) })]
-              : []),
-          ].join(' · ')}
-        </p>
+        <details className={styles.details}>
+          <summary>{a.details}</summary>
+          <p>
+            {[
+              read,
+              ...(context.leftOut > 0 ? [fill(a.leftOut, { count: String(context.leftOut) })] : []),
+              ...(context.summaryIncluded ? [a.summaryIncluded] : []),
+              ...(context.instructionsVersion !== null
+                ? [fill(a.instructions, { version: String(context.instructionsVersion) })]
+                : []),
+            ].join(' · ')}
+          </p>
+        </details>
         <p>
           {[
             ...(run.createdAt ? [fill(a.asked, { time: time(run.createdAt) })] : []),

@@ -11,6 +11,14 @@ describe('screenLang', () => {
     }
   })
 
+  it('keeps management navigation in English without changing the language of the discussion', () => {
+    for (const page of ['people', 'edit', 'idea-page', 'activity']) {
+      expect(screenLang('/projects/shop/' + page, 'tr', true)).toBe('en')
+      expect(screenLang('/projects/shop/' + page + '/', 'tr', true)).toBe('en')
+    }
+    expect(screenLang('/projects/shop/discussion', 'tr', true)).toBe('tr')
+  })
+
   it('uses the viewer language on the room screens, even for a project called queue or notes', () => {
     for (const path of [
       '/projects/idea',
