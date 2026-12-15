@@ -88,7 +88,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   8. As Burak, the project list also shows the empty example project.
   9. As Burak, press **Create project**, fill in the title and introduction
      in English and Turkish (and, if you like, the optional instructions for the AI assistant), then open **People** on the project you just
-     created (or the example project): invite a new
+     created (or the example project). Expand **Invite someone** and invite a new
      address (the invitation appears; nothing is sent) and an existing one
      such as `tom@example.test` (the demo people's addresses are
      `<name>@example.test`, so Tom is added at once), copy a link (a labelled

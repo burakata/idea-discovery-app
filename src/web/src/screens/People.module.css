@@ -10,7 +10,7 @@
 
 .layout {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-6);
 }
 
 .column {
@@ -21,7 +21,36 @@
   margin-top: 0;
 }
 
-.rows,
+.invite summary,
+.history summary {
+  width: fit-content;
+  min-height: var(--size-touch);
+  padding: var(--space-3) 0;
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.invite summary {
+  padding-inline: var(--space-4);
+  color: var(--color-paper);
+  background: var(--color-accent);
+  border-radius: var(--radius-md);
+}
+
+.invite[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.history {
+  margin-top: var(--space-3);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .invitations {
   display: grid;
   gap: var(--space-4);
@@ -29,8 +58,6 @@
 }
 
 .row {
-  display: grid;
-  gap: var(--space-3);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--color-line);
 }
@@ -40,12 +67,37 @@
   border-bottom: 0;
 }
 
-/* Details on their own line at full width; the actions wrap below them. */
 .who {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  min-width: 0;
+  min-height: var(--size-touch);
+  cursor: pointer;
+  list-style: none;
+}
+
+.who::-webkit-details-marker {
+  display: none;
+}
+
+.who > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-accent);
+}
+
+details[open] > .who > svg {
+  transform: rotate(180deg);
+}
+
+.row .actions,
+.destructive {
+  margin-top: var(--space-3);
+}
+
+.destructive {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 .name {
@@ -70,7 +122,8 @@
   color: var(--color-muted-strong);
 }
 
-.actions {
+.actions,
+.destructive {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -168,6 +221,11 @@
     grid-template-columns: 1fr 1fr;
     gap: var(--space-7);
     align-items: start;
+  }
+
+  .members {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 
