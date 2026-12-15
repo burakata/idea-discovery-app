@@ -551,7 +551,7 @@ export interface Store {
   signOut: () => Promise<void>
   // A project's room, for the idea page and the shared summary (M1 PR 8a). Throws an
   // ApiError: a 404 when the project is gone or the person is not in it.
-  loadRoom: (projectId: string) => Promise<Room>
+  loadRoom: (projectId: string, visit?: 'room' | 'management') => Promise<Room>
   // The idea page's own content (job flow, similar businesses, what is still unclear, and the
   // understanding). A failed read throws an ApiError; the page says so and never shows an empty one.
   loadIdea: (projectId: string, summary?: SummaryStatement[]) => Promise<IdeaPageContent>

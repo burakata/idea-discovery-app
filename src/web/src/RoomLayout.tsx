@@ -33,7 +33,11 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
 
   // Burak's drafts, read for his queue and its badge. Owners never ask for them.
   const shown = room?.id === projectId ? room : null
-  const editingIdea = useMatch('/projects/:projectId/idea-page') !== null
+  const editingIdea = !!useMatch('/projects/:projectId/idea-page')
+  const editingProject = !!useMatch('/projects/:projectId/edit')
+  const managingPeople = !!useMatch('/projects/:projectId/people')
+  // Showing navigation on a management page must not dismiss a waiting reminder.
+  const visit = editingIdea || editingProject || managingPeople ? 'management' : 'room'
   const drafts = useDraftFeed(
     projectId,
     draftFeedEnabled(me, shown, editingIdea),
@@ -61,7 +65,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
   // Burak approved) shows at once. The old room stays on screen meanwhile.
   useEffect(() => {
     let current = true
-    loadRoom(projectId).then(
+    loadRoom(projectId, visit).then(
       (loaded) => {
         if (!current) return
         setRoom(loaded)
@@ -76,7 +80,7 @@ export function RoomLayout({ queueCount }: { queueCount?: number }) {
     }
     // The demo's loadRoom changes identity on every change of its state; only the place and
     // the viewer matter.
-  }, [projectId, pathname, me?.id, attempt])
+  }, [projectId, pathname, me?.id, attempt, visit])
 
   // The project is gone, or this person is not in it. The api client has set the notice.
   // A 401 signs the person out, and the signed-in route above sends them home.
