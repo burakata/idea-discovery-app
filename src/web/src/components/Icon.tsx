@@ -18,6 +18,7 @@ import {
   Languages,
   LayoutGrid,
   Lightbulb,
+  LockKeyhole,
   LogOut,
   MessagesSquare,
   NotebookPen,
@@ -35,6 +36,7 @@ import {
 // The one icon set for the whole app. Add icons here, never inline.
 const icons = {
   brand: Compass,
+  lock: LockKeyhole,
   idea: Lightbulb,
   discussion: MessagesSquare,
   summary: ClipboardList,
