@@ -19,7 +19,7 @@ const tr: Strings = {
     discussion: 'Sohbet',
     summary: 'Ortak özet',
     projects: 'Projeler',
-    forYou: 'Sizin için',
+    manage: 'Yönet',
     people: 'Kişiler',
   },
   status: {

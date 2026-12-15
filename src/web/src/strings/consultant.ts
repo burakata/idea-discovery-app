@@ -7,12 +7,8 @@ export const consultant = {
     queue: 'Waiting for you',
     notes: 'Private notes',
     activity: 'AI activity',
-    // Short labels for the link strip on phones.
-    queueShort: 'Waiting',
-    notesShort: 'Notes',
-    activityShort: 'Activity',
+    review: 'Review drafts',
     ideaPage: 'Idea page',
-    ideaPageShort: 'Idea page',
     waiting: 'waiting for you',
   },
   languages: {

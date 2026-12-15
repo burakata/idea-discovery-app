@@ -45,14 +45,12 @@ interface NavItem {
   to: string
   icon: IconName
   label: string
-  // Used in the link strip on phones, where space is short.
-  short?: string
   end?: boolean
   count?: number
   countLabel?: string
 }
 
-function NavList({ items, className, compact }: { items: NavItem[]; className: string; compact?: boolean }) {
+function NavList({ items, className }: { items: NavItem[]; className: string }) {
   return (
     <nav className={className}>
       {items.map((item) => (
@@ -63,11 +61,35 @@ function NavList({ items, className, compact }: { items: NavItem[]; className: s
           className={({ isActive }) => (isActive ? styles.active : undefined)}
         >
           <Icon name={item.icon} />
-          <span>{compact ? (item.short ?? item.label) : item.label}</span>
+          <span>{item.label}</span>
           {item.count !== undefined && <CountBadge count={item.count} label={item.countLabel ?? ''} />}
         </NavLink>
       ))}
     </nav>
+  )
+}
+
+function ManageMenu({ items }: { items: NavItem[] }) {
+  const { t } = useT()
+  const { open, setOpen, root } = useMenu()
+  const panelId = useId()
+  return (
+    <div
+      className={styles.account}
+      ref={root}
+      onBlur={({ currentTarget, relatedTarget }) => {
+        if (relatedTarget && !currentTarget.contains(relatedTarget)) setOpen(false)
+      }}
+    >
+      <Button variant="quiet" iconRight="chevron" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
+        {t.nav.manage}
+      </Button>
+      {open && (
+        <div className={styles.accountMenu} id={panelId}>
+          <NavList items={items} className={styles.manageLinks} />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -167,30 +189,21 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
 
   // Burak's own items. People and the project list follow his language setting; the queue and
   // private notes are English only, and the notes are the demo's until the API has them.
-  const consultantItems: NavItem[] = room
+  const review: NavItem[] = isConsultant && room && hasDiscussion(room)
+    ? [{ to: `${base}/queue`, icon: 'queue', label: c.nav.review, count: queueCount, countLabel: c.nav.waiting }]
+    : []
+  const consultantItems: NavItem[] = isConsultant && room
     ? [
-        { to: `${base}/people`, icon: 'people', label: t.nav.people, short: t.nav.people },
-        { to: `${base}/idea-page`, icon: 'edit', label: c.nav.ideaPage, short: c.nav.ideaPageShort },
+        { to: `${base}/people`, icon: 'people', label: t.nav.people },
+        { to: `${base}/idea-page`, icon: 'edit', label: c.nav.ideaPage },
         ...(hasDiscussion(room)
-          ? [
-              {
-                to: `${base}/queue`,
-                icon: 'queue' as const,
-                label: c.nav.queue,
-                short: c.nav.queueShort,
-                count: queueCount,
-                countLabel: c.nav.waiting,
-              },
-            ]
-          : []),
-        ...(hasDiscussion(room)
-          ? [{ to: `${base}/activity`, icon: 'activity' as const, label: c.nav.activity, short: c.nav.activityShort }]
+          ? [{ to: `${base}/activity`, icon: 'activity' as const, label: c.nav.activity }]
           : []),
         ...(__DEMO__ && hasDiscussion(room)
-          ? [{ to: `${base}/notes`, icon: 'notes' as const, label: c.nav.notes, short: c.nav.notesShort }]
+          ? [{ to: `${base}/notes`, icon: 'notes' as const, label: c.nav.notes }]
           : []),
         // Back to the list; on the list itself the sections already hold it.
-        { to: '/', icon: 'rooms', label: t.nav.projects, short: t.nav.projects, end: true },
+        { to: '/', icon: 'rooms', label: t.nav.projects, end: true },
       ]
     : []
 
@@ -256,7 +269,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
                 {conversationLine && <small>{conversationLine}</small>}
               </div>
             </div>
-            <NavList items={sections} className={styles.nav} />
+            <NavList items={[...sections, ...review]} className={styles.nav} />
             {!isConsultant && (
               <NavList items={[{ to: '/projects', icon: 'rooms', label: t.nav.projects, end: true }]} className={styles.nav} />
             )}
@@ -267,7 +280,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
 
         {isConsultant && consultantItems.length > 0 && (
           <div>
-            <div className={styles.label}>{t.nav.forYou}</div>
+            <div className={styles.label}>{t.nav.manage}</div>
             <NavList items={consultantItems} className={styles.nav} />
           </div>
         )}
@@ -327,7 +340,12 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
           </div>
         </header>
 
-        {isConsultant && room && <NavList items={consultantItems} className={styles.strip} compact />}
+        {isConsultant && room && (
+          <div className={styles.strip}>
+            {review.length > 0 && <NavList items={review} className={styles.review} />}
+            <ManageMenu key={location.key} items={consultantItems} />
+          </div>
+        )}
 
         {actionError && (
           <div className={styles.alert} role="alert">

@@ -26,7 +26,7 @@ const en = {
     summary: 'Shared summary',
     projects: 'Projects',
     // Burak's own links inside a room.
-    forYou: 'For you',
+    manage: 'Manage',
     people: 'People',
   },
   status: {
