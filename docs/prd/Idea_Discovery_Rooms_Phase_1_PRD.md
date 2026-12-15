@@ -116,7 +116,7 @@ A project-level knowledge area stores approved summaries and links to prior conv
 **Before a room: the home page.**
 - Someone who is not signed in sees a neutral page:
   - the app's name;
-  - one or two sentences on what it is for;
+  - a short introduction to the private discussion and how to check the shared summary;
   - an email field to request a link and a six-digit code, with a resend countdown and a way to correct the address;
   - a note that signing in needs the consultant's invitation;
   - the EN | TR switch.
