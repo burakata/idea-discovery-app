@@ -64,6 +64,11 @@ and show project sections as content becomes available. A question preview
 uses the published wording and its translation when available. Keep the
 discussion and shared summary accessible in the normal navigation.
 
+## People
+Offer Invite someone first. Show open invitations and keep past ones folded.
+Each member's name opens their actions. Separate removal and account deletion
+from sign-in controls. Keep join requests visible even when asking is off.
+
 ## Replying
 - In the first empty discussion, give the owner a short writing prompt
   outside the message history. The consultant can write the opening or

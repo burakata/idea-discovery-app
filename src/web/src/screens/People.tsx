@@ -6,9 +6,11 @@ import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { Card, Empty, NoticeBox, SectionTitle } from '../components/Card'
 import { Select, TextInput } from '../components/Field'
+import { Icon } from '../components/Icon'
 import { Pill } from '../components/Pill'
 import { DEFAULT_LANG, LANG_LABELS, LANGS, type Lang } from '../languages'
 import type { CopyResult, Invitation, Member, ProjectDetails } from '../state/context'
+import { roomPath } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
 import { consultant as c } from '../strings/consultant'
@@ -32,7 +34,7 @@ const errorNote = (failure: unknown): Note => ({ tone: 'amber', text: c.errors[k
 export default function People() {
   const { projectId = '' } = useParams()
   const store = useStore()
-  const { time, pick } = useT()
+  const { time, pick, t } = useT()
   const [project, setProject] = useState<ProjectDetails | null>(null)
   const [invitations, setInvitations] = useState<Invitation[] | null>(null)
   const [gone, setGone] = useState(false)
@@ -105,6 +107,7 @@ export default function People() {
     setListNote(null)
     try {
       await store.revokeInvitation(invitation.id)
+      setInviteNote((note) => note?.tone === 'info' ? null : note)
       setListNote({ tone: 'info', text: p.invitationRevoked })
     } catch (failure) {
       setListNote(errorNote(failure))
@@ -140,6 +143,36 @@ export default function People() {
   }
 
   const myId = store.me?.id
+  const open = invitations?.filter((item) => item.state === 'open') ?? []
+  const past = invitations?.filter((item) => item.state !== 'open') ?? []
+  const invitationList = (items: Invitation[]) => (
+    <ul className={styles.invitations}>
+      {items.map((invitation) => (
+        <li key={invitation.id}>
+          <Card className={styles.invitation}>
+            <div className={styles.name}>
+              <strong>{invitation.displayName}</strong>
+              <span className={styles.email}>{invitation.email}</span>
+              <span>
+                {LANG_LABELS[invitation.language].full} · {fill(p.sentOn, { time: time(invitation.createdAt) })}
+              </span>
+            </div>
+            <Pill tone={stateTone[invitation.state]}>{p.states[invitation.state]}</Pill>
+            {invitation.state === 'open' && (
+              <div className={styles.actions}>
+                <Button size="sm" icon="send" onClick={() => void copyInvitation(invitation)}>
+                  {p.copyLink}
+                </Button>
+                <Button size="sm" icon="close" onClick={() => void revoke(invitation)}>
+                  {p.revoke}
+                </Button>
+              </div>
+            )}
+          </Card>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
     <Page>
@@ -148,10 +181,10 @@ export default function People() {
         sub={project ? pick(project.title).text : undefined}
         aside={
           <div className={styles.titleActions}>
-            <Button variant="quiet" icon="back" to="/">
-              {p.back}
+            <Button variant="quiet" icon="back" to={roomPath(projectId)}>
+              {t.projects.open}
             </Button>
-            <Button icon="edit" to={`/projects/${encodeURIComponent(projectId)}/edit`}>
+            <Button icon="edit" to={roomPath(projectId, 'edit')}>
               {p.edit}
             </Button>
           </div>
@@ -168,95 +201,79 @@ export default function People() {
       {project && (
         <div className={styles.layout}>
           <div className={styles.column}>
+            <details className={styles.invite}>
+              <summary>{p.inviteTitle}</summary>
+              <InviteForm projectId={projectId} setNote={setInviteNote} onSent={reload} />
+            </details>
+            <div role="status">{inviteNote && <NoticeBox tone={inviteNote.tone}>{inviteNote.text}</NoticeBox>}</div>
+            <SectionTitle title={p.invitations} />
+            <div role="status">{listNote && <NoticeBox tone={listNote.tone}>{listNote.text}</NoticeBox>}</div>
+            {open.length ? invitationList(open) : <Empty>{p.noInvitations}</Empty>}
+            {past.length > 0 && (
+              <details className={styles.history}>
+                <summary>{p.pastInvitations} ({past.length})</summary>
+                {invitationList(past)}
+              </details>
+            )}
+          </div>
+          <div className={`${styles.column} ${styles.members}`}>
             <SectionTitle title={p.members} sub={p.membersSub} />
             <Card>
               <div role="status">{memberNote && <NoticeBox tone={memberNote.tone}>{memberNote.text}</NoticeBox>}</div>
               <ul className={styles.rows}>
                 {project.members.map((member) => (
                   <li key={member.userId} className={styles.row}>
-                    <div className={styles.who}>
-                      <Avatar name={member.displayName} tone={member.role === 'consultant' ? 'consultant' : 'owner'} />
-                      <div className={styles.name}>
-                        <strong>
-                          {member.displayName}
-                          {member.userId === myId && <span className={styles.you}> ({p.you})</span>}
-                        </strong>
-                        <span>{p.roles[member.role]}</span>
-                        {member.email && <span className={styles.email}>{member.email}</span>}
+                    <details>
+                      <summary className={styles.who}>
+                        <Avatar name={member.displayName} tone={member.role === 'consultant' ? 'consultant' : 'owner'} />
+                        <span className={styles.name}>
+                          <strong>
+                            {member.displayName}
+                            {member.userId === myId && <span className={styles.you}> ({p.you})</span>}
+                          </strong>
+                          <span>{p.roles[member.role]}</span>
+                          {member.email && <span className={styles.email}>{member.email}</span>}
+                        </span>
+                        <Icon name="chevron" />
+                      </summary>
+                      <div className={styles.actions}>
+                        {canCopySignInLink(member, myId) && (
+                          <Button size="sm" icon="send" onClick={() => void copyMember(member)}>
+                            {p.copySignInLink}
+                          </Button>
+                        )}
+                        <Button size="sm" icon="people" onClick={() => setSessionsOf(member)}>
+                          {p.signIns}
+                        </Button>
                       </div>
-                    </div>
-                    <div className={styles.actions}>
-                      {canCopySignInLink(member, myId) && (
-                        <Button size="sm" icon="send" onClick={() => void copyMember(member)}>
-                          {p.copySignInLink}
-                        </Button>
-                      )}
-                      <Button size="sm" icon="people" onClick={() => setSessionsOf(member)}>
-                        {p.signIns}
-                      </Button>
                       {canRemove(member, myId) && (
-                        <Button
-                          size="sm"
-                          icon="remove"
-                          className={styles.danger}
-                          onClick={() => setRemoving({ member, busy: false, error: null })}
-                        >
-                          {p.remove}
-                        </Button>
+                        <div className={styles.destructive}>
+                          <Button
+                            size="sm"
+                            icon="remove"
+                            className={styles.danger}
+                            onClick={() => setRemoving({ member, busy: false, error: null })}
+                          >
+                            {p.remove}
+                          </Button>
+                          <Button
+                            size="sm"
+                            icon="remove"
+                            className={styles.danger}
+                            onClick={() => setDeleting({ member, withMessages: false, busy: false, error: null })}
+                          >
+                            {p.deleteAccount}
+                          </Button>
+                        </div>
                       )}
-                      {/* Offered for the same people as removal: never Burak himself. */}
-                      {canRemove(member, myId) && (
-                        <Button
-                          size="sm"
-                          icon="remove"
-                          className={styles.danger}
-                          onClick={() => setDeleting({ member, withMessages: false, busy: false, error: null })}
-                        >
-                          {p.deleteAccount}
-                        </Button>
-                      )}
-                    </div>
+                    </details>
                   </li>
                 ))}
               </ul>
             </Card>
-
-            <AskingToJoin projectId={projectId} onApproved={reload} />
           </div>
-
           <div className={styles.column}>
-            <SectionTitle title={p.inviteTitle} sub={p.inviteSub} />
-            <InviteForm projectId={projectId} note={inviteNote} setNote={setInviteNote} onSent={reload} />
-
-            <SectionTitle title={p.invitations} sub={p.invitationsSub} />
-            <div role="status">{listNote && <NoticeBox tone={listNote.tone}>{listNote.text}</NoticeBox>}</div>
-            {invitations?.length === 0 && <Empty>{p.noInvitations}</Empty>}
-            <ul className={styles.invitations}>
-              {invitations?.map((invitation) => (
-                <li key={invitation.id}>
-                  <Card className={styles.invitation}>
-                    <div className={styles.name}>
-                      <strong>{invitation.displayName}</strong>
-                      <span className={styles.email}>{invitation.email}</span>
-                      <span>
-                        {LANG_LABELS[invitation.language].full} · {fill(p.sentOn, { time: time(invitation.createdAt) })}
-                      </span>
-                    </div>
-                    <Pill tone={stateTone[invitation.state]}>{p.states[invitation.state]}</Pill>
-                    {invitation.state === 'open' && (
-                      <div className={styles.actions}>
-                        <Button size="sm" icon="send" onClick={() => void copyInvitation(invitation)}>
-                          {p.copyLink}
-                        </Button>
-                        <Button size="sm" icon="close" onClick={() => void revoke(invitation)}>
-                          {p.revoke}
-                        </Button>
-                      </div>
-                    )}
-                  </Card>
-                </li>
-              ))}
-            </ul>
+            <AskingToJoin projectId={projectId} onApproved={reload} />
           </div>
         </div>
       )}
@@ -310,12 +327,10 @@ export default function People() {
 
 function InviteForm({
   projectId,
-  note,
   setNote,
   onSent,
 }: {
   projectId: string
-  note: Note | null
   setNote: (note: Note | null) => void
   onSent: () => Promise<void>
 }) {
@@ -352,6 +367,7 @@ function InviteForm({
   return (
     <Card>
       <form className={styles.form} onSubmit={submit} noValidate>
+        <p className={styles.hint}>{p.inviteSub}</p>
         <label htmlFor="invite-email">{p.emailLabel}</label>
         <TextInput
           id="invite-email"
@@ -379,7 +395,6 @@ function InviteForm({
         <p id="invite-language-hint" className={styles.hint}>
           {p.languageHint}
         </p>
-        <div role="status">{note && <NoticeBox tone={note.tone}>{note.text}</NoticeBox>}</div>
         <div>
           <Button variant="primary" type="submit" disabled={busy}>
             {busy ? p.inviting : p.inviteSubmit}
