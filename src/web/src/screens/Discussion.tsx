@@ -244,7 +244,11 @@ function Thread({ room }: { room: Room }) {
     composerShown, isConsultant, off, mention: askLeadIn === number, sending, chosenLabel,
   })
   const picked = canAnswer ? chosen : undefined
-  const hasDraft = !isConsultant && draft.number === number && !!(draft.text.trim() || choice)
+  const ownDraft = !isConsultant && draft.number === number
+  const hasDraft = ownDraft && !!(draft.text.trim() || choice)
+  const draftNotice = ownDraft && draft.saveFailed
+    ? (hasDraft ? t.discussion.draftFailed : t.discussion.clearFailed)
+    : hasDraft && !unresolved ? t.discussion.localDraft : null
   const placeholder = choice
     ? t.discussion.answerNoteLabel
     : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
@@ -778,9 +782,9 @@ function Thread({ room }: { room: Room }) {
                 {asking && <span id="question-audience" role="status">{t.discussion.questionAudience}</span>}
               </div>
             )}
-            {hasDraft && !sending && !unresolved && (
+            {draftNotice && !sending && (
               <p className={draft.saveFailed ? styles.storageError : styles.draftNote} role="status">
-                {draft.saveFailed ? t.discussion.draftFailed : t.discussion.localDraft}
+                {draftNotice}
               </p>
             )}
             <TextArea

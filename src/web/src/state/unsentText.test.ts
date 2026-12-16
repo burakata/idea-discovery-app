@@ -24,6 +24,10 @@ describe('unsent answers', () => {
   it('reports local storage failures instead of claiming the reply was saved', () => {
     expect(saveDraft(here, answer, fakeStorage())).toBe(true)
     expect(saveDraft(here, plain('Hello'), broken)).toBe(false)
+    const storage = fakeStorage()
+    saveDraft(here, answer, storage)
+    expect(saveDraft(here, plain(''), { ...storage, removeItem: refuse })).toBe(false)
+    expect(readDraft(here, storage)).toEqual(answer)
     expect(saveDraft(here, answer, { ...fakeStorage(), setItem: refuse })).toBe(false)
   })
 

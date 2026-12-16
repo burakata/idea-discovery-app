@@ -243,6 +243,7 @@ const en = {
     // Once, above the message box.
     localDraft: 'Draft saved on this device · Not sent',
     draftFailed: 'Draft not saved. Keep this page open until you send it.',
+    clearFailed: 'The draft could not be cleared on this device. It may reappear when you reload.',
     audience: 'Everyone in this project can read your reply.',
     readersNote: 'Everyone in this discussion can read your messages.',
     replyMayFollow: 'Sent. A reply may appear here later; there’s no need to wait.',
@@ -341,7 +342,7 @@ const en = {
     early: 'Early interpretations',
     reviewOne: '1 point needs your feedback.',
     reviewMany: '{count} points need your feedback.',
-    reviewDone: 'You’ve reviewed all the current points.',
+    reviewDone: 'You’ve given feedback on all the points up for review.',
     reviewTitle: 'For your review',
     needsReview: 'Please check this',
     saved: 'Your feedback is saved.',
