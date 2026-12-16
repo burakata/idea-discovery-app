@@ -192,7 +192,7 @@ function IdeaScreen({ room }: { room: Room }) {
 
       {content === undefined && <p role="status">{t.app.loading}</p>}
       {content === null && <NoticeBox tone="amber">{t.idea.loadFailed}</NoticeBox>}
-      {owner && content && !printable && <Empty>{t.idea.awaitingReview}</Empty>}
+      {owner && content && content.understanding.length === 0 && <Empty>{t.idea.awaitingReview}</Empty>}
       {content && (!owner || steps.length > 0) && (
         <>
           <SectionTitle
