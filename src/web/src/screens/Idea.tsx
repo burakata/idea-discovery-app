@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Page, RoomSummaryContext } from '../components/AppShell'
+import { Page } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { Card, Empty, NoticeBox, SectionTitle } from '../components/Card'
 import { HeroArt } from '../components/HeroArt'
@@ -8,21 +8,25 @@ import { Icon } from '../components/Icon'
 import { JobFlow } from '../components/JobFlow'
 import { TranslationLine } from '../components/MessageBubble'
 import { Pill } from '../components/Pill'
-import type { IdeaPageContent, Room, RoomMessage } from '../state/context'
+import type { Room, RoomMessage, SummaryStatement } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation, showsHeroImage } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { readDraft } from '../state/unsentText'
 import { ownerStep } from './ideaRules'
 import { hasPrintContent } from './printRules'
+import { useSharedSummary } from './useSharedSummary'
 import { fill, useT } from '../strings'
 import styles from './Idea.module.css'
 
 // Remount on project, person, discussion or saved language changes. Only keep the latest
 // public message. The question itself stays in the discussion, where the owner can answer.
-function OwnerAction({ room, userId }: { room: Room; userId: string }) {
+function OwnerAction({ room, userId, summary }: {
+  room: Room
+  userId: string
+  summary: SummaryStatement[] | null | undefined
+}) {
   const { t, translationOf } = useT()
   const { readMessages } = useStore()
-  const summary = useContext(RoomSummaryContext)
   const conversation = shownConversation(room.conversations)
   const number = conversation?.state === 'active' ? conversation.number : undefined
   const [hasDraft] = useState(() => {
@@ -87,30 +91,19 @@ function OwnerAction({ room, userId }: { room: Room; userId: string }) {
 // introduction and content, and the app's own text around them.
 export default function Idea() {
   const room = useOutletContext<Room>()
+  const { me } = useStore()
+  return <IdeaScreen key={JSON.stringify([room.id, me?.id])} room={room} />
+}
+
+function IdeaScreen({ room }: { room: Room }) {
   const { t, pick } = useT()
-  const { projectImageUrl, loadIdea, me, languageSaves } = useStore()
-  const summary = useContext(RoomSummaryContext)
+  const { projectImageUrl, me, languageSaves } = useStore()
+  const { statements, failed, content } = useSharedSummary(room.id, 'idea')
   const owner = me && !me.isConsultant ? me : null
   const conversation = shownConversation(room.conversations)
   // The version that failed to load: that image is replaced by the illustration.
   const [failedVersion, setFailedVersion] = useState<string | null>(null)
 
-  // The page's own content, read for this project. Until it is read, or when it cannot be, the page
-  // says so: never an empty page that reads as "nothing here".
-  const [read, setRead] = useState<{ summary: typeof summary; content: IdeaPageContent | null }>()
-  useEffect(() => {
-    if (!summary) return
-    let current = true
-    loadIdea(room.id, summary).then(
-      (content) => current && setRead({ summary, content }),
-      () => current && setRead({ summary, content: null }),
-    )
-    return () => {
-      current = false
-    }
-    // The demo's loadIdea changes identity with its state, and the page then reads again.
-  }, [room.id, summary, loadIdea])
-  const content = summary && (read?.summary === summary ? read.content : undefined)
   const printable = !!content && hasPrintContent(content, content.hasStatements)
   const heroVersion = showsHeroImage(room.imageVersion, failedVersion) ? room.imageVersion : null
   const needsConfirmation = <Pill tone="amber">{t.status.needsConfirmation}</Pill>
@@ -139,6 +132,7 @@ export default function Idea() {
               key={JSON.stringify([owner.id, room.id, conversation?.number, conversation?.state, languageSaves])}
               room={room}
               userId={owner.id}
+              summary={statements ?? (failed ? null : undefined)}
             />
           ) : hasDiscussion(room) && (
             <div className={styles.actions}>
@@ -198,6 +192,7 @@ export default function Idea() {
 
       {content === undefined && <p role="status">{t.app.loading}</p>}
       {content === null && <NoticeBox tone="amber">{t.idea.loadFailed}</NoticeBox>}
+      {owner && content && content.understanding.length === 0 && <Empty>{t.idea.awaitingReview}</Empty>}
       {content && (!owner || steps.length > 0) && (
         <>
           <SectionTitle

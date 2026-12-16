@@ -62,7 +62,7 @@ function SummaryScreen({ room }: { room: Room }) {
   const [unsent, setUnsent] = useState<string | null>(null)
   const [removing, setRemoving] = useState<SummaryStatement | null>(null)
   const [busy, setBusy] = useState(false)
-  const { statements, failed, reload } = useSharedSummary(room.id, !!open || !!removing || busy)
+  const { statements, failed, reload } = useSharedSummary(room.id, 'summary', !!open || !!removing || busy)
   // Where the last refusal belongs: a statement's id, or the add form's.
   const [problem, setProblem] = useState<{ at: string; text: string } | null>(null)
   const [removeError, setRemoveError] = useState<ConsultantErrorKey | null>(null)

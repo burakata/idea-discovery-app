@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, NavLink, useLocation, useMatch } from 'react-router-dom'
-import type { Room, SummaryStatement } from '../state/context'
+import type { Room } from '../state/context'
 import { hasDiscussion, roomPath, shownConversation } from '../state/roomRules'
 import { useStore } from '../state/store'
 import { fill, useT } from '../strings'
@@ -19,8 +19,9 @@ import styles from './AppShell.module.css'
 // should not bring it back. Keep the flag in memory, separate from the room's address.
 export const BookmarkContext = createContext<RefObject<boolean> | null>(null)
 
-// The idea page reuses the read behind the header pill. Undefined is loading, null is a failed read.
-export const RoomSummaryContext = createContext<SummaryStatement[] | null | undefined>(undefined)
+// The idea and summary pages already read these points. Keep the header pill in sync
+// with those reads instead of asking for a second, potentially stale copy.
+export const RoomSummaryContext = createContext<((hasPoints: boolean) => void) | null>(null)
 
 function BookmarkHelp({ to }: { to: string }) {
   const pending = useContext(BookmarkContext)
@@ -221,29 +222,31 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
   const onIdea = useMatch('/projects/:projectId') !== null
   const onSection = onIdea || sections.some((section) => section.to === pathname.replace(/\/+$/, ''))
 
-  // A return from the summary starts a fresh read, even if a previous one is still in flight.
+  const onDiscussion = !!useMatch('/projects/:projectId/discussion')
   const latest = useRef(store)
   latest.current = store
   const [read, setRead] = useState<{
     location: typeof location
     roomId: string
     userId: string
-    rows: SummaryStatement[] | null
+    hasPoints: boolean
   }>()
   const roomId = room?.id
   const userId = me?.id
-  const summary = read?.location === location && read.roomId === roomId && read.userId === userId ? read.rows : undefined
+  const hasPoints = read?.location === location && read.roomId === roomId && read.userId === userId && read.hasPoints
+  const reportSummary = useCallback((hasPoints: boolean) => {
+    if (roomId && userId) setRead({ location, roomId, userId, hasPoints })
+  }, [location, roomId, userId])
   useEffect(() => {
-    if (!roomId || !onSection || !userId) return
+    if (!roomId || !onDiscussion || !userId) return
     let current = true
-    const save = (rows: SummaryStatement[] | null) => {
-      if (current) setRead({ location, roomId, userId, rows })
-    }
-    latest.current.loadSummary(roomId).then(save, () => save(null))
+    latest.current.loadSummary(roomId).then((rows) => {
+      if (current) reportSummary(rows.length > 0)
+    }, () => {})
     return () => {
       current = false
     }
-  }, [roomId, onSection, location, userId])
+  }, [roomId, onDiscussion, reportSummary, userId])
 
   return (
     <div className={styles.shell}>
@@ -315,7 +318,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
                 </span>
               </span>
             )}
-            {onSection && room && !!summary?.length && (
+            {onSection && room && hasPoints && (
               <span className={styles.status}>
                 <Pill tone="amber">{t.status.draft}</Pill>
               </span>
@@ -358,7 +361,7 @@ export function AppShell({ room, queueCount = 0, alert, children }: ShellProps) 
         {room && !isConsultant && onSection && <BookmarkHelp key={pathname} to={base} />}
 
         <div className={styles.content}>
-          <RoomSummaryContext.Provider value={summary}>{children}</RoomSummaryContext.Provider>
+          <RoomSummaryContext.Provider value={reportSummary}>{children}</RoomSummaryContext.Provider>
         </div>
 
         {room && <NavList items={sections} className={styles.bottomNav} />}

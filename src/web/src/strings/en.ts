@@ -190,6 +190,7 @@ const en = {
     continue: 'Continue discussion',
     read: 'Read discussion',
     caughtUp: 'You’re up to date.',
+    awaitingReview: 'An outline of your idea will appear here once your consultant reviews and shares it.',
     purposeTitle: 'What this is for',
     purposePoints: [
       'Put the idea into simple words together',
@@ -359,6 +360,7 @@ const en = {
     cancel: 'Cancel',
     empty: 'Nothing here yet.',
     nothingShared: 'Nothing has been shared yet.',
+    awaitingReview: 'Points from your discussion will appear here once your consultant reviews and shares them.',
     loading: 'Loading the summary…',
     loadError: 'We could not load the summary. Try again.',
     takeBack: 'Press your answer again to take it back.',

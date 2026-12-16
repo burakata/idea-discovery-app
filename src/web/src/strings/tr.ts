@@ -179,6 +179,7 @@ const tr: Strings = {
     continue: 'Sohbete devam et',
     read: 'Sohbeti oku',
     caughtUp: 'Şimdilik yapmanız gereken bir şey yok.',
+    awaitingReview: 'Danışmanınız fikrinizin özetini gözden geçirip paylaştığında özet burada görünecek.',
     purposeTitle: 'Bu ne için?',
     purposePoints: [
       'Fikri birlikte basit sözlerle anlatmak',
@@ -335,6 +336,7 @@ const tr: Strings = {
     cancel: 'Vazgeç',
     empty: 'Henüz bir şey yok.',
     nothingShared: 'Henüz paylaşılan bir şey yok.',
+    awaitingReview: 'Danışmanınız sohbetteki konuları gözden geçirip paylaştığında bu konular burada görünecek.',
     loading: 'Özet yükleniyor…',
     loadError: 'Özet yüklenemedi. Yeniden deneyin.',
     takeBack: 'Geri almak için aynı yanıta yeniden basın.',

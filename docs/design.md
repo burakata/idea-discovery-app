@@ -141,6 +141,9 @@ On entry, put points needing this owner's feedback first. Keep their order
 steady while the owner answers. Count only responses to the current wording.
 Keep the consultant's confirmation separate from saved owner feedback.
 Omit empty groups for owners. The consultant keeps all groups for editing.
+  Before anything is shared, explain that the consultant reviews and shares
+  the points or outline. Keep the current page visible during refresh and
+  leave an open correction alone until the owner sends or cancels it.
 
 ## Statement (shared summary)
 - The statement text.
