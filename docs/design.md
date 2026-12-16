@@ -81,6 +81,11 @@ and show project sections as content becomes available. A question preview
 uses the published wording and its translation when available. Keep the
 discussion and shared summary accessible in the normal navigation.
 
+Show the author of a published question and who can see the reply. An
+empty discussion has a starting prompt without a fictional sender. If a
+draft exists on this device, say it is unsent and offer to finish it.
+Keep the question and feedback actions wide on phones.
+
 ## Consultant navigation
 
 Keep People, Edit project, Idea page, Review drafts and AI activity inside
@@ -111,6 +116,9 @@ from sign-in controls. Keep join requests visible even when asking is off.
   discussion will see the question. Only "Send question" or the usual
   keyboard shortcut sends it, with the same effect as typing `@Lead`.
   Choosing an answer cancels the mention.
+- Identify a saved local draft as unsent. If browser storage fails, show the
+  owner a warning and keep the text in the composer. The participants list
+  also explains who can read replies.
 - A reload restores the chosen option with its note in the same conversation.
   Check the option against the loaded question before enabling Send.
   If the option is missing, explain what happened and let the writer change
@@ -126,6 +134,13 @@ from sign-in controls. Keep join requests visible even when asking is off.
   lighter line beneath with the translation, marked "Translated" /
   "Çeviri".
 - AI messages are visually distinct but not louder than people's messages.
+
+## Customer feedback
+
+On entry, put points needing this owner's feedback first. Keep their order
+steady while the owner answers. Count only responses to the current wording.
+Keep the consultant's confirmation separate from saved owner feedback.
+Omit empty groups for owners. The consultant keeps all groups for editing.
 
 ## Statement (shared summary)
 - The statement text.

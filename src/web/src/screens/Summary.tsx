@@ -194,6 +194,7 @@ function SummaryScreen({ room }: { room: Room }) {
         key={statement.id}
         text={statement.text[lang]}
         meta={metaLine(statement, t)}
+        needsReview={canReact && !mine ? t.summary.needsReview : undefined}
         status={statement.group === 'early' ? t.summary.awaiting : undefined}
         confirmation={confirmation}
         reactions={reactions}
@@ -234,7 +235,10 @@ function SummaryScreen({ room }: { room: Room }) {
           </>
         )}
         {mine && canReact && !correcting && (
-          <p className={styles.takeBack}>{t.summary.takeBack}</p>
+          <p className={styles.takeBack}>
+            {!failed && !here && <strong role="status">{t.summary.saved} </strong>}
+            {t.summary.takeBack}
+          </p>
         )}
         {correcting && (
           <div className={styles.correction}>
@@ -360,6 +364,7 @@ function SummaryScreen({ room }: { room: Room }) {
   return (
     <>
       <SummaryView
+        ownerId={isConsultant ? undefined : me?.id}
         statements={statements}
         failed={failed}
         onRetry={() => void reload()}

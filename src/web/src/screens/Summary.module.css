@@ -152,6 +152,11 @@
   accent-color: var(--color-accent);
 }
 
+.takeBack strong {
+  color: var(--color-green);
+  font-weight: var(--weight-medium);
+}
+
 .takeBack {
   flex-basis: 100%;
   font-size: var(--text-sm);
@@ -196,5 +201,9 @@
 @media (min-width: 1200px) {
   .groups {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .groups[data-owner] {
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   }
 }

@@ -97,7 +97,7 @@ export function answerLeftBehind(shown: Place, conversations: Conversations, sto
 }
 
 // A choice alone is a complete draft. Store only its identifiers and resolve the label in the thread.
-export function saveDraft(place: Place, { text, choice }: UnsentDraft, storage?: Writing): void {
+export function saveDraft(place: Place, { text, choice }: UnsentDraft, storage?: Writing): boolean {
   try {
     const target = storage ?? window.localStorage
     const all = readAll(place.userId, target)
@@ -106,8 +106,10 @@ export function saveDraft(place: Place, { text, choice }: UnsentDraft, storage?:
     else delete all[slot(place)]
     if (Object.keys(all).length > 0) target.setItem(PREFIX + place.userId, JSON.stringify(all))
     else target.removeItem(PREFIX + place.userId)
+    return true
   } catch {
     // Continue with the in-memory draft when storage is unavailable.
+    return false
   }
 }
 

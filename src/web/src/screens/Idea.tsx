@@ -46,13 +46,17 @@ function OwnerAction({ room, userId }: { room: Room; userId: string }) {
   const review = step.kind === 'check' || step.kind === 'summary'
   const message = step.kind === 'question' ? step.message : null
   const translation = message && translationOf({ lang: message.language, text: message.text, translation: message.translation ?? undefined })
+  const question = step.kind === 'question' || step.kind === 'start'
   const label = review ? t.idea.seeSummary : step.kind === 'caughtUp' ? t.idea.read : t.idea[step.kind]
   return (
     <Card className={styles.next}>
+      {question && (
+        <p className={styles.eyebrow}>{message ? t.idea.nextQuestion : t.idea.startHere}</p>
+      )}
       {message && (
         <div className={styles.preview}>
           <span className={styles.by}>
-            {message.authorRole === 'assistant' ? t.roles.assistant : t.roles.consultant}
+            {message.authorRole === 'assistant' ? t.roles.assistant : message.authorName || t.roles.consultant}
           </span>
           <p className={styles.prompt} lang={message.language}>{message.text}</p>
           {translation && <TranslationLine {...translation} />}
@@ -64,8 +68,15 @@ function OwnerAction({ room, userId }: { room: Room; userId: string }) {
           {step.count === 1 ? t.idea.checkOne : fill(t.idea.checkMany, { count: String(step.count) })}
         </p>
       )}
+      {question && <p className={styles.by}>{t.idea.replyHint}</p>}
+      {step.kind === 'resume' && <p>{t.idea.resumeHint}</p>}
+      {step.kind === 'check' && <p className={styles.by}>{t.idea.reviewHint}</p>}
       {step.kind === 'caughtUp' && <p>{t.idea.caughtUp}</p>}
-      <Button variant="primary" iconRight="arrowRight" to={roomPath(room.id, review ? 'summary' : 'discussion')}>
+      <Button
+        variant={step.kind === 'caughtUp' ? 'quiet' : 'primary'}
+        iconRight="arrowRight"
+        to={roomPath(room.id, review ? 'summary' : 'discussion')}
+      >
         {label}
       </Button>
     </Card>

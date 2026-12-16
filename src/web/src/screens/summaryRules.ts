@@ -39,6 +39,16 @@ export const ownerCanReact = (statement: SummaryStatement, isConsultant: boolean
 export const currentReactionOf = (statement: SummaryStatement, personId: string | undefined) =>
   statement.reactions.find((reaction) => reaction.person.id === personId && reaction.earlierText === null)
 
+// A response to older wording is history. The owner still needs to check the current text.
+export function pendingChecks(statements: SummaryStatement[], ownerId: string) {
+  return statements.filter((row) => ownerCanReact(row, false) && !currentReactionOf(row, ownerId))
+}
+
+// Keep a stable reading order while someone reacts or edits a correction.
+export function reviewOrder(rows: SummaryStatement[], pendingOnEntry: ReadonlySet<string>) {
+  return [...rows].sort((a, b) => Number(pendingOnEntry.has(b.id)) - Number(pendingOnEntry.has(a.id)))
+}
+
 // An owner's refusal as the text key to show. A statement that is gone (404) reads as changed:
 // the page is read again and shows what is there now.
 export function ownerErrorKey(failure: unknown): ErrorKey {

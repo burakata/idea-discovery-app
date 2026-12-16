@@ -1,3 +1,14 @@
+.review {
+  color: var(--color-accent);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-1);
+}
+
+.review + .text {
+  font-weight: var(--weight-medium);
+}
+
 .text {
   overflow-wrap: anywhere;
 }

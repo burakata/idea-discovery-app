@@ -142,8 +142,8 @@ function Thread({ room }: { room: Room }) {
   const keepDraft = (next: UnsentDraft) => {
     // Editing carried text moves it here, unless another tab has already changed the original.
     if (draft.number !== null && draft.number !== number) forgetDraft(placeOf(draft.number), draft)
-    saveDraft(placeOf(number), next)
-    setDraft({ ...next, number })
+    const saved = saveDraft(placeOf(number), next)
+    setDraft({ ...next, number, saveFailed: !saved })
   }
 
   const waitingForReply = showsAfterSend(me, controls.canWrite, lastMessage)
@@ -244,6 +244,11 @@ function Thread({ room }: { room: Room }) {
     composerShown, isConsultant, off, mention: askLeadIn === number, sending, chosenLabel,
   })
   const picked = canAnswer ? chosen : undefined
+  const ownDraft = !isConsultant && draft.number === number
+  const hasDraft = ownDraft && !!(draft.text.trim() || choice)
+  const draftNotice = ownDraft && draft.saveFailed
+    ? (hasDraft ? t.discussion.draftFailed : t.discussion.clearFailed)
+    : hasDraft && !unresolved ? t.discussion.localDraft : null
   const placeholder = choice
     ? t.discussion.answerNoteLabel
     : asking ? t.discussion.questionPlaceholder : t.discussion.placeholder
@@ -452,6 +457,7 @@ function Thread({ room }: { room: Room }) {
 
   const participants = (
     <>
+      {!isConsultant && <p className={styles.audience}>{t.discussion.audience}</p>}
       <ul>
         {participantRows(room).map((row) => (
           <ParticipantRow
@@ -691,7 +697,7 @@ function Thread({ room }: { room: Room }) {
               </MessageBubble>
             )
           })}
-          {waitingForReply && (
+          {waitingForReply && !hasDraft && !carried && (
             <li className={styles.replyNote}>{paused ? t.discussion.sentPlain : t.discussion.replyMayFollow}</li>
           )}
         </ul>
@@ -775,6 +781,11 @@ function Thread({ room }: { room: Room }) {
                 </Button>
                 {asking && <span id="question-audience" role="status">{t.discussion.questionAudience}</span>}
               </div>
+            )}
+            {draftNotice && !sending && (
+              <p className={draft.saveFailed ? styles.storageError : styles.draftNote} role="status">
+                {draftNotice}
+              </p>
             )}
             <TextArea
               // On phones the longer button leaves the note's hint too little room for one line.

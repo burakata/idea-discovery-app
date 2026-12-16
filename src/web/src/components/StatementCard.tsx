@@ -18,6 +18,7 @@ interface Props {
   text: string
   // A quiet line under the text: where it came from, and who said it.
   meta?: string
+  needsReview?: string
   // Shown on every early interpretation until it is confirmed, so an answer never looks like a decision.
   status?: string
   // Who confirmed it, and when. Always shown.
@@ -28,10 +29,11 @@ interface Props {
   children?: ReactNode
 }
 
-export function StatementCard({ text, meta, status, confirmation, reactions = [], sources, children }: Props) {
+export function StatementCard({ text, meta, needsReview, status, confirmation, reactions = [], sources, children }: Props) {
   const [showSources, setShowSources] = useState(false)
   return (
     <li>
+      {needsReview && <p className={styles.review}>{needsReview}</p>}
       <p className={styles.text}>{text}</p>
       {meta && <p className={styles.meta}>{meta}</p>}
       {confirmation && <p className={styles.confirmation}>{confirmation}</p>}

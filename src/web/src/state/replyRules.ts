@@ -4,6 +4,7 @@ import type { AnswerChoice, UnsentDraft } from './unsentText'
 
 export interface ReplyDraft extends UnsentDraft {
   number: number | null
+  saveFailed?: boolean
 }
 
 export const emptyReply: ReplyDraft = { number: null, text: '', choice: null }

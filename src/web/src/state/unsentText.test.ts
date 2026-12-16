@@ -21,6 +21,16 @@ const plain = (text: string) => ({ text, choice: null })
 const answer = { text: 'Only before 10', choice: { messageId: 'm1', optionId: 'o1' } }
 
 describe('unsent answers', () => {
+  it('reports local storage failures instead of claiming the reply was saved', () => {
+    expect(saveDraft(here, answer, fakeStorage())).toBe(true)
+    expect(saveDraft(here, plain('Hello'), broken)).toBe(false)
+    const storage = fakeStorage()
+    saveDraft(here, answer, storage)
+    expect(saveDraft(here, plain(''), { ...storage, removeItem: refuse })).toBe(false)
+    expect(readDraft(here, storage)).toEqual(answer)
+    expect(saveDraft(here, answer, { ...fakeStorage(), setItem: refuse })).toBe(false)
+  })
+
   it.each(['', answer.text])('keeps the option and its note (%s) in just this discussion', (text) => {
     const storage = fakeStorage()
     const draft = { ...answer, text }
