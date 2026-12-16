@@ -51,6 +51,9 @@ What works against the real API:
   correction) for the wording they read. If Burak edits it in the meantime,
   they see the updated statement before answering again.
   Burak adds, confirms, edits and removes statements.
+  In the API build, owners see newly shared points and idea snapshots
+  without reloading. The idea and summary pages check every 30 seconds
+  while visible and on return. An open correction pauses summary checks.
 - **The Lead's summary suggestions:** Burak asks (in any AI mode) and reads
   each suggestion in both languages, with the discussion messages it rests on
   and, for a reworded statement, the words now and the suggested ones. He

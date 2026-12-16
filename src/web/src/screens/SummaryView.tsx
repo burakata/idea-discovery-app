@@ -50,7 +50,7 @@ export function SummaryView({ ownerId, statements, failed, onRetry, renderStatem
       )}
       {none && !failed && (
         <div className={styles.none}>
-          <Empty>{t.summary.nothingShared}</Empty>
+          <Empty>{ownerId ? t.summary.awaitingReview : t.summary.nothingShared}</Empty>
         </div>
       )}
       {statements !== null && (

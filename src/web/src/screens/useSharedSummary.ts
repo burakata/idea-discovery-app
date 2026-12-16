@@ -1,75 +1,95 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { SummaryStatement } from '../state/context'
-import { browserVisibility } from '../state/conversationFeed'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ApiError } from '../api/client'
+import { RoomSummaryContext } from '../components/AppShell'
+import type { IdeaPageContent, SummaryStatement } from '../state/context'
 import { useStore } from '../state/store'
 import { useT } from '../strings'
+import { watchPublished } from './publishedRefresh'
 import { correctionReadDelay } from './summaryRules'
 
-// Summary and Print receive corrections in the reader's saved language. A language change
-// must trigger a fresh read after the server has saved it, even if nothing was pending before.
-export function useSharedSummary(projectId: string, paused = false) {
-  const { loadSummary, languageSaves } = useStore()
+// Each screen remounts for a new viewer or project. Only the owner's idea and
+// summary watch for new publications. Print and the consultant still just check
+// for pending translations, and the demo reads its local store on navigation.
+export function useSharedSummary(projectId: string, page: 'summary' | 'idea' | 'print' = 'print', paused = false) {
+  const store = useStore()
+  const latest = useRef(store)
+  latest.current = store
   const { lang } = useT()
-  const latest = useRef(loadSummary)
-  latest.current = loadSummary
+  const navigate = useNavigate()
+  const reportSummary = useContext(RoomSummaryContext)
+  const live = page !== 'print' && store.me?.isConsultant === false
   const [statements, setStatements] = useState<SummaryStatement[] | null>(null)
+  const [content, setContent] = useState<IdeaPageContent | null>()
   const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
   const newest = useRef(0)
+  const [loaded, setLoaded] = useState(0)
+  const hasPoints = !!statements?.length
+
+  useEffect(() => {
+    if (page !== 'print') reportSummary?.(hasPoints)
+  }, [hasPoints, page, reportSummary])
+
+  const read = useCallback(async (current: () => boolean, background: boolean) => {
+    let rows: SummaryStatement[] | undefined
+    try {
+      rows = await latest.current.loadSummary(projectId)
+      if (!current()) return
+      // Read even when the summary is unchanged. A snapshot can be published separately.
+      const idea = page === 'idea' ? await latest.current.loadIdea(projectId, rows) : undefined
+      if (!current()) return
+      setStatements(rows)
+      setContent(idea)
+      setFailed(false)
+      return rows
+    } catch (error) {
+      if (!current()) return
+      if (live && error instanceof ApiError && error.status === 404) {
+        navigate('/projects', { replace: true })
+        return
+      }
+      // Keep the last good page after a transient background failure.
+      if (!background) {
+        if (rows) setStatements(rows)
+        setContent(null)
+        setFailed(true)
+      }
+    }
+  }, [projectId, page, live, navigate])
 
   const reload = useCallback(async () => {
     const mine = ++newest.current
-    try {
-      const rows = await latest.current(projectId)
-      if (mine !== newest.current) return
-      setStatements(rows)
-      setFailed(false)
-      setAttempt(0)
-      return rows
-    } catch {
-      if (mine === newest.current) setFailed(true)
-    }
-  }, [projectId])
+    const rows = await read(() => mine === newest.current, false)
+    if (mine === newest.current) setLoaded(mine)
+    return rows
+  }, [read])
 
   useEffect(() => {
     void reload()
     return () => { newest.current++ }
-  }, [reload, languageSaves])
+  }, [reload, store.languageSaves])
 
   useEffect(() => {
-    if (__DEMO__ || paused || !statements) return
-    const delay = correctionReadDelay(statements, lang, attempt)
-    if (delay === null) return
-    // A background read never supersedes an action, an open editor or a language change.
-    const mine = newest.current
+    if (__DEMO__ || paused || !loaded || loaded !== newest.current) return
     let current = true
-    let timer: ReturnType<typeof setTimeout>
-    let reading = false
-    const ready = () => current && mine === newest.current
-    const poll = async () => {
-      if (!ready() || browserVisibility.isHidden() || reading) return
-      reading = true
-      try {
-        const rows = await latest.current(projectId)
-        if (ready()) setStatements(rows)
-      } catch {
-        // Keep the last good page. A failed read counts towards the retry limit too.
-      } finally {
-        if (ready()) setAttempt(attempt + 1)
-      }
-    }
-    const schedule = () => {
-      clearTimeout(timer)
-      if (!browserVisibility.isHidden()) timer = setTimeout(poll, delay)
-    }
-    schedule()
-    const stop = browserVisibility.subscribe(schedule)
+    const ready = () => current && loaded === newest.current
+    let rows = statements
+    let attempt = 0
+    const delay = () => page === 'idea' || !rows ? null : correctionReadDelay(rows, lang, attempt)
+    if (!live && delay() === null) return
+    const stop = watchPublished(async () => {
+      if (!ready()) return
+      if (rows && correctionReadDelay(rows, lang, 0) !== null) attempt++
+      else attempt = 0
+      rows = await read(ready, true) ?? rows
+    }, delay, live)
     return () => {
       current = false
-      clearTimeout(timer)
       stop()
     }
-  }, [projectId, lang, languageSaves, statements, attempt, paused])
+    // A successful background read updates rows above. Only a foreground reload
+    // or an edit starts a new watch, so translation backoff survives re-renders.
+  }, [loaded, read, live, page, lang, paused])
 
-  return { statements, failed, reload }
+  return { statements, content, failed, reload }
 }
