@@ -1,5 +1,5 @@
 import type { ConversationSummary, RoomMessage, SummaryStatement } from '../state/context'
-import { currentReactionOf, ownerCanReact } from './summaryRules'
+import { pendingChecks } from './summaryRules'
 
 // Only a published question at the end of the active discussion can invite a reply.
 // An older question may have been answered in free text or overtaken by another message.
@@ -21,7 +21,7 @@ export function ownerStep(
   ) return { kind: 'question', message: last } as const
 
   if (summary === undefined) return { kind: 'loading' } as const
-  const count = summary?.filter((s) => ownerCanReact(s, false) && !currentReactionOf(s, userId)).length
+  const count = summary && pendingChecks(summary, userId).length
   if (count) return { kind: 'check', count } as const
   if (!active) {
     if (summary?.length || !conversation) return { kind: 'summary' } as const

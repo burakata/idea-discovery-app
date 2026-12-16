@@ -4,7 +4,7 @@ import type { SummaryStatement } from '../state/context'
 import { MAX_IDLE_TRANSLATION_READS, POLL_INTERVAL_MS } from '../state/conversationFeed'
 import en from '../strings/en'
 import tr from '../strings/tr'
-import { correctionReadDelay, currentReactionOf, formOf, formProblem, metaLine, namable, newForm, ownerCanReact, ownerErrorKey, textFields, toInput } from './summaryRules'
+import { pendingChecks, reviewOrder, correctionReadDelay, currentReactionOf, formOf, formProblem, metaLine, namable, newForm, ownerCanReact, ownerErrorKey, textFields, toInput } from './summaryRules'
 
 const statement = (over: Partial<SummaryStatement> = {}): SummaryStatement => ({
   id: 's1',
@@ -18,6 +18,25 @@ const statement = (over: Partial<SummaryStatement> = {}): SummaryStatement => ({
   confirmedAt: null,
   reactions: [],
   ...over,
+})
+
+describe('owner review order', () => {
+  it('puts unchecked wording first on entry and keeps the point in place after saving', () => {
+    const mine = { person: { id: 'me', name: 'Ali', left: false }, kind: 'right' as const, earlierText: null, correction: null }
+    const rows = [
+      statement({ id: 'answered', reactions: [mine] }),
+      statement({ id: 'changed', reactions: [{ ...mine, earlierText: { en: 'Old', tr: 'Eski' } }] }),
+      statement({ id: 'new' }),
+    ]
+    const pending = pendingChecks([...rows, statement({ group: 'open' }), statement({ group: 'confirmed' })], 'me')
+    expect(pending.map((s) => s.id)).toEqual(['changed', 'new'])
+    const onEntry = new Set(pending.map((s) => s.id))
+    rows[1].reactions = [mine]
+    expect(pendingChecks(rows, 'me')).toEqual([rows[2]])
+    expect(pendingChecks(rows, 'someone-else')).toEqual(rows)
+    expect(reviewOrder(rows, onEntry).map((s) => s.id)).toEqual(['changed', 'new', 'answered'])
+    expect(rows[0].id).toBe('answered')
+  })
 })
 
 describe('who may react', () => {
