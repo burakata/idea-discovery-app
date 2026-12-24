@@ -122,7 +122,7 @@ See the result yourself; do not trust exit codes or a report.
 
 Push the branch and open a pull request into `main`; both are part of every task.
 Never force-push, and never push to `main`: the "Protect main" ruleset refuses it.
-Its description, and the message to Burak, say what changed, what was verified and
+The pull request, and the message to Burak, say what changed, what was verified and
 what was not, which decisions were recorded, and what is left.
 
 - Update what the change makes untrue, in the same pull request: README.md first
