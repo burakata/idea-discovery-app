@@ -41,7 +41,8 @@ docs/engineering.md.
   verdicts into the plan.
 - Show Burak the plan and wait for approval. A plan may span several pull
   requests: once he approves it, start each next one as soon as the previous
-  one merges, without asking again (Burak, 2026-12-07).
+  one merges, without asking again (Burak, 2026-12-07). With the plan, ask
+  once whether its ordinary steps may merge when green (step 8, Merging).
   - Exception: when Burak names exactly what to fix from something he has
     already seen ("fix everything", "fix seed data"), his request is the
     approval. State the plan in one line and go.
@@ -167,7 +168,7 @@ The lead checks the result itself:
 
 Push the task branch and open a pull request into `main`. Burak chose this on
 2026-11-19, so committing to the task branch, pushing it and opening the pull
-request are part of every task. Merging into `main` is always Burak's.
+request are part of every task. Who merges is under Merging, below.
 
 The pull request description, and the message to Burak, say:
 - what changed;
@@ -188,9 +189,28 @@ Rules:
 - Without the GitHub command-line tool (`gh`), push the branch and give
   Burak the link to open the pull request:
   `https://github.com/burakata/idea-discovery-app/compare/main...<branch>?expand=1`
-- The next task starts from `main` again, after Burak has merged. GitHub
+- The next task starts from `main` again, after the merge. GitHub
   deletes the merged branch; remove the local copy with `git fetch --prune`
   and `git branch -d <branch>`.
+
+### Merging
+
+By risk (Burak, 2026-12-24):
+- **Without asking:** a change that only describes things or only adds tests,
+  such as the README, notes, or the record of a decision Burak has already
+  made. All checks are green and no review comment is open. Say afterwards
+  what was merged.
+- **Once, with the plan:** whether the plan's ordinary steps may merge when
+  green. That yes ends with the plan.
+- **Always ask:** access, personal or stored data, deletion, money, AI
+  prompts, anything that publishes, a look Burak has not seen, what the
+  product should do (the PRD), and the rules, permissions and checks Claude
+  works under (CLAUDE.md, `.claude/`, docs/engineering.md, `.github/`).
+- If in doubt, ask. Say in one line what could go wrong and what was checked.
+- "Merge" from Burak means: once the checks are green.
+
+Every merge also rebuilds the public demo and the server images. That alone is
+no reason to ask; a visible change to the demo is a look he has not seen.
 
 ## 9. Learn
 
