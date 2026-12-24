@@ -214,16 +214,16 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 | `prompts/` | The AI assistant's prompts, read from these files |
 | `docs/prd/` | The Phase 1 PRD, the single source of scope, with its milestones (§11) and future feature register (§12) |
 | `docs/playbook/` | The AI Discovery Playbook v1.1, which the Lead's prompts are written from |
-| `docs/archive/` | Superseded documents: the v1 brief and the v0.1 PRD PDF |
+| `docs/archive/` | Superseded documents: the v1 brief, the v0.1 PRD PDF, and decisions that were replaced or are finished |
 | `docs/design.md` | Look and layout rules, for phone and desktop |
-| `docs/decisions.md` | Product and technical decisions, and open questions |
+| `docs/decisions.md` | Product and technical decisions in force, and open questions |
 | `docs/engineering.md` | Principles for writing and reviewing code |
 | `docs/deployment.md` | Burak's step-by-step guide to deploying the app on the server |
 | `docs/integrations.md` | Every outside service and main building block: what it is for, what data it sees, its status |
 | `docs/design-review/` | Design and owner-test reports, with screenshots |
 | `docs/reference/` | The earlier prototype and the printed feedback document, for reference only |
 | `tools/` | The deploy script (`deploy.ps1`), the docs link check, the CI checks for the built client and the Docker images, and `tools/screenshots/` for review screenshots |
-| `.claude/` | The Claude Code setup: the dev loop, subagents and skills |
+| `.claude/` | The Claude Code setup: the dev loop, subagents, skills and blocked commands |
 
 ## How work is done
 

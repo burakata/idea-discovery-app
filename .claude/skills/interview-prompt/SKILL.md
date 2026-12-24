@@ -1,27 +1,27 @@
 ---
 name: interview-prompt
-description: Edit or review the AI prompts in prompts/ (interviewer, summary, translate, consultant-notes, idea-context). Use when changing how the assistant questions owners, proposes summary updates, translates messages or writes Burak's private notes.
+description: Edit or review the AI prompts in prompts/ - the Lead, the summary, translations, the private specialists, the facilitator commands and the idea context. Use when changing how the assistant questions owners, proposes updates, translates messages or works for Burak.
 ---
 
 # Editing the AI prompts
 
-| File | Used for | Who sees the output |
-|---|---|---|
-| `prompts/interviewer.md` | The Lead's messages in the Discussion | Owners: after Burak approves in Review mode, directly in Automatic |
-| `prompts/summary.md` | Proposed changes to the shared summary and job flow | Owners, after Burak approves |
-| `prompts/translate.md` | Translation beneath a message | Owners, directly |
-| `prompts/consultant-notes.md` | Burak's private note | Burak only |
-| `prompts/idea-context.*.md` | Background for one project | Appended to the others |
+Who sees the output decides how careful the wording must be:
 
-## Before editing
-1. Read the prompt file in full.
-2. State in one sentence what behaviour should change and why.
+| Prompt | Who sees the output |
+|---|---|
+| `translate.md` | Owners, directly |
+| `interviewer.md` (the Lead), `facilitator.md` (Burak's commands to it) | Owners: after Burak approves in Review mode, directly in Automatic |
+| `summary.md`, `summary-editor.md`, `visual-mapper.md`, `comparison.md` | Owners, after Burak approves |
+| `clarity-reviewer.md`, `domain-specialist.md`, `consult.md`, `consultant-notes.md` | Burak or the Lead only |
+| `idea-context.*.md` | Background on one project for the demo |
+
+Read the prompt in full, and say in one sentence what behaviour should change and
+why, before editing it.
 
 ## Rules every owner-facing prompt must keep
 - The AI clarifies the idea; it never decides what the business should be.
 - Nothing unconfirmed is stated as fact. The AI never adds to Confirmed.
-- English first; each person is addressed in their language setting, one
-  language per message.
+- Each person is addressed in their language setting, one language per message.
 - One question per message.
 - Business only: who the customers are, how a job runs, who does what, how
   money is made, what comes first. No technology, features or screens.
@@ -36,13 +36,11 @@ description: Edit or review the AI prompts in prompts/ (interviewer, summary, tr
   at any time), then carries on.
 
 ## When editing
-- Change the smallest part that fixes the behaviour.
-- Prefer one clear instruction over several overlapping ones.
-- Industry detail belongs in an idea-context file, never in the shared
-  prompts.
-- If you change an idea-context file, check the project's idea page still
-  says the same thing.
-- Keep each prompt under 200 lines.
+- Change the smallest part that fixes the behaviour. Prefer one clear instruction
+  over several overlapping ones: the whole prompt is sent, and paid for, on every
+  call.
+- Industry detail belongs in an idea-context file, never in the shared prompts. If
+  you change one, check that the project's idea page still says the same thing.
 
 ## After editing
 1. Run the owner-tester subagent.

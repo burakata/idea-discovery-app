@@ -5,22 +5,22 @@ description: Write or review text that owners see in the app, in English and Tur
 
 # Owner-facing text (English and Turkish)
 
-Owners are non-technical. Text must be understood at a glance in either
-language.
+Owners are non-technical. Text must be understood at a glance in either language.
 
-## Language rules
-- English is the default and the source. Turkish is written in the same
-  change, never left for later.
-- Every string has both an English and a Turkish version. No key may exist in
-  only one language. This includes project content: intro, job-flow steps,
-  statements, similar businesses.
+## Both languages
+- English is the source. Turkish is written in the same change, never left for
+  later. This includes project content: intro, job-flow steps, statements, similar
+  businesses. The build refuses a key that exists in only one language.
 - English uses British spelling (organise, colour, cancelled).
-- Turkish is natural Turkish, not a word-for-word translation. Polite "siz"
-  form.
-- Never show two languages on the same screen, except the language switch
-  and a message with its translation beneath.
+- Turkish is natural Turkish, not a word-for-word translation, in the polite "siz"
+  form, with its own characters: check capital İ and lowercase ı. It is often longer
+  than English, so check that it fits at both screen sizes.
+- Never show two languages on the same screen, except the language switch and a
+  message with its translation beneath.
+- The switch says "English" and "Türkçe", or "EN" and "TR" where space is tight. No
+  flags.
 
-## Writing rules (both languages)
+## Writing
 - Plain, everyday words. No technical terms, no abbreviations.
 - Buttons: one or two words. Labels: as short as possible.
 - Say what happens, not how the system works.
@@ -32,20 +32,9 @@ language.
 - Do not call the owners' business a "platform", and do not describe it with
   words they have not used.
 - Anything unconfirmed says so: "may", "we think", "needs confirmation".
-- Turkish: use correct characters (ç, ğ, ı, İ, ö, ş, ü). Check capital İ and
-  lowercase ı in particular. Turkish text is often longer than English; check
-  it fits at both screen sizes.
 
-## Language switch
-- Label each language in its own language: "English" and "Türkçe", or "EN"
-  and "TR" where space is tight. No flags.
-- Visible on every screen without opening a menu.
-- Takes effect immediately and is remembered for that person.
-
-## Where text lives
-Interface strings: two files, one per language, with identical keys. Project
-content: in the project's config, in both languages. Never hardcode
-owner-facing text inside components.
+Where text lives: docs/engineering.md §15, and project content in the project's own
+data, never in a component.
 
 ## Word list
 Use these consistently.
@@ -58,10 +47,10 @@ Use these consistently.
 | Business owner | Business owner | İş sahibi | Founder, User, Kullanıcı |
 | Burak's role | Software consultant | Yazılım danışmanı | Admin, Developer |
 | The AI | AI assistant | Yapay zekâ yardımcısı | Bot, Interviewer |
-| Confirmed | Confirmed | Onaylandı | Approved, Verified |
+| Confirmed | Confirmed | Onaylandı (heading: Onaylananlar) | Approved, Verified |
 | Early interpretation | Early interpretation | Şimdilik anladığımız (heading: Şimdilik anladıklarımız) | Assumption, Varsayım, İlk yorum |
 | Open question | Open question | Açık soru | Issue, Sorun |
-| Needs confirmation | Needs confirmation | Teyit bekliyor | Pending, Beklemede |
+| Needs confirmation | Needs confirmation | Onay bekliyor | Pending, Beklemede, Teyit bekliyor |
 | Owner agrees | Right | Doğru | OK, Approve |
 | Owner disagrees | Not right | Doğru değil | Reject, Wrong, Yanlış |
 | Translation label | Translated | Çeviri | Auto-translated |

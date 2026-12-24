@@ -5,15 +5,9 @@ description: Review a screen or the whole app against docs/design.md at phone an
 
 # Design review
 
-Judge what is on screen, not the code. Start the app, open it in the preview,
-and look.
-
-## For each screen
-Check it four ways: 390px and 1280px wide, in English and in Turkish. Take a
-screenshot of each.
-
-Screens: join, the idea, discussion, shared summary, Burak's queue, private
-notes, rooms list.
+Judge what is on screen, not the code. Read docs/design.md, start the app and look
+at each screen the change touches four ways: 390px and 1280px wide, in English and
+in Turkish.
 
 ## Taking the screenshots
 Start the dev server (`npm --prefix src/web run dev`), then run:
@@ -22,52 +16,43 @@ Start the dev server (`npm --prefix src/web run dev`), then run:
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/screenshots/review-shots.ps1 -OutDir docs/design-review/screenshots
 ```
 
-- It takes the whole set with headless Edge, each shot from a fresh browser,
-  so every shot shows the starting demo data.
-- Phone shots are a 390px frame captured at double resolution.
-- Files ending in `-full` show the whole page.
-- For one shot, use `tools/screenshots/shoot.ps1` directly.
-- Headless Edge sometimes captures a blank page. The script retakes phone
-  shots that are missing their bottom navigation, but look at every image
-  before using it.
-- When screens are added, add them to the list in `review-shots.ps1`.
+- It takes its list of screens with headless Edge, each from a fresh browser with
+  the starting demo data. A name ending in `-full` is the whole page.
+- The list misses newer screens (welcome, People, AI activity, the project and idea
+  page forms). Take those with `tools/screenshots/shoot.ps1` and add them to the
+  list in `review-shots.ps1`.
+- Headless Edge sometimes captures a blank page, so look at every image before
+  using it.
 
-## Checklist
+## What to look for
 
-### First impression
-- Does it look like a finished professional product, not a form or a demo?
-- Is it obvious within five seconds what this screen is for?
-- Is there one clear main action?
+**First impression.** Does it look like a finished professional product, not a form
+or a demo? Is it obvious within five seconds what the screen is for? Is there one
+clear main action?
 
-### Consistency with docs/design.md
-- Colours, spacing, radii and shadows come from the tokens only.
-- One icon style. No emoji used as icons.
-- Cards, pills, buttons and bubbles are the shared components, not one-offs.
-- Unconfirmed content is visibly marked as such.
+**docs/design.md.** Tokens only for colours, spacing, radii and shadows. One icon
+style, no emoji. Shared components, not one-offs. Unconfirmed content is visibly
+marked.
 
-### Layout
-- 390px: nothing overflows or scrolls sideways; text is at least 16px; touch
-  targets at least 44px; the message input stays reachable above the
-  keyboard; bottom navigation shows the three sections.
-- 1280px: content does not stretch into very long lines or sit as a narrow
-  strip in an empty page; the sidebar and panels are used.
-- Nothing important is available at one size and missing at the other.
+**Phone.** Nothing overflows or scrolls sideways. Text at least 16px, touch targets
+at least 44px. The message box stays reachable above the keyboard. The bottom bar
+shows the three sections.
 
-### Language
-- The switch is visible without opening a menu.
-- Turkish labels fit their buttons and cards.
-- No screen mixes languages, apart from a message with its translation.
+**Desktop.** No very long lines, and no narrow strip in an empty page. Nothing
+important is available at one size and missing at the other.
 
-### Content
-- No "platform", no jargon, nothing stated as fact that is unconfirmed.
-- Real-looking names and messages, not "test" or lorem ipsum.
-- Simulated behaviour is labelled as simulated.
+**Language.** The switch is visible without opening a menu. Turkish labels fit. No
+screen mixes languages, apart from a message with its translation.
 
-## Report
-For each screen: the four screenshots, then problems in order of how much
-they hurt the first impression. For each problem say what is wrong, where,
-and the smallest fix. Finish with the three changes that would improve the
-look most.
+**Content.** No jargon, no "platform", nothing unconfirmed stated as fact. Real
+looking names and messages. Simulated behaviour is labelled as simulated.
 
-Do not fix anything until Burak has seen the report, unless he asked for
-fixes.
+## Fix, then report
+Fix what is plainly wrong first, at most two rounds, and look again. First looks
+have too often felt amateur, and Burak should not have to say so. App code goes
+through the implementer (dev-loop). Matters of taste, and anything that changes what
+the product does, go to Burak before they change.
+
+Then show the final screenshots, with what was fixed, what is still weak in order of
+how much it hurts the first impression, and the three changes that would improve the
+look most. If Burak asked only for a review, change nothing and report.
