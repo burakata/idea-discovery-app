@@ -31,7 +31,7 @@ chat messages in their own bubbles. Use plain text for empty states.
 - One blue accent for primary buttons and links.
 - A soft amber pill for "Draft · Needs confirmation".
 - Rounded cards with thin borders and very soft shadows.
-- Simple line illustrations (warehouse, van, pallet) in SVG.
+- Simple line illustrations in SVG.
 - Navy sidebar on desktop with the project and the three sections.
 - Chat bubbles with the writer's name above the text.
 - The "Interactive preview" notice while this is a prototype.

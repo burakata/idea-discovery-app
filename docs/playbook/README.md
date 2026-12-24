@@ -6,7 +6,7 @@
 
 Help a consultant understand what non-technical business owners **actually want**, through a shared, asynchronous, bilingual (English/Turkish) AI-assisted discussion. The AI facilitates understanding; it does not design their solution, judge whether the venture is commercially viable, or invent requirements.
 
-The first pilot concerns a **possible pallet-transport business**. The conversation on foot was *not* a discovery meeting; the current description is provisional. The playbook remains reusable for other project rooms.
+The examples use one **invented sample project**, home-cooked meals sold to neighbours. Its description is provisional, as a real one would be. The playbook is reusable for any project room.
 
 ## Start here
 
@@ -17,7 +17,7 @@ The first pilot concerns a **possible pallet-transport business**. The conversat
 5. Use [`facilitator/commands.md`](facilitator/commands.md) for consultant-only interventions.
 6. Test with [`evaluation/test-scenarios.md`](evaluation/test-scenarios.md); score with [`evaluation/scoring-rubric.md`](evaluation/scoring-rubric.md), recording results in [`evaluation/test-run-template.md`](evaluation/test-run-template.md).
 7. Review findings from the first simulated interview in [`evaluation/test-1-findings.md`](evaluation/test-1-findings.md); run the stronger async three-owner script in [`evaluation/test-2-multi-owner-script.md`](evaluation/test-2-multi-owner-script.md).
-8. Load [`project-context/pallet-room.md`](project-context/pallet-room.md) only for the first project; substitute another project brief for future rooms.
+8. Load [`project-context/home-meals-room.md`](project-context/home-meals-room.md) only for the sample project; substitute another project brief for other rooms.
 
 ## What this package does and doesn't do
 
@@ -27,7 +27,7 @@ The first pilot concerns a **possible pallet-transport business**. The conversat
 
 ## Agreed decisions vs recommendations
 
-According to the existing `decisions.md`, the following are **Decided**: English-first UI with Turkish options; asynchronous joint discussion; business-level questions only; AI chat replies held for consultant approval by default (optional per-room automatic posting); owner “Right / Not right” reactions; consultant-only confirmation; translation beneath other-language messages; idea-page competitor examples; the initial pallet description is unconfirmed.
+According to the existing `decisions.md`, the following are **Decided**: English-first UI with Turkish options; asynchronous joint discussion; business-level questions only; AI chat replies held for consultant approval by default (optional per-room automatic posting); owner “Right / Not right” reactions; consultant-only confirmation; translation beneath other-language messages; idea-page competitor examples; a project's initial description is unconfirmed.
 
 Other items (including always approving proposed changes to the shared summary and job-flow, private reviewer outputs, specific export formats, prompts loaded at runtime, notification choices and production stack) were **Proposed** in that log. This package recommends consultant approval for *all shared summary/job-flow edits* in the pilot, but does not silently promote that recommendation to an agreed product decision.
 
@@ -42,7 +42,7 @@ Based on the **17 November 2026 synthetic transcript**, not a real interview wit
 
 - The Discovery Guide now chooses between **one question, a brief recap, acknowledgement, or no message**; it must not interrogate after every owner response.
 - It defers customer acquisition / market validation and detailed software design in the first conversation.
-- It preserves **modal wording**: “doesn't have to unload” is not the same as “must never unload.”
+- It preserves **modal wording**: “doesn't have to deliver” is not the same as “must never deliver.”
 - Explicit corrections by **one speaker** replace only that speaker's previous position, not everybody's.
 - The Clarity Reviewer now checks **interviewer quality and pacing**, prioritises the most useful intervention, and provides it in the intended owner's language.
 - The evaluation suite adds pricing-correction, leading-language, over-questioning, broad industry-example and asynchronous multi-owner tests.

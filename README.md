@@ -221,7 +221,7 @@ on 2 December 2026; M2a's release gate was passed on 7 December 2026.
 | `docs/deployment.md` | Burak's step-by-step guide to deploying the app on the server |
 | `docs/integrations.md` | Every outside service and main building block: what it is for, what data it sees, its status |
 | `docs/design-review/` | Design and owner-test reports, with screenshots |
-| `docs/reference/` | The earlier prototype and the printed feedback document, for reference only |
+| `docs/reference/` | The earlier prototype, for its look only |
 | `tools/` | The deploy script (`deploy.ps1`), the docs link check, the CI checks for the built client and the Docker images, and `tools/screenshots/` for review screenshots |
 | `.claude/` | The Claude Code setup: the dev loop, subagents, skills and blocked commands |
 

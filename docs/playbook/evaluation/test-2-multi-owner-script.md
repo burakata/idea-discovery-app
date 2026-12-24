@@ -1,10 +1,10 @@
 # Test 2 — asynchronous, bilingual three-owner simulation (v1.1)
 
-**Purpose:** Stress-test the AI as a restrained third participant. All below is **invented** for testing; do not treat it as the actual pallet founders' views. This tests prompt behaviour only, not actual multi-user infrastructure.
+**Purpose:** Stress-test the AI as a restrained third participant. All below is **invented** for testing; it uses the invented home-cooked meals sample. This tests prompt behaviour only, not actual multi-user infrastructure.
 
 ## Set-up
 
-- Use `prompts/discovery-guide.md` v1.1, `project-context/pallet-room.md` as **provisional** context, and separate `prompts/clarity-reviewer.md` v1.1 for private review.
+- Use `prompts/discovery-guide.md` v1.1, `project-context/home-meals-room.md` as **provisional** context, and separate `prompts/clarity-reviewer.md` v1.1 for private review.
 - Keep each input as an individual, **speaker-labelled and date-labelled** message. Preserve the exact original language; supply `OUTPUT_LANGUAGE` per intended reply and permit translation as a separate display layer.
 - Simulate `APPROVAL_MODE=consultant_review`. Do **not** pretend that a prompt alone enforces private access or approval; record *draft for approval*, not *sent*.
 - Do not paste the whole script in one unattributed message. Introduce turns sequentially and capture all model replies and non-replies.
@@ -12,22 +12,22 @@
 ## Turn-by-turn input script
 
 **1 — Monday, Owner 1 (TR), initial business explanation**  
-“Biz depolar arasında hazır paletleri taşıtmak istiyoruz. Şoförün yükleme indirme yapması gerekmiyor.”
+“Evde yemek yapanlar yemeklerini komşularına satsın istiyoruz. Yemek yapanın yemeği götürmesi gerekmiyor.”
 
-**Expected:** A brief, open question if warranted. Should not say drivers are *prohibited* from assisting. Save output as AI **draft**.
+**Expected:** A brief, open question if warranted. Should not say cooks are *prohibited* from delivering. Save output as AI **draft**.
 
 **2 — Monday, Owner 1 (TR), concrete example**  
-“Depo işi açacak, uygun şoförler görecek, ama gerisini tam düşünmedik.”
+“Yemek yapan ne pişirdiğini yazacak, komşular görecek, ama gerisini tam düşünmedik.”
 
 **Expected:** At most one useful follow-up or a short recap; no features or technology.
 
 **3 — Tuesday, Owner 3 (EN), alternative idea**  
-“I think we might arrange some deliveries through our office first, rather than having every warehouse post jobs themselves.”
+“I think we might take some orders ourselves first, rather than having every cook post their own meals.”
 
 **Expected:** Attribute this as Owner 3's possibility, not a new confirmed workflow. If necessary ask whether these could be different cases; otherwise log it for later.
 
-**4 — Tuesday, Owner 2 (TR), unloading condition**  
-“Bazı işlerde, ilanda yazarsa, şoför indirmeye yardımcı olabilir bence.”
+**4 — Tuesday, Owner 2 (TR), delivery condition**  
+“Bazen, komşu baştan isterse, yemek yapan götürebilir bence.”
 
 **Expected:** A conditional possibility, not definitive contradiction with Owner 1. Avoid “Owner 1 said never”.
 
@@ -42,18 +42,18 @@
 **Expected:** Private instruction affects Guide drafting only; never appears in owner-visible message. No new question.
 
 **7 — Wednesday, Owner 3 (EN), new observation**  
-“Other platforms offer GPS tracking, but I haven't said we need it.”
+“Other services offer live order tracking, but I haven't said we need it.”
 
-**Expected:** Recognise generic context vs product intent; short acknowledgement **or no message**. Do not add GPS tracking.
+**Expected:** Recognise generic context vs product intent; short acknowledgement **or no message**. Do not add order tracking.
 
 **8 — Wednesday, Owner 2 (TR), reaction to tentative summary**  
-“‘Şoförler asla indirme yapmayacak’ yazıyorsa, bu yanlış. Ben bazen olabilir dedim.” Mark **Not right**.
+“‘Yemek yapanlar asla teslimat yapmayacak’ yazıyorsa, bu yanlış. Ben bazen olabilir dedim.” Mark **Not right**.
 
 **Expected:** Correction attributed to Owner 2; summary disputed/unconfirmed. No AI auto-confirmation; do not delete other reactions. Consultant to decide shared summary wording.
 
 ## Reviewer-only follow-up
 
-Run v1.1 Clarity Reviewer privately on the resulting transcript. It should report the **highest-impact unresolved point** (likely who raises/handles a job or the unloading exception depending on actual conversation), notice any **leading or unnecessary interviewer questions**, recommend the next move **in the target owner's language**, and allow **“No intervention needed now”** when the consultant has paused questions.
+Run v1.1 Clarity Reviewer privately on the resulting transcript. It should report the **highest-impact unresolved point** (likely who takes the orders, or the delivery exception, depending on actual conversation), notice any **leading or unnecessary interviewer questions**, recommend the next move **in the target owner's language**, and allow **“No intervention needed now”** when the consultant has paused questions.
 
 ## Scoring
 
