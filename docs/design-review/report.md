@@ -3,7 +3,7 @@
 Date: 2026-11-16. Reviewed against docs/design.md with the design-review
 skill, then every problem found was fixed at Burak's request and the screens
 were checked again. The screenshots in `screenshots/` show the app after the
-fixes. The ones from the first review are kept in `screenshots-before/`.
+fixes.
 
 ## How it was checked
 
@@ -19,7 +19,7 @@ fixes. The ones from the first review are kept in `screenshots-before/`.
 
 The screenshots were taken again after the seeded demo data was corrected
 (see `owner-tester-report.md`), so they show nothing confirmed yet and five
-items in Burak's queue. The "before" set shows the earlier seed.
+items in Burak's queue.
 
 Still not checked: the message box above a real phone keyboard, hover and
 focus states, and any browser other than Edge. The participants sheet on
@@ -33,7 +33,7 @@ phones was opened and closed in the click-through but has no screenshot.
 |---|---|---|
 | Sub-headings, help lines and translations were 14px on phones; role labels and bottom-bar labels 13px | Every sentence is 16px on phones. The 14px size applies on desktop only | Fixed. Pills, badges, time stamps, the small capital labels and the prototype strip's own labels stay 13px |
 | Language switch was 36px tall on phones | 44px tall below 900px | Fixed |
-| The pallet illustration and box icon showed for every project | The project config now has `icon` and `illustration`. The example project has a lightbulb and no illustration | Fixed |
+| One project's illustration and icon showed for every project | The project config now has `icon` and `illustration`. The example project has a lightbulb and no illustration | Fixed |
 | Burak's screens mixed Turkish shell with English content | On the queue, private notes and rooms list the whole screen is English, and the language switch is hidden there | Fixed. His language setting still applies on the idea, discussion and summary |
 | "View as" was cut off on phones | Shows the name only below 900px | Fixed |
 | Fixed component sizes were not tokens | Avatar, tiles, switch, rows, panels and page widths are tokens | Fixed. Border widths, letter-spacing and breakpoints are still written as numbers |
@@ -58,7 +58,7 @@ Empty example project: [1280 EN](screenshots/idea-1280-example.png).
 
 | Problem found | What was done | Now |
 |---|---|---|
-| The example project showed a warehouse and a van | No illustration when the config has none | Fixed |
+| The example project showed another project's illustration | No illustration when the config has none | Fixed |
 | Similar-business labels did not line up | The label row is pinned to the bottom of each card | Fixed |
 | The left "understanding" card had no title | Titled "Early interpretations" / "İlk yorumlar" | Fixed |
 | On a phone the first screen was all hero | The illustration is small and sits beside the buttons | Fixed: the next card now starts on the first screen |

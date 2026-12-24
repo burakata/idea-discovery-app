@@ -1,15 +1,12 @@
 # Prompt for the prototype rebuild
 
 Before pasting: copy the second prototype's source files into
-`docs/reference/second-prototype/`, its screenshots into
-`docs/reference/screenshots/`, and the feedback PDF to
-`docs/reference/feedback-document.pdf`. Start in Plan mode.
+`docs/reference/second-prototype/`. Start in Plan mode.
 
 ---
 
 Read CLAUDE.md, docs/brief.md, docs/design.md and docs/decisions.md. Then look
-through docs/reference/: the earlier prototype's source, its screenshots and
-the printed feedback document.
+through docs/reference/: the earlier prototype's source.
 
 Replace the current prototype in src/web with a new clickable prototype of
 Idea Discovery Rooms. Keep nothing from the current one's look. This is a
@@ -26,12 +23,12 @@ Look and layout
 - Define the design tokens and the shared components first, then the screens.
 
 Project content
-- One config for the pallet transport project, in English and Turkish: intro,
+- One config for the sample project, in English and Turkish: intro,
   job-flow steps, current understanding, similar businesses, participants,
-  starting statements for the summary. Take the wording from the feedback
-  document and prompts/idea-context.pallet.md.
-- Three owners with realistic display names (two prefer Turkish, one is
-  British and reads only English), Burak as software consultant, and the AI
+  starting statements for the summary. Take the wording from the project's
+  idea context in prompts/.
+- Three owners with realistic display names (two prefer Turkish, one
+  reads only English), Burak as software consultant, and the AI
   assistant.
 - A seeded discussion of about ten realistic messages, some in Turkish, each
   with a hand-written translation.
@@ -57,7 +54,7 @@ Burak's screens
   open question.
 - A private notes panel with one sample note.
 - Export the summary as a text file.
-- A rooms list with the pallet project and one empty example project, to
+- A rooms list with the sample project and one empty example project, to
   show the app is not tied to one idea.
 
 Prototype controls

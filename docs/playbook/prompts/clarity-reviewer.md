@@ -40,13 +40,13 @@ Do not silently convert this review into the customer-visible summary. Consultan
 
 ### Example
 
-**Inputs:** Owner 1: “The warehouse creates a job.” Owner 2: “Our office will receive orders by phone.”
+**Inputs:** Owner 1: “The neighbour asks the cook for a meal.” Owner 2: “We will take the orders by phone.”
 
-**Review:** This might be a disagreement, or two customer channels. **Suggested question:** “Would customers contact your office, post requests themselves, or could both happen?” Don't conclude an app needs two booking methods yet.
+**Review:** This might be a disagreement, or two customer channels. **Suggested question:** “Would neighbours contact you, ask the cook themselves, or could both happen?” Don't conclude an app needs two booking methods yet.
 
 ## Test-1 examples of useful scrutiny (v1.1)
 
-- The original Guide's “What would lead a warehouse to post a job instead of arranging transport today?” moved toward **business validation**, rather than clarifying how the founders intend the service to work. Recommend deferring that line of questioning.
-- Owner 1: “He does **not have to** help carrying it.” Owner 2 later: “Sometimes the driver **may need** to help unload.” Avoid rephrasing Owner 1 as “drivers would **never** unload.”
-- Owner 1 explicitly said “Ignore the previous answer. Platform will calculate the price.” This **does** replace Owner 1's previous pricing answer, but cannot confirm other owners' agreement.
-- Descriptions of GPS tracking or trailer operations as generic industry examples are **not** requirements unless owners say they want them.
+- A question such as “Why would a neighbour buy from you instead of ordering a takeaway?” moves toward **business validation**, rather than clarifying how the founders intend the service to work. Recommend deferring that line of questioning.
+- Owner 1: “The cook does **not have to** deliver it.” Owner 2 later: “Sometimes the cook **may need** to take it round.” Avoid rephrasing Owner 1 as “cooks would **never** deliver.”
+- If Owner 1 explicitly says “Ignore the previous answer. We will set the price,” this **does** replace Owner 1's previous pricing answer, but cannot confirm other owners' agreement.
+- Descriptions of live order tracking or restaurant kitchens as generic industry examples are **not** requirements unless owners say they want them.

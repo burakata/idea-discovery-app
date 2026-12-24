@@ -129,8 +129,7 @@ npm --prefix src/web run build:demo -- --base=/idea-discovery-app/
   components in `src/web/src/components/`.
 - The project config in `src/web/src/projects/homeMeals.ts`, in English and
   Turkish, with its seeded demo data in `src/web/src/demo/seed.ts`. A second
-  project is one more config file. The earlier pallet project is real client
-  work and is kept only as reference in `docs/reference/`.
+  project is one more config file.
 - The owner-facing strings in `src/web/src/strings/en.ts` and `tr.ts`. The
   build fails if a key is missing from either.
 - The approval rules: AI messages wait for Burak unless the room's switch is
